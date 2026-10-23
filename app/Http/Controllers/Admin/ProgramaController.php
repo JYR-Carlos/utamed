@@ -23,7 +23,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Admin Programa Controller
@@ -237,8 +239,8 @@ class ProgramaController extends Controller
      *
      * Misma pantalla que ve el docente (`docente/SyllabusWizard`); lo que cambia
      * es el layout, las migas y el aviso de que se está escribiendo el documento
-     * de otra persona. A diferencia del docente, aquí sí se puede editar un
-     * programa APROBADO: guardar crea una versión nueva.
+     * de otra persona. Un programa aprobado está sellado también para el
+     * revisor: se vuelve al visor con el aviso.
      */
     public function edit(Request $request, Curso $curso)
     {
@@ -250,6 +252,11 @@ class ProgramaController extends Controller
         $programa = Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
             ->first();
+
+        if ($programa?->estaSellado()) {
+            return redirect()->route('admin.cursos.programa.revisar', $curso->id_curso)
+                ->with('error', Programa::MENSAJE_SELLADO);
+        }
 
         if ($programa) {
             $this->authorize('update', $programa);
@@ -293,6 +300,9 @@ class ProgramaController extends Controller
             ->first();
 
         if ($programaActual) {
+            // Antes que la política: sobre un aprobado responde 422 con el
+            // motivo, no el 403 genérico de `update`.
+            $programaActual->asegurarEditable();
             $this->authorize('update', $programaActual);
         } else {
             $this->authorize('create', [Programa::class, $curso]);
@@ -326,8 +336,9 @@ class ProgramaController extends Controller
         SyllabusWizardPresenter::assertPuedeEscribirSecciones($user, $curso, $validated['secciones'] ?? []);
 
         try {
-            // Sin `estado`: guardar no completa el básico ni envía a revisión
-            // (ProgramaService::estadoTrasGuardar).
+            // Sin `estado`: guardar no completa el básico ni envía a revisión,
+            // y sobre un programa aprobado lanza ValidationException
+            // (ProgramaService::generateProgramaWithSyllabus).
             $seccionIXPrevia = Programa::where('id_curso', $curso->id_curso)
                 ->where('es_actual', true)
                 ->first()?->data_syllabus['secciones']['IX'] ?? null;
@@ -391,6 +402,10 @@ class ProgramaController extends Controller
                 ],
             ]);
 
+        } catch (ValidationException|HttpExceptionInterface $e) {
+            // Programa sellado (422) o sección sin permiso (403): respuestas
+            // del dominio, no errores del servidor.
+            throw $e;
         } catch (\Throwable $e) {
             Log::error('Error al generar programa', [
                 'error' => $e->getMessage(),
@@ -791,8 +806,8 @@ class ProgramaController extends Controller
     }
 
     /**
-     * Rechazar programa - Devuelve de APROBADO a su estado anterior (BASICO_COMPLETO o COMPLETO)
-     * SOLO ADMIN puede hacer esto
+     * Rechazar programa - Devuelve a BORRADOR uno en revisión (COMPLETO) o un
+     * básico entregado (BASICO_COMPLETO). Uno aprobado está sellado: 422.
      */
     public function reject(Request $request, Curso $curso)
     {
@@ -801,6 +816,10 @@ class ProgramaController extends Controller
         $programa = Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
             ->firstOrFail();
+
+        // Antes que la política: un intento forzado sobre un aprobado responde
+        // 422 con el motivo, no un 403 genérico.
+        $programa->asegurarEditable();
 
         // Validar autorización (usar la política)
         $this->authorize('reject', $programa);
@@ -814,8 +833,8 @@ class ProgramaController extends Controller
         ]);
 
         try {
-            // Validar estado actual — se puede devolver desde COMPLETO o APROBADO
-            $estadosPermitidos = ['COMPLETO', 'APROBADO', 'BASICO_COMPLETO'];
+            // Validar estado actual — se puede devolver desde COMPLETO o BASICO_COMPLETO
+            $estadosPermitidos = ['COMPLETO', 'BASICO_COMPLETO'];
             if (!in_array($programa->estado, $estadosPermitidos)) {
                 return redirect()->back()->with('error', "No se puede devolver un programa en estado {$programa->estado}.");
             }

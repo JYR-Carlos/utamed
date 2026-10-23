@@ -14,6 +14,7 @@ use App\Syllabus\SyllabusSecciones;
 use App\Syllabus\SyllabusTipo;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * ProgramaService
@@ -32,8 +33,16 @@ class ProgramaService
      * - data_syllabus con estructura completa (metadata + secciones)
      * - tipo_syllabus en metadata (BASICO o COMPLETO)
      *
-     * Sin `estado` en $overrides, la versión nueva lo toma de
-     * {@see estadoTrasGuardar()}: guardar no completa el básico ni envía a revisión.
+     * Guardar nunca adelanta el flujo: sin `estado` en $overrides, el primer
+     * guardado nace en BORRADOR y los siguientes conservan el estado de la
+     * versión vigente (un básico ya entregado sigue entregado; uno rechazado
+     * vuelve como BORRADOR). Completar el básico y enviar a revisión son
+     * acciones aparte ({@see marcarBasicoCompleto()}, {@see enviarParaRevision()}).
+     * Antes el estado salía del tipo y el primer «Guardar borrador» publicaba
+     * un básico a medias o mandaba a la jefatura un completo sin terminar.
+     *
+     * Un programa sellado (aprobado) no admite versión nueva: lanza
+     * ValidationException ({@see Programa::asegurarEditable()}).
      */
     public static function generateProgramaWithSyllabus(
         Curso $curso,
@@ -49,7 +58,9 @@ class ProgramaService
                 ->where('es_actual', true)
                 ->first();
 
-            $estadoInicial = $overrides['estado'] ?? self::estadoTrasGuardar($existing);
+            $existing?->asegurarEditable();
+
+            $estadoInicial = $overrides['estado'] ?? $existing?->estado ?? 'BORRADOR';
 
             if ($existing) {
                 $existing->update(['es_actual' => false]);
@@ -89,30 +100,6 @@ class ProgramaService
 
             return $programa;
         });
-    }
-
-    /**
-     * Estado en que queda la versión nueva al guardar desde el asistente.
-     *
-     * Guardar nunca adelanta el flujo: el primer guardado nace en BORRADOR y
-     * los siguientes conservan el estado de la versión vigente (un básico ya
-     * entregado sigue entregado; uno rechazado vuelve como BORRADOR). Completar
-     * el básico y enviar a revisión son acciones aparte
-     * ({@see marcarBasicoCompleto()}, {@see enviarParaRevision()}).
-     *
-     * Antes el estado salía del tipo (BASICO → BASICO_COMPLETO, COMPLETO →
-     * COMPLETO): el primer «Guardar borrador» publicaba un básico a medias o
-     * mandaba a la jefatura un completo sin terminar.
-     *
-     * Un programa aprobado que se edita vuelve a revisión.
-     */
-    private static function estadoTrasGuardar(?Programa $vigente): string
-    {
-        return match ($vigente?->estado) {
-            null => 'BORRADOR',
-            'APROBADO', 'PUBLICADO' => 'COMPLETO',
-            default => $vigente->estado,
-        };
     }
 
     /**
@@ -214,11 +201,15 @@ class ProgramaService
     /**
      * Cambia el estado del programa
      * Estados válidos: BORRADOR, BASICO_COMPLETO, COMPLETO, APROBADO, PUBLICADO
+     *
+     * @throws ValidationException Si el programa está sellado
      */
     public static function changeStatus(
         Programa $programa,
         string $newStatus
     ): Programa {
+        $programa->asegurarEditable();
+
         $validStatuses = ['BORRADOR', 'BASICO_COMPLETO', 'COMPLETO', 'APROBADO', 'PUBLICADO'];
 
         if (!in_array($newStatus, $validStatuses)) {
@@ -240,7 +231,11 @@ class ProgramaService
      * @param Curso    $curso        Curso al que pertenece el programa
      * @param Usuario  $createdBy    Usuario que instancia (generalmente el administrador)
      * @param string   $tipoSyllabus 'BASICO' | 'COMPLETO'
-     * @throws \Exception Si ya existe un programa activo que no permite nueva versión
+     * Sólo para cursos sin programa vigente: uno en curso se completa o se
+     * elimina, y uno aprobado está sellado.
+     *
+     * @throws ValidationException Si el programa vigente está sellado
+     * @throws \Exception Si ya existe un programa activo
      * @return Programa
      */
     public static function instantiate(
@@ -257,20 +252,15 @@ class ProgramaService
                 ->where('es_actual', true)
                 ->first();
 
-            // No permitir nueva instanciación si ya hay un programa activo pendiente de completar
-            if ($existing && in_array($existing->estado, ['BORRADOR', 'BASICO_COMPLETO', 'COMPLETO'])) {
+            if ($existing) {
+                $existing->asegurarEditable();
+
                 throw new \Exception(
                     'Ya existe un programa activo en estado "' . $existing->estado . '" para este curso. ' .
-                    'Aprueba o elimina el programa existente antes de instanciar uno nuevo.'
+                    'Complétalo o elimínalo antes de instanciar uno nuevo.'
                 );
             }
 
-            $newVersion = $existing ? $existing->version_programa + 1 : 1;
-
-            if ($existing) {
-                $existing->update(['es_actual' => false]);
-            }
-            
             // Estructura base generada desde los datos del curso (Content vacío por sección)
             $syllabus = (new SyllabusStructure($curso))
                 ->withAsignatura()
@@ -281,7 +271,7 @@ class ProgramaService
 
             return Programa::create([
                 'id_curso'         => $curso->id_curso,
-                'version_programa' => $newVersion,
+                'version_programa' => 1,
                 'estado'           => 'BORRADOR',
                 'data_syllabus'    => $syllabus,
                 'creado_por'       => $createdBy->id_usuario,

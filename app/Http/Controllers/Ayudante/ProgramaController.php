@@ -38,7 +38,8 @@ use Inertia\Response;
  * ({@see SyllabusWizardPresenter::assertPuedeEscribirSecciones()}). Antes se
  * exigía `CURSOS_PROGRAMAS_MODIFICAR_ALL`, así que un ayudante con módulos
  * delegados no podía redactar su parte. La edición queda bloqueada cuando el
- * programa está `APROBADO`. El armado del syllabus se delega en ProgramaService.
+ * programa está sellado (`Programa::estaSellado()`). El armado del syllabus se
+ * delega en ProgramaService.
  */
 class ProgramaController extends Controller
 {
@@ -82,7 +83,7 @@ class ProgramaController extends Controller
      * Editar programa de un curso como ayudante
      * 
      * Requiere permiso: curso/programa: editar
-     * Solo disponible si estado != 'APROBADO'
+     * Solo disponible si el programa no está sellado (APROBADO o PUBLICADO)
      */
     public function edit(Curso $curso): Response|RedirectResponse
     {
@@ -106,17 +107,19 @@ class ProgramaController extends Controller
             ->where('es_actual', true)
             ->first();
 
+        // Antes que el permiso: la política niega `update` sobre un sellado, y
+        // el ayudante debe ver el motivo en el visor, no un rebote a sus cursos.
+        if ($programa?->estaSellado()) {
+            return redirect()->route('ayudante.cursos.programa.show', $curso->id_curso)
+                ->with('error', Programa::MENSAJE_SELLADO);
+        }
+
         // Mismo permiso de escritura que exige update(): sin él no tiene sentido
         // abrir el editor para que la escritura se rechace después.
         if (!$this->puedeEscribirPrograma($user, $curso, $programa)
             || SyllabusWizardPresenter::seccionesEditables($user, $curso) === []) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No tienes permiso para editar el programa de este curso');
-        }
-
-        if ($programa && $programa->estado === 'APROBADO') {
-            return redirect()->route('ayudante.cursos.programa.show', $curso->id_curso)
-                ->with('error', 'No puedes editar un programa aprobado');
         }
 
         // Editar es el asistente, que ahora es una página propia y no un modal
@@ -137,7 +140,7 @@ class ProgramaController extends Controller
      * Actualizar programa de un curso como ayudante
      * 
      * Requiere permiso: curso/programa: editar
-     * Solo disponible si estado != 'APROBADO'
+     * Solo disponible si el programa no está sellado (APROBADO o PUBLICADO)
      */
     public function update(Request $request, Curso $curso): JsonResponse|RedirectResponse
     {
@@ -161,15 +164,16 @@ class ProgramaController extends Controller
             ->where('es_actual', true)
             ->first();
 
+        // Antes que el permiso: sobre un sellado responde 422 con el motivo.
+        if ($programa?->estaSellado()) {
+            return response()->json(['error' => Programa::MENSAJE_SELLADO], 422);
+        }
+
         // Permiso de ESCRITURA (E-4): la misma política que admin y docente. El
         // detalle por sección se revisa después de validar el contenido.
         if (!$this->puedeEscribirPrograma($user, $curso, $programa)) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No tienes permiso para editar el programa de este curso');
-        }
-
-        if ($programa && $programa->estado === 'APROBADO') {
-            return response()->json(['error' => 'No puedes editar un programa aprobado'], 422);
         }
 
         // Validar y mapear syllabus_type del frontend
@@ -202,7 +206,7 @@ class ProgramaController extends Controller
 
         try {
             // Sin `estado`: guardar no completa el básico ni envía a revisión
-            // (ProgramaService::estadoTrasGuardar).
+            // (ProgramaService::generateProgramaWithSyllabus).
             $programa = ProgramaService::generateProgramaWithSyllabus(
                 $curso,
                 $user,
@@ -421,9 +425,9 @@ class ProgramaController extends Controller
             ->first();
 
         // Verificar estado para modo edit
-        if ($mode === 'edit' && $programa && $programa->estado === 'APROBADO') {
+        if ($mode === 'edit' && $programa?->estaSellado()) {
             return redirect()->route('ayudante.cursos.programa.show', $curso->id_curso)
-                ->with('error', 'No puedes editar un programa aprobado');
+                ->with('error', Programa::MENSAJE_SELLADO);
         }
 
         // Obtener permisos especiales del usuario en el contexto del curso

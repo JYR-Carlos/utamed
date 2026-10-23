@@ -525,6 +525,9 @@ class JefeCarreraController extends Controller
 
         $programa = Programa::findOrFail($programaId);
 
+        // Un aprobado está sellado: 422 con el motivo antes que el 403 de la Policy.
+        $programa->asegurarEditable();
+
         // Autorizar usando la Policy (admins y jefes de carrera pueden rechazar)
         $this->authorize('reject', $programa);
 
@@ -532,7 +535,7 @@ class JefeCarreraController extends Controller
             return back()->with('error', 'El programa no pertenece a tu carrera.');
         }
 
-        $estadosPermitidos = ['COMPLETO', 'APROBADO', 'BASICO_COMPLETO'];
+        $estadosPermitidos = ['COMPLETO', 'BASICO_COMPLETO'];
         if (!in_array($programa->estado, $estadosPermitidos)) {
             return back()->with('error', "No se puede devolver un programa en estado {$programa->estado}.");
         }

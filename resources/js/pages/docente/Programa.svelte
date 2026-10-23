@@ -295,11 +295,10 @@
   );
 
   /**
-   * Docente y ayudante: se edita mientras el documento no esté sellado. Uno
-   * sellado (aprobado) lo puede reabrir quien el servidor marca con `canEdit`
-   * (el titular): guardar crea una versión nueva que vuelve a revisión.
+   * Se edita mientras el documento no esté sellado. Uno aprobado no lo reabre
+   * nadie, tampoco el revisor (SEC-01).
    */
-  const puedeEditar = $derived(canEditPrograma && (esAdmin || !sellado || canEdit));
+  const puedeEditar = $derived(canEditPrograma && !sellado);
   // Crear el programa pide `cursos/programas:agregar` (ProgramaPolicy::create):
   // redactar un módulo no alcanza. La vista del ayudante no recibe canCreate.
   const puedeCrear = $derived(
@@ -851,14 +850,17 @@
           <div
             class="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-gray-200 bg-white px-5 py-3.5 shadow-[0_-1px_3px_rgba(0,0,0,.06)] sm:px-7 print:hidden"
           >
-            {#if sellado && !esAdmin}
-              <p class="m-0 flex items-center gap-2 text-[13px] text-ink-2">
-                <Lock size={15} class="text-ink-2" aria-hidden="true" />
+            {#if sellado}
+              <span
+                class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[12.5px] font-semibold text-emerald-800"
+              >
+                <Lock size={14} aria-hidden="true" />
+                Documento oficial sellado
+              </span>
+              <p class="m-0 text-[13px] text-ink-2">
                 Aprobado{programa.fecha_aprobacion
                   ? ` el ${formatDate(programa.fecha_aprobacion)}`
-                  : ''}.{puedeEditar
-                  ? ' Si lo editas, la nueva versión vuelve a revisión y debe aprobarse otra vez.'
-                  : ' Para modificarlo, solicita reapertura a tu jefatura.'}
+                  : ''}. No admite modificaciones.
               </p>
             {:else if enRevision && !esAdmin}
               <p class="m-0 flex items-center gap-2 text-[13px] text-ink-2">
@@ -896,7 +898,7 @@
                     </button>
                   {/if}
                 {/if}
-                {#if canApprove}
+                {#if canApprove && !sellado}
                   <button
                     type="button"
                     onclick={() => (rechazoAbierto = true)}
@@ -904,25 +906,18 @@
                     class="inline-flex items-center gap-[7px] rounded-lg border border-red-600 bg-white px-3.5 py-2.5 text-[14px] font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
                   >
                     <XCircle size={15} aria-hidden="true" />
-                    {sellado ? 'Revocar aprobación' : 'Rechazar'}
+                    Rechazar
                   </button>
-                  {#if !sellado}
-                    <button
-                      type="button"
-                      onclick={aprobar}
-                      disabled={accionEnCurso !== null}
-                      class="inline-flex items-center gap-[7px] rounded-lg border border-emerald-600 bg-emerald-600 px-4 py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                    >
-                      <Check size={15} aria-hidden="true" />
-                      {accionEnCurso === 'aprobar' ? 'Aprobando…' : 'Aprobar'}
-                    </button>
-                  {/if}
+                  <button
+                    type="button"
+                    onclick={aprobar}
+                    disabled={accionEnCurso !== null}
+                    class="inline-flex items-center gap-[7px] rounded-lg border border-emerald-600 bg-emerald-600 px-4 py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    <Check size={15} aria-hidden="true" />
+                    {accionEnCurso === 'aprobar' ? 'Aprobando…' : 'Aprobar'}
+                  </button>
                 {/if}
-              {:else if sellado && puedeEditar}
-                <button type="button" onclick={abrirEdicion} class={BTN_OUTLINE}>
-                  <Pencil size={15} class="text-ink-2" aria-hidden="true" />
-                  Editar (vuelve a revisión)
-                </button>
               {:else if !sellado && !enRevision}
                 {#if canDelete && tieneTransiciones}
                   {#if confirmandoEliminar}
@@ -1266,7 +1261,6 @@
   <SyllabusRechazoDialog
     abierto={rechazoAbierto}
     curso={rotuloCurso}
-    revocando={sellado}
     enviando={accionEnCurso === 'rechazar'}
     onCancelar={() => (rechazoAbierto = false)}
     onConfirmar={rechazar}
