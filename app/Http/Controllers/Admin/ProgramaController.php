@@ -326,9 +326,8 @@ class ProgramaController extends Controller
         SyllabusWizardPresenter::assertPuedeEscribirSecciones($user, $curso, $validated['secciones'] ?? []);
 
         try {
-            // Determinar estado inicial según tipo
-            $estadoInicial = $tipoSyllabus === 'BASICO' ? 'BASICO_COMPLETO' : 'COMPLETO';
-
+            // Sin `estado`: guardar no completa el básico ni envía a revisión
+            // (ProgramaService::estadoTrasGuardar).
             $seccionIXPrevia = Programa::where('id_curso', $curso->id_curso)
                 ->where('es_actual', true)
                 ->first()?->data_syllabus['secciones']['IX'] ?? null;
@@ -339,7 +338,6 @@ class ProgramaController extends Controller
                 [
                     'secciones' => $validated['secciones'],
                     'tipo_syllabus' => $tipoSyllabus,
-                    'estado' => $estadoInicial,
                     'syllabus_creation_type' => $syllabusType,  // Guardar el tipo original del frontend
                 ]
             );
@@ -375,7 +373,7 @@ class ProgramaController extends Controller
                 'id_curso' => $curso->id_curso,
                 'tipo_syllabus' => $tipoSyllabus,
                 'syllabus_creation_type' => $syllabusType,
-                'estado' => $estadoInicial,
+                'estado' => $programa->estado,
                 'creado_por' => $user->id_usuario,
                 'version' => $programa->version_programa,
             ]);
@@ -1137,14 +1135,16 @@ class ProgramaController extends Controller
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // INSTANCIACIÓN (Admin crea el espacio vacío; el docente lo rellena después)
+    // INSTANCIACIÓN (excepción del admin, no un paso previo obligatorio)
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Instancia un programa vacío para el curso.
      *
-     * El administrador crea el "contenedor" en estado BORRADOR.
-     * El docente luego completa las secciones y lo marca como listo:
+     * No hace falta para que el titular escriba su syllabus: desde el visor
+     * abre el asistente y su primer guardado crea la versión 1 en BORRADOR
+     * (`store`). Esto es una excepción del administrador, que deja el
+     * "contenedor" en BORRADOR para que el docente lo complete y lo marque como listo:
      *   - básico  → llama a completar-basico   → BASICO_COMPLETO (visible sin aprobación)
      *   - completo → llama a enviar            → COMPLETO (requiere aprobación)
      *
