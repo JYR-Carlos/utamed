@@ -31,6 +31,9 @@ class ProgramaService
      * - Atributos de tabla (version, estado, creado_por, etc)
      * - data_syllabus con estructura completa (metadata + secciones)
      * - tipo_syllabus en metadata (BASICO o COMPLETO)
+     *
+     * Sin `estado` en $overrides, la versión nueva lo toma de
+     * {@see estadoTrasGuardar()}: guardar no completa el básico ni envía a revisión.
      */
     public static function generateProgramaWithSyllabus(
         Curso $curso,
@@ -39,13 +42,14 @@ class ProgramaService
     ): Programa {
         $createdBy = $createdBy ?? Auth::user();
         $tipoSyllabus = $overrides['tipo_syllabus'] ?? 'BASICO';
-        $estadoInicial = $overrides['estado'] ?? ($tipoSyllabus === 'BASICO' ? 'BASICO_COMPLETO' : 'COMPLETO');
-        
-        return DB::transaction(function () use ($curso, $createdBy, $overrides, $tipoSyllabus, $estadoInicial) {
+
+        return DB::transaction(function () use ($curso, $createdBy, $overrides, $tipoSyllabus) {
             // Marcar programa anterior como no actual si existe
             $existing = Programa::where('id_curso', $curso->id_curso)
                 ->where('es_actual', true)
                 ->first();
+
+            $estadoInicial = $overrides['estado'] ?? self::estadoTrasGuardar($existing);
 
             if ($existing) {
                 $existing->update(['es_actual' => false]);
@@ -85,6 +89,30 @@ class ProgramaService
 
             return $programa;
         });
+    }
+
+    /**
+     * Estado en que queda la versión nueva al guardar desde el asistente.
+     *
+     * Guardar nunca adelanta el flujo: el primer guardado nace en BORRADOR y
+     * los siguientes conservan el estado de la versión vigente (un básico ya
+     * entregado sigue entregado; uno rechazado vuelve como BORRADOR). Completar
+     * el básico y enviar a revisión son acciones aparte
+     * ({@see marcarBasicoCompleto()}, {@see enviarParaRevision()}).
+     *
+     * Antes el estado salía del tipo (BASICO → BASICO_COMPLETO, COMPLETO →
+     * COMPLETO): el primer «Guardar borrador» publicaba un básico a medias o
+     * mandaba a la jefatura un completo sin terminar.
+     *
+     * Un programa aprobado que se edita vuelve a revisión.
+     */
+    private static function estadoTrasGuardar(?Programa $vigente): string
+    {
+        return match ($vigente?->estado) {
+            null => 'BORRADOR',
+            'APROBADO', 'PUBLICADO' => 'COMPLETO',
+            default => $vigente->estado,
+        };
     }
 
     /**

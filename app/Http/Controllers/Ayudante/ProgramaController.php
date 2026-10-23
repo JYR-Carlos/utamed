@@ -201,15 +201,14 @@ class ProgramaController extends Controller
         SyllabusWizardPresenter::assertPuedeEscribirSecciones($user, $curso, $validated['secciones'] ?? []);
 
         try {
-            $estadoInicial = $tipoSyllabus === 'BASICO' ? 'BASICO_COMPLETO' : 'COMPLETO';
-
+            // Sin `estado`: guardar no completa el básico ni envía a revisión
+            // (ProgramaService::estadoTrasGuardar).
             $programa = ProgramaService::generateProgramaWithSyllabus(
                 $curso,
                 $user,
                 [
                     'secciones'             => $validated['secciones'],
                     'tipo_syllabus'         => $tipoSyllabus,
-                    'estado'                => $estadoInicial,
                     'syllabus_creation_type' => $syllabusType,
                 ]
             );
