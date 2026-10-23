@@ -6,7 +6,8 @@
    * recargar y volver atrás, y el documento que estaba debajo ya no compite por
    * la atención. Es el único punto de escritura del syllabus: aquí no se envía a
    * revisión, no se publica y no se cambia de estado — eso vive en el visor
-   * (`docente/Programa.svelte`).
+   * (`docente/Programa.svelte`). Nunca se abre sobre un syllabus aprobado:
+   * está sellado, el servidor vuelve al visor y el guardado responde 422.
    *
    * Lo que la lámina pide y el modelo no permite, y por qué:
    *
@@ -637,17 +638,6 @@
         class="flex flex-col overflow-hidden rounded-[10px] border border-gray-200 bg-white"
       >
         <!-- ── Aviso de auditoría ── -->
-        {#if programa?.estado === 'APROBADO' || programa?.estado === 'PUBLICADO'}
-          <p
-            class="m-0 flex items-center gap-2.5 border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-[12.5px] text-amber-800 sm:px-7"
-          >
-            <ShieldAlert size={15} class="shrink-0" aria-hidden="true" />
-            Este syllabus está aprobado. Al guardar se crea una versión nueva que
-            <strong class="font-semibold">vuelve a revisión</strong> y debe aprobarse otra vez; la
-            versión aprobada queda en el historial.
-          </p>
-        {/if}
-
         {#if editandoDeOtro && docenteTitular}
           <p
             class="m-0 flex items-center gap-2.5 border-b border-sand-line bg-sand px-5 py-2.5 text-[12.5px] text-stone-600 sm:px-7"

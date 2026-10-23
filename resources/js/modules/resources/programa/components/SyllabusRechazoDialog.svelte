@@ -2,9 +2,8 @@
   /**
    * Diálogo de rechazo del syllabus — la razón es obligatoria.
    *
-   * Sobre un documento APROBADO el mismo diálogo cambia de título a «Revocar
-   * aprobación» y mantiene la exigencia: retirar una firma pide explicación
-   * igual que negarla. El backend valida `required|string|max:500`
+   * Sólo se rechaza lo que está en revisión: un documento aprobado está sellado
+   * y no se revoca (SEC-01). El backend valida `required|string|max:500`
    * (`Admin\ProgramaController::reject`), así que el contador es el mismo 500.
    */
   import { XCircle, Eye } from 'lucide-svelte';
@@ -13,21 +12,12 @@
     abierto: boolean;
     /** Rótulo del curso, para que el revisor sepa qué está devolviendo. */
     curso: string;
-    /** true si el documento estaba APROBADO: se está revocando una firma. */
-    revocando?: boolean;
     enviando?: boolean;
     onCancelar: () => void;
     onConfirmar: (razon: string) => void;
   }
 
-  let {
-    abierto,
-    curso,
-    revocando = false,
-    enviando = false,
-    onCancelar,
-    onConfirmar,
-  }: Props = $props();
+  let { abierto, curso, enviando = false, onCancelar, onConfirmar }: Props = $props();
 
   const MAX = 500;
 
@@ -36,7 +26,7 @@
 
   const limpia = $derived(razon.trim());
   const valida = $derived(limpia.length > 0 && razon.length <= MAX);
-  const titulo = $derived(revocando ? 'Revocar aprobación' : 'Rechazar syllabus');
+  const titulo = 'Rechazar syllabus';
 
   function cerrar() {
     razon = '';
@@ -80,7 +70,7 @@
 
       <div class="flex flex-col gap-2.5 px-5 py-[18px]">
         <label for="razon-rechazo" class="text-[13px] font-semibold text-ink">
-          Razón {revocando ? 'de la revocación' : 'del rechazo'}
+          Razón del rechazo
           <span class="text-red-600" aria-hidden="true">*</span>
         </label>
         <textarea

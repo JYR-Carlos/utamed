@@ -6,6 +6,7 @@ use App\Models\Base\Curso\BasePrograma;
 use App\Services\ProgramaService;
 use App\Syllabus\SyllabusSecciones;
 use App\Traits\BloqueablePorCursoCerrado;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Modelo Programa
@@ -16,9 +17,37 @@ use App\Traits\BloqueablePorCursoCerrado;
 class Programa extends BasePrograma
 {
     use BloqueablePorCursoCerrado;
+
+    /** Estados que sellan el documento (mismo criterio que `estaSellado()` en syllabusEstado.ts). */
+    public const ESTADOS_SELLADOS = ['APROBADO', 'PUBLICADO'];
+
+    public const MENSAJE_SELLADO = 'El syllabus aprobado es inmutable y no admite modificaciones.';
+
     protected $casts = [
         'data_syllabus' => 'array',
     ];
+
+    /**
+     * La aprobación es el acto oficial terminal del programa: sellado, no se
+     * edita, no se versiona, no se rechaza ni se elimina, sea cual sea el rol
+     * (decisión 2026-10-21, SEC-01).
+     */
+    public function estaSellado(): bool
+    {
+        return in_array($this->estado, self::ESTADOS_SELLADOS, true);
+    }
+
+    /**
+     * Candado para las escrituras sobre el programa vigente.
+     *
+     * @throws ValidationException 422 en JSON; en Inertia vuelve con `errors.programa`.
+     */
+    public function asegurarEditable(): void
+    {
+        if ($this->estaSellado()) {
+            throw ValidationException::withMessages(['programa' => self::MENSAJE_SELLADO]);
+        }
+    }
 
     /**
      * Devuelve el tipo de syllabus: 'BASICO', 'COMPLETO', o null si no está definido.

@@ -117,18 +117,18 @@ class ProgramaController extends Controller
         $user = Auth::user();
         $canApprove = false;
 
-        // Calcular canEdit: - Admin siempre puede editar
-        // - Docente titular del curso también puede editar uno APROBADO: guardar crea
-        //   una versión nueva que vuelve a revisión (decisión del equipo, 2026-10-14).
+        // Calcular canEdit: admin o docente titular del curso. Un programa
+        // aprobado está sellado para todos (decisión 2026-10-21, revoca la del
+        // 14-10 que dejaba al titular reabrirlo con una versión nueva).
         /** @var \App\Models\Usuario\Usuario $user */
         $user = Auth::user();
-        
+
         $isAdmin = $user->is_admin;
         $isAssignedDocente = $user->docente
             ? Curso::where('id_curso', $curso->id_curso)->where('id_docente_titular', $user->docente->id_docente)->exists()
             : false;
 
-        $canEdit = $isAdmin || $isAssignedDocente;
+        $canEdit = !$programa?->estaSellado() && ($isAdmin || $isAssignedDocente);
 
         if ($programa) {
             /** @var \App\Models\Usuario\Usuario $user */
@@ -242,9 +242,10 @@ class ProgramaController extends Controller
         if ($programa) {
             $this->authorize('view', $programa);
 
-            // Un programa APROBADO ya no se bloquea: al guardar se crea una versión
-            // nueva en revisión (COMPLETO) y la aprobada queda en el historial. El
-            // asistente lo avisa antes de guardar.
+            if ($programa->estaSellado()) {
+                return Redirect::route('docente.cursos.programa.show', $curso->id_curso)
+                    ->with('error', Programa::MENSAJE_SELLADO);
+            }
         } else {
             $this->authorize('create', [Programa::class, $curso]);
         }
