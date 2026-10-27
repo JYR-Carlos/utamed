@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Árbol del frontend UTAmed</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --border: #e0e0da; --text: #1c1c1a; --muted: #66665f;
+    --accent: #2b62d9; --accent-soft: #e5edfb; --sel: #dde8fb;
+    --ok: #166a3f; --ok-soft: #e0f3e8;
+    --warn: #9a4a05; --warn-soft: #fcefd9;
+    --bad: #b02218; --bad-soft: #fde7e4;
+    --info: #5336c4; --info-soft: #ece8fb;
+    --bar: #cfcfc8; --bar-warn: #e0a23a; --bar-bad: #d9534a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141412; --surface: #1c1c1a; --border: #34342f; --text: #ecece6; --muted: #a2a29a;
+      --accent: #86a9ff; --accent-soft: #1d2842; --sel: #22305a;
+      --ok: #72d6a0; --ok-soft: #12301f;
+      --warn: #f0b560; --warn-soft: #3a2a10;
+      --bad: #ff9088; --bad-soft: #3e1b18;
+      --info: #b8a8ff; --info-soft: #272150;
+      --bar: #4b4b45; --bar-warn: #c98d2c; --bar-bad: #c9453c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 20px 16px 8px; max-width: 1500px; margin: 0 auto; }
+  h1 { margin: 0 0 2px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  main { max-width: 1500px; margin: 0 auto; padding: 8px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .toolbar { padding: 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); border-radius: 10px 10px 0 0; z-index: 2; }
+  .toolbar .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type=search] { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  input[type=search]:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  select { padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  .btn { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--accent-soft); }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+  .chip .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip[aria-pressed=true] .n { color: #fff; opacity: .85; }
+  .status { padding: 8px 12px; color: var(--muted); font-size: 12.5px; border-bottom: 1px solid var(--border); }
+  ul.tree, ul.tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree { padding: 6px 0; max-height: calc(100vh - 230px); min-height: 320px; overflow: auto; }
+  .row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 12px 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 27px; }
+  .row:hover { background: var(--accent-soft); }
+  .row[aria-selected=true] { background: var(--sel); box-shadow: inset 3px 0 0 var(--accent); }
+  .caret { width: 14px; flex: none; color: var(--muted); font-size: 10px; text-align: center; }
+  .ico { flex: none; width: 16px; text-align: center; }
+  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name.folder { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
+  .pills { display: inline-flex; gap: 4px; flex: none; }
+  .pill { font-size: 10.5px; line-height: 1; padding: 3px 5px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { color: var(--ok); background: var(--ok-soft); }
+  .pill.warn { color: var(--warn); background: var(--warn-soft); }
+  .pill.bad { color: var(--bad); background: var(--bad-soft); }
+  .pill.info { color: var(--info); background: var(--info-soft); }
+  .pill.mute { color: var(--muted); background: var(--bg); border: 1px solid var(--border); }
+  .bar { display: inline-block; width: 54px; height: 6px; border-radius: 3px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; flex: none; }
+  .bar i { display: block; height: 100%; background: var(--bar); }
+  .bar i.warn { background: var(--bar-warn); } .bar i.bad { background: var(--bar-bad); }
+  .lines { min-width: 44px; text-align: right; }
+  aside { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: auto; padding: 14px; }
+  @media (max-width: 960px) { aside { position: static; max-height: none; } .tree { max-height: 70vh; } }
+  aside h2 { margin: 0 0 6px; font-size: 14px; }
+  aside h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .path { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+  dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0; font-size: 13px; }
+  dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; }
+  .linklist { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; }
+  .linklist button { border: 0; background: none; color: var(--accent); font: inherit; font-family: var(--mono); font-size: 12px; cursor: pointer; text-align: left; padding: 1px 0; word-break: break-all; }
+  .linklist button:hover { text-decoration: underline; }
+  .legend { display: grid; gap: 8px; font-size: 13px; }
+  .legend div { display: flex; gap: 8px; align-items: baseline; }
+  .legend .pill { flex: none; min-width: 52px; text-align: center; }
+  .empty { padding: 28px 16px; color: var(--muted); text-align: center; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  code { font-family: var(--mono); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Árbol del frontend · <span id="titulo-ref"></span></h1>
+  <div class="sub" id="subtitulo"></div>
+</header>
+<main>
+  <section class="card" aria-label="Árbol de archivos">
+    <div class="toolbar">
+      <div class="line">
+        <input type="search" id="q" placeholder="Buscar por ruta o nombre (varias palabras = todas)…  ( / )" aria-label="Buscar archivos">
+        <select id="vista" aria-label="Vista" hidden>
+          <option value="actual">Vista: actual</option>
+          <option value="propuesta">Vista: propuesta</option>
+        </select>
+        <button class="btn" id="expandir">Expandir todo</button>
+        <button class="btn" id="contraer">Contraer todo</button>
+        <label class="chk"><input type="checkbox" id="ui"> incluir shadcn (<code>components/ui</code>)</label>
+      </div>
+      <div class="chips" id="chips" aria-label="Filtros por marca"></div>
+      <div class="chips" id="flujos" aria-label="Filtros por flujo"></div>
+    </div>
+    <div class="status" id="estado" role="status" aria-live="polite"></div>
+    <div class="tree" id="arbol" role="tree" aria-label="Archivos de resources/js"></div>
+  </section>
+  <aside class="card" id="detalle" aria-label="Detalle"></aside>
+</main>
+
+<script>
+'use strict';
+const DATA = /*__DATOS__*/ null;
+
+/* ---------- Definiciones ---------- */
+const MARCAS = [
+  { id: 'page',    label: 'Página viva',            corto: 'página',   cls: 'ok',   arq: 'ARQ-004', def: 'Archivo de pages/ que el backend renderiza (aparece como literal en app/ o routes/).' },
+  { id: 'sub',     label: 'Sub-componente en pages/', corto: 'sub',    cls: 'warn', arq: 'ARQ-004', def: 'Está en pages/ pero no lo renderiza el backend; lo importa otra página. El glob de Inertia lo expone igualmente como «página».' },
+  { id: 'dead',    label: 'Página sin ruta',        corto: 'sin ruta', cls: 'bad',  arq: 'ARQ-009', def: 'Está en pages/, ningún PHP lo renderiza y nadie lo importa.' },
+  { id: 'unreach', label: 'Inalcanzable',           corto: 'muerto',   cls: 'bad',  arq: 'ARQ-010', def: 'No lo alcanza ninguna página ni punto de entrada siguiendo los imports.' },
+  { id: 'orphan',  label: 'Sin importadores',       corto: 'huérfano', cls: 'bad',  arq: 'ARQ-010', def: 'Nadie lo importa por nombre (ni directo ni a través de un barrel).' },
+  { id: 'big',     label: '> 300 líneas',           corto: '>300',     cls: 'warn', arq: 'ARQ-015', def: 'Más de 300 líneas (criterio de wc -l).', test: (f) => f.f.includes('big') || f.f.includes('huge') },
+  { id: 'huge',    label: '> 1000 líneas',          corto: '>1000',    cls: 'bad',  arq: 'ARQ-015', def: 'Más de 1000 líneas.' },
+  { id: 'fetch',   label: 'fetch / axios',          corto: 'fetch',    cls: 'warn', arq: 'ARQ-005', def: 'Llama al backend con fetch o axios (regla R7 / ADR 0001).' },
+  { id: 'raw',     label: 'URL cruda',              corto: 'URL',      cls: 'info', arq: 'ARQ-014', def: "Contiene strings tipo '/admin/…', '/docente/…' hacia el backend." },
+  { id: 'wf',      label: 'Usa Wayfinder',          corto: 'WF',       cls: 'ok',   arq: 'ARQ-014', def: 'Importa rutas o acciones generadas por Wayfinder.' },
+  { id: 'camel',   label: 'Nombre camelCase',       corto: 'camel',    cls: 'warn', arq: 'ARQ-007', def: 'Componente .svelte en camelCase (la regla R3 pide PascalCase).' },
+  { id: 'uno',     label: 'Usado por 1 página',     corto: '1 pág',    cls: 'info', arq: 'ARQ-013', def: 'Solo una página lo alcanza: candidato a colocalizar con ella.' },
+  { id: 'cross',   label: 'Import entre roles',     corto: 'cruce',    cls: 'bad',  arq: 'ARQ-006', def: 'Importa una página de otro rol (p. ej. docente → student).' },
+];
+const MARCA = Object.fromEntries(MARCAS.map((m) => [m.id, m]));
+const PILL_ORDER = ['dead', 'sub', 'unreach', 'orphan', 'cross', 'huge', 'big', 'fetch', 'camel', 'uno'];
+const test = (m, f) => (m.test ? m.test(f) : f.f.includes(m.id));
+
+/* ---------- Estado ---------- */
+const FILES = DATA.files;
+const BY_PATH = new Map(FILES.map((f) => [f.p, f]));
+const state = { vista: 'actual', q: '', marcas: new Set(), flujos: new Set(), ui: false, sel: null, abiertos: new Set() };
+// Por defecto se abren las carpetas de primer nivel
+function abiertosIniciales() { return new Set(FILES.map((f) => pathOf(f).split('/')[0])); }
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString('es-CL');
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    // Los atributos ARIA necesitan el texto "true"/"false" (setAttribute(k, '') no vale para los selectores CSS)
+    if (k.startsWith('aria-')) { if (v != null) el.setAttribute(k, String(v)); continue; }
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+}
+
+/* ---------- Árbol ---------- */
+function pathOf(f) {
+  if (state.vista !== 'propuesta') return f.p;
+  if (f.to === undefined) return f.p;
+  if (f.to === null) return '(eliminar)/' + f.p;
+  return f.to;
+}
+function matches(f) {
+  if (!state.ui && f.f.includes('ui')) return false;
+  const text = (state.vista === 'propuesta' ? pathOf(f) + ' ' + f.p : f.p).toLowerCase();
+  for (const w of state.q.toLowerCase().split(/\s+/).filter(Boolean)) if (!text.includes(w)) return false;
+  for (const id of state.marcas) if (!test(MARCA[id], f)) return false;
+  for (const id of state.flujos) if (!(f.fl || []).includes(id)) return false;
+  return true;
+}
+const filtrando = () => state.q.trim() !== '' || state.marcas.size > 0 || state.flujos.size > 0;
+
+function build(list) {
+  const root = { name: '', path: '', kids: new Map(), file: null };
+  for (const f of list) {
+    const parts = pathOf(f).split('/');
+    let node = root;
+    parts.forEach((part, i) => {
+      const last = i === parts.length - 1;
+      const key = last ? part + '\u0000f' : part;
+      if (!node.kids.has(key)) node.kids.set(key, { name: part, path: parts.slice(0, i + 1).join('/'), kids: new Map(), file: null });
+      node = node.kids.get(key);
+      if (last) node.file = f;
+    });
+  }
+  (function stats(n) {
+    n.nFiles = n.file ? 1 : 0;
+    n.lines = n.file ? n.file.l : 0;
+    n.cnt = {};
+    for (const k of n.kids.values()) {
+      stats(k);
+      n.nFiles += k.nFiles; n.lines += k.lines;
+      for (const [id, c] of Object.entries(k.cnt)) n.cnt[id] = (n.cnt[id] || 0) + c;
+    }
+    if (n.file) for (const id of PILL_ORDER) if (test(MARCA[id], n.file) && !(id === 'big' && n.file.f.includes('huge'))) n.cnt[id] = 1;
+  })(root);
+  return root;
+}
+
+function sortedKids(n) {
+  return [...n.kids.values()].sort((a, b) => (!!a.file - !!b.file) || a.name.localeCompare(b.name, 'es', { numeric: true }));
+}
+
+function pillsFor(f) {
+  const out = [];
+  for (const id of PILL_ORDER) {
+    if (id === 'big' && f.f.includes('huge')) continue;
+    if (test(MARCA[id], f)) out.push(h('span', { class: 'pill ' + MARCA[id].cls, title: MARCA[id].label + ' · ' + MARCA[id].arq }, MARCA[id].corto));
+  }
+  if (f.f.includes('page')) out.unshift(h('span', { class: 'pill ok', title: MARCA.page.def }, 'página'));
+  if (state.vista === 'propuesta' && f.lote != null) out.push(h('span', { class: 'pill mute', title: 'Lote de migración' }, 'L' + f.lote));
+  return out;
+}
+
+function barFor(l) {
+  const w = Math.max(2, Math.min(100, (Math.log10(l + 1) / Math.log10(3000)) * 100));
+  return h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { class: l > 1000 ? 'bad' : l > 300 ? 'warn' : '', style: `width:${w}%` }));
+}
+
+function renderNode(n, depth, force) {
+  const indent = `padding-left:${8 + depth * 16}px`;
+  if (n.file) {
+    const f = n.file;
+    return h('li', { role: 'none' },
+      h('button', { class: 'row', role: 'treeitem', style: indent, 'aria-selected': state.sel === f.p, 'data-path': f.p, onclick: () => select(f.p, false) },
+        h('span', { class: 'caret' }), h('span', { class: 'ico', 'aria-hidden': 'true' }, f.p.endsWith('.md') ? '📝' : f.p.endsWith('.svelte') ? '◆' : '▫'),
+        h('span', { class: 'name', title: f.p }, n.name),
+        h('span', { class: 'pills' }, pillsFor(f)),
+        h('span', { class: 'meta' }, barFor(f.l), h('span', { class: 'lines' }, fmt(f.l)))));
+  }
+  const open = force || state.abiertos.has(n.path);
+  const resumen = PILL_ORDER.filter((id) => n.cnt[id] && ['dead', 'unreach', 'huge', 'big', 'fetch', 'sub'].includes(id))
+    .map((id) => h('span', { class: 'pill ' + MARCA[id].cls, title: n.cnt[id] + ' × ' + MARCA[id].label }, `${n.cnt[id]} ${MARCA[id].corto}`));
+  const li = h('li', { role: 'none' },
+    h('button', { class: 'row', role: 'treeitem', style: indent, 'aria-expanded': open, onclick: () => toggle(n.path) },
+      h('span', { class: 'caret', 'aria-hidden': 'true' }, open ? '▼' : '▶'), h('span', { class: 'ico', 'aria-hidden': 'true' }, '📁'),
+      h('span', { class: 'name folder' }, n.name), h('span', { class: 'pills' }, resumen),
+      h('span', { class: 'meta' }, `${fmt(n.nFiles)} arch. · ${fmt(n.lines)} líneas`)));
+  if (open) li.append(h('ul', { role: 'group' }, sortedKids(n).map((k) => renderNode(k, depth + 1, force))));
+  return li;
+}
+
+function render() {
+  const list = FILES.filter(matches);
+  const root = build(list);
+  const force = filtrando();
+  const cont = $('arbol');
+  const scroll = cont.scrollTop;
+  cont.replaceChildren();
+  if (!list.length) cont.append(h('div', { class: 'empty' }, 'Ningún archivo cumple los filtros.'));
+  else {
+    const ul = h('ul', { class: 'tree', role: 'none' }, sortedKids(root).map((k) => renderNode(k, 0, force)));
+    cont.append(ul);
+    if (!state.ui && !force && !state.marcas.size) {
+      const nui = FILES.filter((f) => f.f.includes('ui')).length;
+      cont.append(h('div', { class: 'hint', style: 'padding:6px 12px' }, `components/ui oculto (${nui} archivos de shadcn-svelte). Activa «incluir shadcn» para verlos.`));
+    }
+    const g = DATA.generated;
+    if (state.vista === 'actual' && !force) cont.append(h('div', { class: 'hint', style: 'padding:0 12px 8px' }, `Generados por Wayfinder (no versionados, fuera del análisis): actions/ ${g.actions} · routes/ ${g.routes} · wayfinder/ ${g.wayfinder}.`));
+  }
+  cont.scrollTop = scroll;
+  const lineas = list.reduce((a, f) => a + f.l, 0);
+  $('estado').textContent = `${fmt(list.length)} de ${fmt(FILES.filter((f) => state.ui || !f.f.includes('ui')).length)} archivos · ${fmt(lineas)} líneas` + (filtrando() ? ' · filtrado (carpetas abiertas automáticamente)' : '');
+  renderChips();
+  renderDetalle();
+}
+
+function toggle(path) {
+  if (state.abiertos.has(path)) state.abiertos.delete(path); else state.abiertos.add(path);
+  render();
+}
+
+function select(p, scroll) {
+  state.sel = p;
+  history.replaceState(null, '', '#f=' + encodeURIComponent(p));
+  render();
+  if (scroll) {
+    const el = [...document.querySelectorAll('[data-path]')].find((e) => e.dataset.path === p);
+    el?.scrollIntoView({ block: 'center' });
+  }
+}
+
+function reveal(p) {
+  const f = BY_PATH.get(p);
+  if (!f) return;
+  if (f.f.includes('ui')) state.ui = true, $('ui').checked = true;
+  const parts = pathOf(f).split('/');
+  for (let i = 1; i < parts.length; i++) state.abiertos.add(parts.slice(0, i).join('/'));
+  state.q = ''; $('q').value = ''; state.marcas.clear(); state.flujos.clear();
+  select(p, true);
+}
+
+/* ---------- Chips ---------- */
+function renderChips() {
+  const base = FILES.filter((f) => state.ui || !f.f.includes('ui'));
+  const mk = (label, n, pressed, on, title) => h('button', { class: 'chip', 'aria-pressed': pressed, title, onclick: on }, label, h('span', { class: 'n' }, fmt(n)));
+  $('chips').replaceChildren(...MARCAS.map((m) =>
+    mk(m.label, base.filter((f) => test(m, f)).length, state.marcas.has(m.id), () => { state.marcas.has(m.id) ? state.marcas.delete(m.id) : state.marcas.add(m.id); render(); }, `${m.def} (${m.arq})`)));
+  $('flujos').replaceChildren(h('span', { class: 'sub', style: 'align-self:center' }, 'Flujos:'), ...Object.entries(DATA.flows).map(([id, name]) =>
+    mk(`${id} ${name}`, base.filter((f) => (f.fl || []).includes(id)).length, state.flujos.has(id), () => { state.flujos.has(id) ? state.flujos.delete(id) : state.flujos.add(id); render(); },
+      'Archivos propios alcanzables desde las páginas del flujo (sin layouts ni navegación común)')));
+}
+
+/* ---------- Detalle ---------- */
+function linkList(title, arr) {
+  if (!arr.length) return [h('h3', {}, `${title} (0)`)];
+  return [h('h3', {}, `${title} (${arr.length})`), h('ul', { class: 'linklist' }, arr.slice().sort().map((p) => h('li', {}, h('button', { onclick: () => reveal(p) }, p))))];
+}
+function renderDetalle() {
+  const box = $('detalle');
+  const f = state.sel && BY_PATH.get(state.sel);
+  if (!f) {
+    box.replaceChildren(h('h2', {}, 'Leyenda'),
+      h('div', { class: 'legend' }, MARCAS.map((m) => h('div', {}, h('span', { class: 'pill ' + m.cls }, m.corto), h('span', {}, h('b', {}, m.label), ' — ', m.def, ' ', h('span', { class: 'sub' }, m.arq))))),
+      h('p', { class: 'hint' }, 'Haz clic en un archivo para ver quién lo importa y qué importa. Las marcas se combinan (todas deben cumplirse). La barra de cada archivo es proporcional al log de sus líneas; ámbar > 300, rojo > 1000.'));
+    return;
+  }
+  const marcas = MARCAS.filter((m) => test(m, f) && !(m.id === 'big' && f.f.includes('huge')));
+  const kv = [['Líneas', fmt(f.l)], ['Tipo', f.p.endsWith('.svelte.ts') ? 'módulo con runes (.svelte.ts)' : f.p.endsWith('.d.ts') ? 'declaración (.d.ts)' : f.p.split('.').pop()]];
+  if (f.np != null) kv.push(['Páginas que lo alcanzan', String(f.np)]);
+  if (f.fl) kv.push(['Flujos', f.fl.map((id) => `${id}`).join(', ')]);
+  if (f.lote != null) kv.push(['Lote', 'L' + f.lote], ['Hallazgo', f.arq || '—']);
+  if (f.to !== undefined) kv.push(['Destino', f.to === null ? 'eliminar / archivar' : f.to]);
+  box.replaceChildren(
+    h('h2', {}, f.p.split('/').pop()),
+    h('div', { class: 'path' }, 'resources/js/' + f.p),
+    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText('resources/js/' + f.p) }, 'Copiar ruta')),
+    h('dl', { class: 'kv' }, kv.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    ...(marcas.length ? [h('h3', {}, 'Marcas'), h('div', { class: 'legend' }, marcas.map((m) => h('div', {}, h('span', { class: 'pill ' + m.cls }, m.corto), h('span', {}, m.def, ' ', h('span', { class: 'sub' }, m.arq)))))] : []),
+    ...linkList('Lo importan', f.iu), ...linkList('Importa', f.ii));
+}
+
+/* ---------- Inicio ---------- */
+function init() {
+  const m = DATA.meta;
+  $('titulo-ref').textContent = `resources/js @ ${m.commit}`;
+  const n = (flag) => FILES.filter((f) => f.f.includes(flag)).length;
+  $('subtitulo').textContent = `Snapshot ${m.fecha} · ${fmt(FILES.length)} archivos versionados · ${n('page')} páginas vivas, ${n('sub')} sub-componentes y ${n('dead')} páginas sin ruta en pages/ · generado por herramientas/generar-arbol-visual.mjs (solo lectura).`;
+  if (m.mapa) $('vista').hidden = false;
+  $('q').addEventListener('input', (e) => { state.q = e.target.value; render(); });
+  $('vista').addEventListener('change', (e) => { state.vista = e.target.value; state.abiertos = abiertosIniciales(); render(); });
+  $('ui').addEventListener('change', (e) => { state.ui = e.target.checked; render(); });
+  $('expandir').addEventListener('click', () => { (function walk(n) { for (const k of n.kids.values()) if (!k.file) { state.abiertos.add(k.path); walk(k); } })(build(FILES.filter(matches))); render(); });
+  $('contraer').addEventListener('click', () => { state.abiertos = new Set(); render(); });
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement !== $('q')) { e.preventDefault(); $('q').focus(); } });
+  state.abiertos = abiertosIniciales();
+  const m2 = /#f=(.+)$/.exec(location.hash);
+  const inicial = m2 && BY_PATH.get(decodeURIComponent(m2[1]));
+  render();
+  if (inicial) reveal(inicial.p);
+}
+init();
+</script>
+</body>
+</html>
