@@ -47,7 +47,7 @@
   import ActividadEliminarDialog from '@/components/docente/ActividadEliminarDialog.svelte';
   import CopiarActividadesModal from '@/components/docente/CopiarActividadesModal.svelte';
   import ActividadDetalle, { type ActividadAbierta, type GrupoData } from './Activities/components/ActividadDetalle.svelte';
-  import { hasPermission, hasPermissionInContext, type PermissionItem } from '@/services/permissionValidator';
+  import { hasAnyPermissionInAnyContext, type PermissionItem } from '@/services/permissionValidator';
   import type { Actividad } from '@/types/actividad';
   import type { Rubrica } from '@/types/rubrica';
   import type { InteraccionItem } from '@/types/agenda';
@@ -127,16 +127,8 @@
   const esTitular = $derived(curso.es_titular_curso ?? false);
   const misComponentesIds = $derived(curso.mis_componentes_ids ?? []);
 
-  const hasPermInCourseOrComponent = (slug: string): boolean => {
-    if (hasPermission(curso.userPermissions, slug)) {
-      return true;
-    }
-    const byComp = curso.userPermissionsByComponent;
-    if (!byComp) {
-      return false;
-    }
-    return Object.keys(byComp).some((compId) => hasPermissionInContext(byComp, compId, slug));
-  };
+  const hasPermInCourseOrComponent = (slug: string): boolean =>
+    hasAnyPermissionInAnyContext(curso.userPermissions, curso.userPermissionsByComponent, [slug]);
 
   const canCreate = $derived(esTitular || hasPermInCourseOrComponent('actividades:crear'));
   const canEdit = $derived(esTitular || hasPermInCourseOrComponent('actividades:editar'));

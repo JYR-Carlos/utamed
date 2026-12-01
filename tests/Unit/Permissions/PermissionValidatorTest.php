@@ -877,3 +877,57 @@ test('resolveEffectiveSlugsForResources resuelve en batch preservando llaves de 
         ->and($byComp[101])->toContain('actividades:crear')->not->toContain('actividades:ver')
         ->and($byComp[202])->not->toContain('actividades:crear')->not->toContain('actividades:ver');
 });
+
+// ============================================================================
+// hasAny(): puerta por "al menos uno de" sin colisión de roles
+// ============================================================================
+
+test('hasAny basta con que uno de los permisos se conceda', function () {
+    $usuario = new UsuarioStub();
+    $usuario->id_usuario = 30;
+
+    $validator = validatorConUpe([
+        ['facultades:ver', true],
+    ]);
+
+    expect($validator->hasAny($usuario, [Permissions::FACULTADES_EDITAR, Permissions::FACULTADES_VER], new CarreraStub(5)))
+        ->toBeTrue()
+        ->and($validator->hasAny($usuario, [Permissions::FACULTADES_EDITAR], new CarreraStub(5)))
+        ->toBeFalse();
+});
+
+test('hasAny con lista vacía no concede nada', function () {
+    $usuario = new UsuarioStub();
+    $usuario->id_usuario = 31;
+
+    $validator = validatorConUpe([
+        ['facultades:ver', true],
+    ]);
+
+    expect($validator->hasAny($usuario, [], new CarreraStub(5)))->toBeFalse();
+});
+
+test('hasAny respeta el DENY del permiso que concede', function () {
+    $usuario = new UsuarioStub();
+    $usuario->id_usuario = 32;
+
+    $validator = validatorConUpe([
+        ['facultades:*', true],
+        ['facultades:ver', false],
+    ]);
+
+    // facultades:ver está revocado; facultades:editar sigue concedido por el comodín.
+    expect($validator->hasAny($usuario, [Permissions::FACULTADES_VER], new CarreraStub(5)))->toBeFalse()
+        ->and($validator->hasAny($usuario, [Permissions::FACULTADES_VER, Permissions::FACULTADES_EDITAR], new CarreraStub(5)))->toBeTrue();
+});
+
+test('hasAny acepta contextos explícitos en vez del recurso', function () {
+    $usuario = new UsuarioStub();
+    $usuario->id_usuario = 33;
+
+    $validator = validatorConUpe([
+        ['facultades:ver', true],
+    ]);
+
+    expect($validator->hasAny($usuario, [Permissions::FACULTADES_VER], null, [5]))->toBeTrue();
+});

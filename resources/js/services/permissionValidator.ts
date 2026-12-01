@@ -105,6 +105,26 @@ export function hasPermissionInContext(
 }
 
 /**
+ * ¿Tiene al menos uno de `slugs` en el curso o en alguno de sus componentes?
+ *
+ * Espejo de `PermissionValidator::hasAny()` para las vistas que reciben los
+ * permisos del curso (`userPermissions`) y los de cada componente
+ * (`userPermissionsByComponent`) por separado: un permiso delegado sólo en un
+ * componente también abre la sección.
+ */
+export function hasAnyPermissionInAnyContext(
+  userPermissions: PermissionContainer,
+  userPermissionsByComponent: Record<number | string, PermissionContainer> | null | undefined,
+  slugs: string[]
+): boolean {
+  if (hasAnyPermission(userPermissions, slugs)) {
+    return true;
+  }
+
+  return Object.values(userPermissionsByComponent ?? {}).some((permisos) => hasAnyPermission(permisos, slugs));
+}
+
+/**
  * Helper con soporte para alias comunes de cursos
  */
 export function can(
