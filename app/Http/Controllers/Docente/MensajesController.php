@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Docente;
 
+use App\Http\Controllers\Concerns\AutorizaSobreActividad;
 use App\Http\Controllers\Controller;
 use App\Models\Agenda\Actividad;
 use App\Models\Agenda\ActividadAsignadaGrupo;
 use App\Models\Curso\Curso;
 use App\Enums\DB\TipoMensaje;
 use App\Services\Docente\BuzonDocente;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,8 @@ use Inertia\Inertia;
  */
 class MensajesController extends Controller
 {
+    use AutorizaSobreActividad;
+
     /**
      * El buzón: una fila por conversación, con su origen. Es sólo un índice;
      * cada fila abre la conversación en su lugar, que es donde se marca leída.
@@ -49,17 +53,21 @@ class MensajesController extends Controller
      */
     public function send(Request $request, Curso $curso, Actividad $actividad)
     {
-        $docente = Auth::user()->docente;
-
-        // Sólo el titular del curso puede enviar (visibilidad = sus cursos).
-        if (!$docente || $curso->id_docente_titular !== $docente->id_docente) {
-            abort(403, 'No tienes acceso a este curso.');
-        }
-
         // La actividad debe pertenecer a este curso.
         if ($actividad->componente?->id_curso !== $curso->id_curso) {
             abort(404, 'Actividad no encontrada en este curso.');
         }
+
+        // Por permiso sobre la actividad, no por ser titular: el docente de un
+        // componente con `enviar_recordatorios` también escribe a sus grupos, y
+        // un DENY se lo quita incluso al titular.
+        $this->assertPermisoEnActividad(
+            $curso,
+            $actividad,
+            [Permissions::ACTIVIDADES_ENVIAR_RECORDATORIOS],
+            'MENSAJE_ACTIVIDAD_SIN_PERMISO',
+            'No tienes permiso para enviar mensajes en esta actividad.'
+        );
 
         $validated = $request->validate([
             'mensaje' => 'required|string|max:2000',

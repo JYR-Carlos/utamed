@@ -42,7 +42,8 @@
     fecha_limite: string | null;
     max_integrantes: number | null;
     cantidad_grupos: number;
-    editable: boolean;
+    /** Por permiso sobre la actividad (RelBAC), lo mismo que exige el servidor. */
+    puede: { crear_grupos: boolean; editar_grupos: boolean; eliminar_grupos: boolean };
   };
 
   interface Props {
@@ -56,6 +57,9 @@
   let { curso, actividades, actividad, grupos, estudiantes }: Props = $props();
 
   const elegida = $derived(actividades.find((a) => a.id_actividad === actividad) ?? null);
+  const puedeCrear = $derived(elegida?.puede.crear_grupos ?? false);
+  const puedeEditar = $derived(elegida?.puede.editar_grupos ?? false);
+  const puedeEliminar = $derived(elegida?.puede.eliminar_grupos ?? false);
   const base = $derived(`/docente/cursos/${curso.id_curso}/actividades/${actividad}`);
   const opciones = { preserveScroll: true, preserveState: true, replace: true } as const;
 
@@ -178,7 +182,7 @@
   }
 
   // ── Copiar los grupos de esta actividad a otras ───────────────────────────
-  const destinos = $derived(actividades.filter((a) => a.id_actividad !== actividad && a.editable));
+  const destinos = $derived(actividades.filter((a) => a.id_actividad !== actividad && a.puede.crear_grupos));
   let copiarA = $state(false);
   let gruposACopiar = $state<Set<number>>(new Set());
   let destinosElegidos = $state<Set<number>>(new Set());
@@ -268,7 +272,7 @@
             {elegida?.nombre} · {grupos.length} {grupos.length === 1 ? 'grupo' : 'grupos'} · {sinGrupo.length} {sinGrupo.length === 1 ? 'estudiante' : 'estudiantes'} sin grupo
           </span>
           <span class="ml-auto flex flex-wrap gap-2">
-            {#if origenes.length > 0}
+            {#if puedeCrear && origenes.length > 0}
               <button type="button" class="{btnSecundario} {chico}" onclick={() => ((reutilizar = true), (origen = null), (errorReutilizar = null))}>
                 <Copy size={16} aria-hidden="true" />Reutilizar grupos
               </button>
@@ -307,7 +311,7 @@
                     <input
                       type="checkbox"
                       class="size-[18px] shrink-0 accent-[var(--color-inst-accion)]"
-                      disabled={!!g}
+                      disabled={!!g || !puedeCrear}
                       checked={seleccion.has(e.id_estudiante)}
                       onchange={() => alternar(e.id_estudiante)}
                     />
@@ -327,9 +331,11 @@
                 {seleccion.size} {seleccion.size === 1 ? 'seleccionado' : 'seleccionados'}
                 {#if excede}<span class="block font-normal text-inst-error">Máximo {maximo} integrantes por grupo.</span>{/if}
               </span>
-              <button type="button" class="{btnPrimario} ml-auto" disabled={seleccion.size === 0 || excede || ocupado} onclick={crearGrupo}>
-                <UserPlus size={16} aria-hidden="true" />Crear grupo{seleccion.size > 0 ? ` con ${seleccion.size} ${seleccion.size === 1 ? 'estudiante' : 'estudiantes'}` : ''}
-              </button>
+              {#if puedeCrear}
+                <button type="button" class="{btnPrimario} ml-auto" disabled={seleccion.size === 0 || excede || ocupado} onclick={crearGrupo}>
+                  <UserPlus size={16} aria-hidden="true" />Crear grupo{seleccion.size > 0 ? ` con ${seleccion.size} ${seleccion.size === 1 ? 'estudiante' : 'estudiantes'}` : ''}
+                </button>
+              {/if}
             </div>
           </div>
 
@@ -358,12 +364,16 @@
                     <span class="font-bold">{g.etiqueta}</span>
                     <span class="{chip} {tono.off}">{g.integrantes.length}</span>
                     <span class="ml-auto flex gap-0.5">
-                      <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Renombrar {g.etiqueta}" onclick={() => ((renombrando = g.grupo), (nombreNuevo = g.nombre_grupo ?? ''))}>
-                        <Pencil size={16} aria-hidden="true" />
-                      </button>
-                      <button type="button" class="{btnFantasma} {chico} px-0! size-11 text-inst-error lg:size-9" aria-label="Eliminar {g.etiqueta}" onclick={() => (eliminando = g)}>
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
+                      {#if puedeEditar}
+                        <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Renombrar {g.etiqueta}" onclick={() => ((renombrando = g.grupo), (nombreNuevo = g.nombre_grupo ?? ''))}>
+                          <Pencil size={16} aria-hidden="true" />
+                        </button>
+                      {/if}
+                      {#if puedeEliminar}
+                        <button type="button" class="{btnFantasma} {chico} px-0! size-11 text-inst-error lg:size-9" aria-label="Eliminar {g.etiqueta}" onclick={() => (eliminando = g)}>
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      {/if}
                     </span>
                   {/if}
                 </div>
@@ -372,9 +382,11 @@
                     <li class="flex items-center gap-2.5 py-1.5">
                       <AvatarAlumno src={i.url_foto ?? null} nombre={i.nombre_completo} class="size-8 bg-inst-sel text-xs font-extrabold" />
                       <span class="min-w-0 flex-1">{i.nombre_completo}</span>
-                      <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Quitar a {i.nombre_completo} del {g.etiqueta}" disabled={ocupado} onclick={() => quitar(g, i)}>
-                        <X size={16} aria-hidden="true" />
-                      </button>
+                      {#if puedeEditar}
+                        <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Quitar a {i.nombre_completo} del {g.etiqueta}" disabled={ocupado} onclick={() => quitar(g, i)}>
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      {/if}
                     </li>
                   {:else}
                     <li class="py-2 text-[13px] text-inst-ink-2">Sin integrantes.</li>
@@ -389,7 +401,7 @@
                       </select>
                       <button type="button" class="{btnPrimario} {chico}" disabled={!agregarId || ocupado} onclick={() => agregar(g)}>Agregar</button>
                     </div>
-                  {:else if libres.length > 0 && (maximo === null || g.integrantes.length < maximo)}
+                  {:else if puedeEditar && libres.length > 0 && (maximo === null || g.integrantes.length < maximo)}
                     <button type="button" class="{btnFantasma} {chico} pl-1" onclick={() => ((agregandoA = g.grupo), (agregarId = 0))}>
                       <Plus size={16} aria-hidden="true" />Agregar estudiante
                     </button>
@@ -398,7 +410,9 @@
               </div>
             {:else}
               <p class="m-0 text-inst-ink-2">
-                Todavía no hay grupos en esta actividad. Selecciona estudiantes a la izquierda y crea el primero.
+                {puedeCrear
+                  ? 'Todavía no hay grupos en esta actividad. Selecciona estudiantes a la izquierda y crea el primero.'
+                  : 'Todavía no hay grupos en esta actividad.'}
               </p>
             {/each}
           </div>
