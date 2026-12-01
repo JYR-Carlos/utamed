@@ -71,8 +71,9 @@ Route::get('dashboard', function () {
         return redirect()->route('admin.dashboard');
     }
 
-    // Redirigir docentes a su dashboard
-    if ($user->hasAnyRole(['Docente Titular', 'Docente Titular Restringido', 'Docente Componente'])) {
+    // Redirigir docentes a su dashboard (el colegiado puro también es docente:
+    // sin él en la lista caía en «sin rol»).
+    if ($user->hasAnyRole(['Docente Titular', 'Docente Titular Restringido', 'Docente Componente', 'Docente Componente Colegiado'])) {
         return redirect()->route('docente.dashboard');
     }
 
