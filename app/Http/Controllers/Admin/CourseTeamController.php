@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\DB;
 use App\Enums\ContextType;
 use App\Models\Usuario\UsuarioPermisoEspecial;
 use App\Services\Authorization\DelegationAuthorizer;
-use App\Services\Authorization\GlobalContextService;
 use App\Services\Authorization\PermissionCache;
 use App\Services\Authorization\PermissionContextConstraints;
+use App\Services\Authorization\PermissionValidator;
 use App\Support\Permissions;
 
 /**
@@ -126,14 +126,17 @@ class CourseTeamController extends Controller
             'role_name' => ['required', 'string'],
         ]);
 
-        // Restricción por tipo de usuario que asigna:
-        // - Docente: solo puede asignar rol 'ayudante'
-        // - Admin: puede asignar cualquier rol excepto SuperAdmin
+        // Restricción por quien asigna:
+        // - Administrador global: cualquier rol excepto SuperAdmin.
+        // - Cualquier otro que pase manageTeam: sólo 'ayudante'.
+        // Antes la rama admin era el `else` de "tiene ficha docente": un ayudante
+        // o alumno con `cursos:editar` delegado caía en ella y podía asignar
+        // cualquier rol en el curso.
         /** @var Usuario $currentUser */
         $currentUser = Auth::user();
-        $isDocente = $currentUser && $currentUser->docente;
+        $esAdministrador = $currentUser?->esAdministradorGlobal() ?? false;
 
-        if ($isDocente) {
+        if (!$esAdministrador) {
             $rolesPermitidos = ['ayudante'];
             if (!in_array(strtolower($validated['role_name']), $rolesPermitidos)) {
                 return back()->with('error', 'Como docente solo puedes asignar el rol de Ayudante.');
@@ -340,11 +343,12 @@ class CourseTeamController extends Controller
         $currentUser = Auth::user();
         $delegablePerms = $this->getDelegablePermissions($currentUser, $idContexto);
 
-        // Filter by relevant modules IF the user is a Docente (Business Rule)
-        $isDocente = $currentUser && $currentUser->docente;
+        // Fuera de la administración global sólo se ofrecen los módulos de docencia
+        // y los roles de equipo (misma regla que store()).
+        $esAdministrador = $currentUser?->esAdministradorGlobal() ?? false;
 
         $availablePermissions = $delegablePerms;
-        if ($isDocente) {
+        if (!$esAdministrador) {
             $availablePermissions = $availablePermissions->filter(function ($p) {
                 return str_starts_with($p->slug, 'actividad:') || str_starts_with($p->slug, 'curso:');
             });
@@ -357,7 +361,7 @@ class CourseTeamController extends Controller
         // For Docente: only Ayudante and Estudiante
         // For Admin: all roles
         $availableRoles = [];
-        if ($isDocente) {
+        if (!$esAdministrador) {
             $availableRoles = Rol::whereIn('nombre', ['ayudante', 'estudiante'])
                 ->orderBy('nombre')
                 ->get()
@@ -481,9 +485,9 @@ class CourseTeamController extends Controller
 
         try {
             DB::transaction(function () use ($idContexto, $usuario, $currentUser, $validated, $delegablePermIds, $curso, $adminId, $delegationAuthorizer) {
-                // 1. Sync Roles - Restricted if user is Docente
-                $isDocente = $currentUser && $currentUser->docente;
-                if ($isDocente) {
+                // 1. Roles: sólo la administración global sincroniza libremente; el
+                //    resto gestiona únicamente roles cuyo contenido puede delegar.
+                if (!$currentUser->esAdministradorGlobal()) {
                     // Ya no se filtra por nombre de rol (whitelist 'ayudante'/'estudiante'):
                     // se valida el permiso REAL que otorga cada rol contra lo que el actor
                     // puede delegar en este contexto (mismo criterio que UsuarioController
@@ -720,65 +724,33 @@ class CourseTeamController extends Controller
             ->all();
     }
 
+    /**
+     * Permisos que `$user` puede delegar en `$idContexto`.
+     *
+     * Antes se juntaban los delegables de TODOS sus roles, sin mirar en qué
+     * contexto estaban asignados: el titular de un curso podía delegar en otro
+     * curso lo que sólo tenía en el suyo. Ahora responde el motor, que mira la
+     * cadena del contexto pedido (puede_delegar, DENY y tipo de contexto).
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Usuario\Permiso>
+     */
     private function getDelegablePermissions(Usuario $user, ?int $idContexto = null)
     {
-        $effectiveContextIds = $this->getDelegablePermissionContextIds($idContexto);
-
-        // Sólo un SuperAdmin real puede delegar cualquier permiso. La condición
-        // anterior era `!$user->docente`: cualquier usuario sin perfil docente que
-        // superara manageTeam obtenía como delegable el catálogo completo (F-3).
+        // Sólo un SuperAdmin real puede delegar cualquier permiso (comodines
+        // incluidos). La condición anterior era `!$user->docente`: cualquier
+        // usuario sin perfil docente que superara manageTeam obtenía como
+        // delegable el catálogo completo (F-3).
         if ($user->isSuperAdmin()) {
             return \App\Models\Usuario\Permiso::all();
         }
 
-        // Apply same docente logic as DocenteCursoController
-        // Get all roles for the user (regardless of context)
-        $roleQuery = $user->rolesAsignados()
-            ->where('usuario.usuario_rol_asignacion.esta_activo', true)
-            ->where('usuario.usuario_rol_asignacion.fue_eliminado', false);
-
-        $rolePerms = $roleQuery->with([
-            'permisos' => function ($query) {
-                $query->wherePivot('puede_delegar_permiso', true);
-            }
-        ])
-            ->get()
-            ->pluck('permisos')
-            ->flatten()
-            ->unique('id_permiso');
-
-        $specialQuery = UsuarioPermisoEspecial::where('id_usuario', $user->id_usuario)
-            ->where('esta_activo', true)
-            ->where('fue_borrado', false)
-            ->where(function ($query) {
-                $query->where('esta_permitido', true)->orWhereNull('esta_permitido');
-            })
-            ->where('puede_delegar', true);
-        if ($effectiveContextIds !== null) {
-            $specialQuery->whereIn('id_contexto', $effectiveContextIds);
-        }
-
-        $specialPerms = $specialQuery->with('permiso')->get()->pluck('permiso');
-
-        return $rolePerms->concat($specialPerms)->unique('id_permiso')->values();
-    }
-
-    private function getDelegablePermissionContextIds(?int $idContexto): ?array
-    {
         if (!$idContexto) {
-            return null;
+            return collect();
         }
 
-        try {
-            $globalContextId = app(GlobalContextService::class)->getContextId();
-            return array_values(array_unique([$idContexto, $globalContextId]));
-        } catch (\Throwable $e) {
-            Log::warning('No se pudo resolver contexto global para permisos delegables', [
-                'id_contexto' => $idContexto,
-                'error' => $e->getMessage(),
-            ]);
+        $slugs = app(PermissionValidator::class)
+            ->resolveDelegableSlugsByContexts($user, [$idContexto], Permissions::cases())[$idContexto] ?? [];
 
-            return [$idContexto];
-        }
+        return \App\Models\Usuario\Permiso::whereIn('slug', $slugs)->get();
     }
 }
