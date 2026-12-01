@@ -15,7 +15,7 @@
   import AyudanteLayout from '@/layouts/AyudanteLayout.svelte';
   import CursoListRoleAware from '@/modules/resources/curso/components/cursoListRoleAware.svelte';
   import type { BreadcrumbItem } from '@/types';
-  import { usePermissions } from '@/lib/composables/usePermissions';
+  import { hasPermission, type PermissionItem } from '@/services/permissionValidator';
 
   interface Props {
     cursos: Array<{
@@ -30,13 +30,17 @@
       semestre_real?: number;
       agno_real?: number;
       total_estudiantes?: number;
+      userPermissions?: PermissionItem[];
     }>;
   }
 
   let { cursos }: Props = $props();
 
-  const { can } = usePermissions();
-  const canManageSyllabus = can('CURSOS_PROGRAMA');
+  // El botón abre el programa, que exige `ver_todos` en el curso. Antes se
+  // pedía `CURSOS_PROGRAMA` (un slug que no existe) contra los permisos
+  // globales, así que nunca aparecía: los del ayudante viven en cada curso.
+  const canManageSyllabus = (curso: Props['cursos'][number]) =>
+    hasPermission(curso.userPermissions, 'cursos/programas:ver_todos');
 
   const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inicio', href: '/ayudante/dashboard' },
