@@ -75,6 +75,8 @@
 
   let { idCurso, idComponente, tipoComponente }: Props = $props();
 
+  /** Lo que el servidor acepta en este componente (viene con los datos). */
+  let puede = $state({ registrar: false, editar: false, eliminar: false });
   let cargando = $state(false);
   let error = $state<string | null>(null);
   let estudiantes = $state<EstudianteAsistencia[]>([]);
@@ -83,6 +85,8 @@
   // ── Pase de lista (crear / editar) ──
   /** 'idle' = nada abierto; 'editar' = sesión existente; 'nueva' = sesión por crear. */
   let modo = $state<'idle' | 'nueva' | 'editar'>('idle');
+  /** La sesión abierta no se puede modificar: sólo se lee. */
+  const soloLectura = $derived(modo === 'editar' ? !puede.editar : modo === 'nueva' ? !puede.registrar : true);
   let idClaseActiva = $state<number | null>(null);
   let guardando = $state(false);
   let formError = $state<string | null>(null);
@@ -128,6 +132,7 @@
           (a.nombre ?? '').localeCompare(b.nombre ?? '', 'es', { sensitivity: 'base' }),
       );
       sesiones = data.sesiones ?? [];
+      puede = { registrar: false, editar: false, eliminar: false, ...(data.puede ?? {}) };
 
       if (sesiones.length > 0) {
         if (preferirIdClase != null) {
@@ -296,12 +301,16 @@
       <ClipboardCheck size={28} class="text-inst-ink-3" aria-hidden="true" />
       <div class="flex flex-col gap-1">
         <p class="m-0 font-bold">Aún no hay sesiones de {tipoComponente}.</p>
-        <p class="m-0 text-inst-ink-2">Registra la primera para pasar lista.</p>
+        {#if puede.registrar}
+          <p class="m-0 text-inst-ink-2">Registra la primera para pasar lista.</p>
+        {/if}
       </div>
-      <button type="button" onclick={nuevaSesion} class={btnPrimario}>
-        <CalendarPlus size={16} aria-hidden="true" />
-        Nueva sesión
-      </button>
+      {#if puede.registrar}
+        <button type="button" onclick={nuevaSesion} class={btnPrimario}>
+          <CalendarPlus size={16} aria-hidden="true" />
+          Nueva sesión
+        </button>
+      {/if}
     </div>
   {:else}
     <div class="grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
@@ -310,14 +319,16 @@
         <div class={tarjetaCabecera}>
           <h2 id="t-sesiones-{idComponente}" class="{titulo} m-0 text-base leading-6">Sesiones</h2>
           <span class="{chip} {tono.off}">{sesiones.length}</span>
-          <button
-            type="button"
-            onclick={nuevaSesion}
-            class="{modo === 'idle' ? btnPrimario : btnSecundario} {chico} ml-auto"
-          >
-            <CalendarPlus size={15} aria-hidden="true" />
-            Nueva sesión
-          </button>
+          {#if puede.registrar}
+            <button
+              type="button"
+              onclick={nuevaSesion}
+              class="{modo === 'idle' ? btnPrimario : btnSecundario} {chico} ml-auto"
+            >
+              <CalendarPlus size={15} aria-hidden="true" />
+              Nueva sesión
+            </button>
+          {/if}
         </div>
 
         {#if sesiones.length === 0}
@@ -376,7 +387,7 @@
               </h2>
               <span class="text-inst-ink-2">{fInicio}–{fFin}</span>
             </span>
-            {#if modo === 'editar'}
+            {#if modo === 'editar' && puede.eliminar}
               <button
                 type="button"
                 onclick={solicitarEliminarSesion}
@@ -394,15 +405,15 @@
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
               <label class="col-span-2 flex flex-col gap-1 sm:col-span-1">
                 <span class="text-[13px] font-bold">Fecha</span>
-                <input type="date" bind:value={fDia} class={campo} />
+                <input type="date" bind:value={fDia} class={campo} disabled={soloLectura} />
               </label>
               <label class="flex flex-col gap-1">
                 <span class="text-[13px] font-bold">Inicio</span>
-                <input type="time" bind:value={fInicio} class={campo} />
+                <input type="time" bind:value={fInicio} class={campo} disabled={soloLectura} />
               </label>
               <label class="flex flex-col gap-1">
                 <span class="text-[13px] font-bold">Término</span>
-                <input type="time" bind:value={fFin} class={campo} />
+                <input type="time" bind:value={fFin} class={campo} disabled={soloLectura} />
               </label>
             </div>
             <label class="flex flex-col gap-1">
@@ -416,6 +427,7 @@
                 bind:value={fAsunto}
                 placeholder="Título o contenido principal abordado"
                 class={campo}
+                disabled={soloLectura}
               />
             </label>
             <label class="flex flex-col gap-1">
@@ -425,6 +437,7 @@
                 bind:value={fDescripcion}
                 placeholder="Observaciones, acuerdos o notas sobre la sesión"
                 class="{campo} resize-y py-2"
+                disabled={soloLectura}
               ></textarea>
             </label>
           </div>
@@ -432,10 +445,12 @@
           <div class="flex flex-wrap items-center gap-2 border-b border-inst-linea px-4.5 py-3">
             <span class="{chip} {tono.ok}">Presentes · {totalPresentesForm}</span>
             <span class="{chip} {tono.error}">Ausentes · {estudiantes.length - totalPresentesForm}</span>
-            <button type="button" onclick={() => marcarTodos(!todosPresentes)} class="{btnSecundario} {chico} ml-auto">
-              <Check size={15} aria-hidden="true" />
-              {todosPresentes ? 'Desmarcar todos' : 'Marcar todos presentes'}
-            </button>
+            {#if !soloLectura}
+              <button type="button" onclick={() => marcarTodos(!todosPresentes)} class="{btnSecundario} {chico} ml-auto">
+                <Check size={15} aria-hidden="true" />
+                {todosPresentes ? 'Desmarcar todos' : 'Marcar todos presentes'}
+              </button>
+            {/if}
           </div>
 
           {#if formError}
@@ -462,6 +477,7 @@
                   <button
                     type="button"
                     aria-pressed={pres}
+                    disabled={soloLectura}
                     onclick={() => !pres && togglePresente(e.id_inscripcion_componente)}
                     class="{segBoton} max-sm:flex-1 max-sm:justify-center {pres
                       ? 'bg-inst-ok text-inst-tarjeta'
@@ -473,6 +489,7 @@
                   <button
                     type="button"
                     aria-pressed={!pres}
+                    disabled={soloLectura}
                     onclick={() => pres && togglePresente(e.id_inscripcion_componente)}
                     class="{segBoton} max-sm:flex-1 max-sm:justify-center {!pres
                       ? 'bg-inst-error text-inst-tarjeta'
@@ -501,14 +518,16 @@
                   Descartar
                 </button>
               {/if}
-              <button type="button" onclick={guardar} disabled={guardando} class="{btnPrimario} {chico}">
-                {#if guardando}
-                  <Loader2 size={15} class="animate-spin" aria-hidden="true" />
-                {:else}
-                  <Check size={15} aria-hidden="true" />
-                {/if}
-                Guardar pase de lista
-              </button>
+              {#if !soloLectura}
+                <button type="button" onclick={guardar} disabled={guardando} class="{btnPrimario} {chico}">
+                  {#if guardando}
+                    <Loader2 size={15} class="animate-spin" aria-hidden="true" />
+                  {:else}
+                    <Check size={15} aria-hidden="true" />
+                  {/if}
+                  Guardar pase de lista
+                </button>
+              {/if}
             </span>
           </div>
         {/if}

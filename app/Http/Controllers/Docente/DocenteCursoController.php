@@ -305,23 +305,6 @@ class DocenteCursoController extends Controller
             $misComponentes->keyBy('id_componente')
         );
 
-        $delegableCheckContextos = array_values(array_filter(array_merge(
-            [$curso->id_contexto],
-            $misComponentes->pluck('id_contexto')->all()
-        )));
-        $puedeDelegarPermisos = !$curso->estaCerrado() && (
-            $user->can('manageTeam', $curso)
-            || !empty(array_filter(app(PermissionValidator::class)->resolveDelegableSlugsByContexts(
-                $user,
-                $delegableCheckContextos,
-                [
-                    Permissions::ACTIVIDADES_VER,
-                    Permissions::ACTIVIDADES_EVALUAR,
-                    Permissions::COMPONENTES_EDITAR,
-                    Permissions::COMPONENTES_ASISTENCIA_VER,
-                ]
-            )))
-        );
         return Inertia::render('docente/CursoDetalle', [
             'curso' => [
                 'id_curso' => $curso->id_curso,
@@ -337,7 +320,6 @@ class DocenteCursoController extends Controller
                 'es_plantilla' => $curso->es_plantilla,
                 'tiene_programa' => $tienePrograma,
                 'es_titular_curso' => $esTitularCurso,
-                'puede_delegar' => $puedeDelegarPermisos,
                 'id_docente_titular' => $curso->id_docente_titular,
                 // Permite marcar «tú» en el mapa de componentes sin volver a
                 // consultar quién es el docente autenticado.
@@ -682,13 +664,14 @@ class DocenteCursoController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
 
-        $usuario = Auth::user();
-        $idDocente = $usuario?->docente?->id_docente;
+        /** @var Usuario $user */
+        $user = Auth::user();
+        $idDocente = $user->docente?->id_docente;
         $programa = \App\Models\Curso\Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
             ->first();
 
-        $puedeVerActa = $usuario !== null && Gate::forUser($usuario)->allows('view', [Acta::class, $curso]);
+        $puedeVerActa = Gate::forUser($user)->allows('view', [Acta::class, $curso]);
         $acta = $puedeVerActa ? $curso->acta()->first() : null;
 
         return Inertia::render('docente/Gestion', [
@@ -697,6 +680,16 @@ class DocenteCursoController extends Controller
                 'nombre' => $curso->nombre,
                 'etiqueta' => $curso->etiqueta(),
                 'es_titular_curso' => $idDocente !== null && $curso->id_docente_titular === $idDocente,
+                // Las mismas preguntas que hacen las pantallas a las que llevan
+                // (docentes() pide manageTeam; la delegación, algún permiso de la
+                // matriz delegable en el curso o en un componente). Antes ambas
+                // tarjetas se mostraban sólo al titular.
+                'puede_gestionar_equipo' => $user->can('manageTeam', $curso),
+                'puede_delegar' => app(PermissionValidator::class)->hasAnyDelegableInCourse(
+                    $user,
+                    $curso,
+                    \App\Support\CoursePermissionGraph::delegableSlugs()
+                ),
             ],
             'programa' => $programa ? array_merge(
                 ['estado' => $programa->estado],

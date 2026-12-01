@@ -15,7 +15,7 @@
   import { ArrowLeft, Search, UserCheck } from 'lucide-svelte';
   import CursoDocenteLayout from '@/layouts/CursoDocenteLayout.svelte';
   import { btnSecundario, campo, chip, cuerpo, tarjeta, tarjetaCabecera, titulo, tono } from '@/lib/inst';
-  import type { PermissionItem } from '@/services/permissionValidator';
+  import { hasPermissionInContext, type PermissionItem } from '@/services/permissionValidator';
   import type { SidebarCourse } from '@/types';
   import EstudianteDetalleModal from './components/EstudianteDetalleModal.svelte';
   import AsistenciaPanel from './components/AsistenciaPanel.svelte';
@@ -51,7 +51,6 @@
     id_curso: number;
     nombre: string;
     es_titular_curso: boolean;
-    puede_delegar?: boolean;
     userPermissions?: PermissionItem[];
     userPermissionsByComponent?: Record<number, string[]>;
   }
@@ -105,6 +104,11 @@
   });
 
   const componenteActual = $derived(mis_componentes.find((c) => c.id_componente === componenteActivo) ?? null);
+  // El pase de lista exige `componentes/asistencia:ver` en el componente (lo
+  // mismo que pide el servidor); estar asignado al componente no basta.
+  const puedeVerAsistencia = $derived(
+    hasPermissionInContext(curso.userPermissionsByComponent, componenteActivo, 'componentes/asistencia:ver'),
+  );
   const estudiantesActivos = $derived(mis_estudiantes.filter((e) => e.id_componente === componenteActivo));
 
   let busqueda = $state('');
@@ -173,16 +177,22 @@
               />
               <input type="search" bind:value={busqueda} placeholder="Buscar por nombre o RUT" class="{campo} pl-9" />
             </label>
-            <button type="button" class={btnSecundario} onclick={() => cambiarVista(true)}>
-              <UserCheck size={16} aria-hidden="true" />
-              Asistencia
-            </button>
+            {#if puedeVerAsistencia}
+              <button type="button" class={btnSecundario} onclick={() => cambiarVista(true)}>
+                <UserCheck size={16} aria-hidden="true" />
+                Asistencia
+              </button>
+            {/if}
           {/if}
         </div>
 
         {#if vistaAsistencia}
           <div class="p-4.5">
-            {#if componenteActivo !== null}
+            {#if componenteActivo !== null && !puedeVerAsistencia}
+              <p class="m-0 py-6 text-center text-inst-ink-2">
+                No tienes acceso a la asistencia de {componenteActual?.tipo_componente ?? 'este componente'}.
+              </p>
+            {:else if componenteActivo !== null}
               {#key componenteActivo}
                 <AsistenciaPanel
                   idCurso={curso.id_curso}
