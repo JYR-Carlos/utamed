@@ -14,7 +14,6 @@ use App\Models\Usuario\Rol;
 use App\Models\Usuario\Permiso;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Models\Usuario\UsuarioPermisoEspecial;
-use App\Services\Authorization\GlobalContextService;
 use App\Services\Authorization\PermissionValidator;
 use App\Services\FotoIntranetService;
 use App\Support\Permissions;
@@ -123,21 +122,12 @@ class DocenteCursoController extends Controller
         // Agrupar cursos por semestre
         $cursosPorSemestre = $cursos->groupBy('semestre_real');
 
-        // RBAC Data for modals - Docentes can only delegate specific roles and permissions they possess
-        $availableRoles = Rol::whereIn('nombre', ['ayudante', 'estudiante'])->orderBy('nombre')->get();
-
-        $delegablePerms = $this->getDelegablePermissions($user);
-        // Only show 'Docencia' and 'Ayudantía' modules for Docentes (Business Rule)
-        // Filter by slug prefix instead of module
-        $availablePermissions = $delegablePerms->filter(function (\App\Models\Usuario\Permiso $p) {
-            return str_starts_with($p->slug, 'cursos') || str_starts_with($p->slug, 'actividad:') || str_starts_with($p->slug, 'curso:');
-        })->groupBy(fn() => 'Docencia');
-
+        // Ya no se envían roles ni permisos delegables: la lista no los usa y,
+        // sin un curso concreto, «delegable» no tiene respuesta correcta (se
+        // calculaba juntando los roles de todos los cursos).
         return Inertia::render('docente/Cursos', [
             'cursosSemestre1' => $cursosPorSemestre->get(1, collect())->values()->toArray(),
             'cursosSemestre2' => $cursosPorSemestre->get(2, collect())->values()->toArray(),
-            'availableRoles' => $availableRoles,
-            'availablePermissions' => $availablePermissions
         ]);
     }
 
@@ -959,110 +949,30 @@ class DocenteCursoController extends Controller
 
 
     /**
-     * Get permissions the user is allowed to delegate to others.
+     * Permisos de docencia que `$user` puede delegar en `$idContexto`.
+     *
+     * Antes se juntaban los delegables de todos sus roles sin mirar el contexto
+     * de cada asignación: quien era titular en un curso podía delegar en otro
+     * lo que sólo tenía en el primero. Ahora responde el motor sobre la cadena
+     * del contexto pedido (puede_delegar, DENY y tipo de contexto).
+     *
+     * @return \Illuminate\Support\Collection<int, Permiso>
      */
-    private function getDelegablePermissions(Usuario $user, ?int $idContexto = null)
-    {
-        $effectiveContextIds = $this->getDelegablePermissionContextIds($idContexto);
-
-        // 1. Get delegable permissions from Roles
-        try {
-            // Get all roles for this user (regardless of context)
-            // Teachers should be able to delegate permissions they possess globally
-            $roleAssignments = $user->rolesAsignados()
-                ->where('usuario.usuario_rol_asignacion.esta_activo', true)
-                ->where('usuario.usuario_rol_asignacion.fue_eliminado', false)
-                ->get();
-
-            $rolePerms = collect();
-            foreach ($roleAssignments as $role) {
-                /** @var \App\Models\Usuario\Rol $role */
-                // $role is already a Rol model (from belongsToMany)
-                if ($role) {
-                    // Get permisos for this role with delegation rights
-                    $perms = $role->permisos()
-                        ->wherePivot('puede_delegar_permiso', true)
-                        ->get();
-
-                    // Filter by slug - include 'cursos' prefix for course/activity management
-                    foreach ($perms as $perm) {
-                        if (str_starts_with($perm->slug, 'cursos') || str_starts_with($perm->slug, 'actividad:') || str_starts_with($perm->slug, 'curso:')) {
-                            $rolePerms->push($perm);
-                        }
-                    }
-                }
-            }
-            $rolePerms = $rolePerms->unique('id_permiso');
-        } catch (\Exception $e) {
-            Log::error('Error getting role permissions: ' . $e->getMessage());
-            $rolePerms = collect();
-        }
-
-        // 2. Get delegable permissions from Special Permissions
-        try {
-            $specialQuery = UsuarioPermisoEspecial::where('id_usuario', $user->id_usuario)
-                ->where('esta_activo', true)
-                ->where('fue_borrado', false)
-                ->where(function ($query) {
-                    $query->where('esta_permitido', true)
-                        ->orWhereNull('esta_permitido');
-                })
-                ->where('puede_delegar', true);
-
-            if ($effectiveContextIds !== null) {
-                $specialQuery->whereIn('id_contexto', $effectiveContextIds);
-            }
-
-            $assignments = $specialQuery->get();
-            $specialPerms = collect();
-
-            foreach ($assignments as $assignment) {
-                $perm = $assignment->permiso;
-                if ($perm && (str_starts_with($perm->slug, 'actividad:') || str_starts_with($perm->slug, 'curso:'))) {
-                    $specialPerms->push($perm);
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error('Error getting special permissions: ' . $e->getMessage());
-            $specialPerms = collect();
-        }
-
-        $allDelegable = $rolePerms->concat($specialPerms)->unique('id_permiso');
-
-        // 3. Subtract explicit DENIES the user has in this context
-        $deniedPermIds = UsuarioPermisoEspecial::where('id_usuario', $user->id_usuario)
-            ->where('esta_activo', true)
-            ->where('fue_borrado', false)
-            ->where('esta_permitido', false);
-
-        if ($effectiveContextIds !== null) {
-            $deniedPermIds->whereIn('id_contexto', $effectiveContextIds);
-        }
-
-        $deniedPermIds = $deniedPermIds->pluck('id_permiso')->toArray();
-
-        return $allDelegable->reject(function ($perm) use ($deniedPermIds) {
-            return in_array($perm->id_permiso, $deniedPermIds);
-        })->values();
-    }
-
-    private function getDelegablePermissionContextIds(?int $idContexto): ?array
+    private function getDelegablePermissions(Usuario $user, ?int $idContexto): \Illuminate\Support\Collection
     {
         if (!$idContexto) {
-            return null;
+            return collect();
         }
 
-        try {
-            $globalContextId = app(GlobalContextService::class)->getContextId();
-            return array_values(array_unique([$idContexto, $globalContextId]));
-        } catch (\Throwable $e) {
-            Log::warning('No se pudo resolver contexto global para permisos delegables', [
-                'id_contexto' => $idContexto,
-                'error' => $e->getMessage(),
-            ]);
+        $slugs = app(PermissionValidator::class)
+            ->resolveDelegableSlugsByContexts($user, [$idContexto], Permissions::cases())[$idContexto] ?? [];
 
-            return [$idContexto];
-        }
+        // Esta pantalla (equipo del curso) sólo ofrece los permisos de curso:
+        // mismo alcance que antes, cuando sólo pasaban los `cursos*` de los roles.
+        return Permiso::whereIn('slug', $slugs)
+            ->get()
+            ->filter(fn (Permiso $p) => str_starts_with($p->slug, 'cursos'))
+            ->values();
     }
 
     /**
