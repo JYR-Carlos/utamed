@@ -31,9 +31,13 @@ use App\Support\Permissions;
  * Gestión del programa/syllabus de un curso desde el rol de ayudante.
  *
  * El acceso exige rol "ayudante" activo sobre el contexto del curso. La lectura
- * pide `CURSOS_PROGRAMAS_VER_TODOS`; abrir el editor y escribir piden
- * `CURSOS_PROGRAMAS_MODIFICAR_ALL`. La edición queda bloqueada cuando el programa
- * está `APROBADO`. El armado del syllabus se delega en ProgramaService.
+ * pide `CURSOS_PROGRAMAS_VER_TODOS`. Abrir el editor y escribir siguen la misma
+ * regla que docente y administración: ProgramaPolicy (update con programa
+ * vigente, create sin él) y, al guardar, permiso sobre cada sección que cambia
+ * ({@see SyllabusWizardPresenter::assertPuedeEscribirSecciones()}). Antes se
+ * exigía `CURSOS_PROGRAMAS_MODIFICAR_ALL`, así que un ayudante con módulos
+ * delegados no podía redactar su parte. La edición queda bloqueada cuando el
+ * programa está `APROBADO`. El armado del syllabus se delega en ProgramaService.
  */
 class ProgramaController extends Controller
 {
@@ -109,17 +113,18 @@ class ProgramaController extends Controller
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }
 
-        // Mismo permiso de escritura que exige update(): sin él no tiene sentido
-        // abrir el editor para que la escritura se rechace después.
-        if (!$user->hasPermission(Permissions::CURSOS_PROGRAMAS_MODIFICAR_ALL, $curso->id_contexto)) {
-            return redirect()->route('ayudante.cursos.index')
-                ->with('error', 'No tienes permiso para editar el programa de este curso');
-        }
-
         // Verificar que el programa no está aprobado
         $programa = Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
             ->first();
+
+        // Mismo permiso de escritura que exige update(): sin él no tiene sentido
+        // abrir el editor para que la escritura se rechace después.
+        if (!$this->puedeEscribirPrograma($user, $curso, $programa)
+            || SyllabusWizardPresenter::seccionesEditables($user, $curso) === []) {
+            return redirect()->route('ayudante.cursos.index')
+                ->with('error', 'No tienes permiso para editar el programa de este curso');
+        }
 
         if ($programa && $programa->estado === 'APROBADO') {
             return redirect()->route('ayudante.cursos.programa.show', $curso->id_curso)
@@ -176,19 +181,17 @@ class ProgramaController extends Controller
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }
 
-        // Permiso de ESCRITURA. Antes se exigía CURSOS_PROGRAMAS_VER_TODOS —un
-        // permiso de lectura— para una operación que reescribe el syllabus entero:
-        // el rol de menor privilegio del sistema escribía con menos control que el
-        // titular (E-4).
-        if (!$user->hasPermission(Permissions::CURSOS_PROGRAMAS_MODIFICAR_ALL, $curso->id_contexto)) {
-            return redirect()->route('ayudante.cursos.index')
-                ->with('error', 'No tienes permiso para editar el programa de este curso');
-        }
-
         // Verificar que el programa no está aprobado
         $programa = Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
             ->first();
+
+        // Permiso de ESCRITURA (E-4): la misma política que admin y docente. El
+        // detalle por sección se revisa después de validar el contenido.
+        if (!$this->puedeEscribirPrograma($user, $curso, $programa)) {
+            return redirect()->route('ayudante.cursos.index')
+                ->with('error', 'No tienes permiso para editar el programa de este curso');
+        }
 
         if ($programa && $programa->estado === 'APROBADO') {
             return response()->json(['error' => 'No puedes editar un programa aprobado'], 422);
@@ -218,6 +221,9 @@ class ProgramaController extends Controller
             'syllabus_type' => 'nullable|string',
             ...SyllabusRules::forTipo($tipoSyllabus),
         ]);
+
+        // El guardado reescribe el documento: cada sección que cambia exige su módulo.
+        SyllabusWizardPresenter::assertPuedeEscribirSecciones($user, $curso, $validated['secciones'] ?? []);
 
         try {
             $estadoInicial = $tipoSyllabus === 'BASICO' ? 'BASICO_COMPLETO' : 'COMPLETO';
@@ -277,6 +283,17 @@ class ProgramaController extends Controller
                 'error' => 'Error al generar el programa: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Con programa vigente, editarlo (`agregar` o algún módulo); sin él, crearlo
+     * (`agregar`). Misma {@see \App\Policies\ProgramaPolicy} que el resto.
+     */
+    private function puedeEscribirPrograma(\App\Models\Usuario\Usuario $user, Curso $curso, ?Programa $programa): bool
+    {
+        return $programa
+            ? $user->can('update', $programa)
+            : $user->can('create', [Programa::class, $curso]);
     }
 
     private function createUnidadesFromSyllabus(Curso $curso, array $unidadesData): void

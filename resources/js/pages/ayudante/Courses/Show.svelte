@@ -32,7 +32,8 @@
   ]);
 
   // Validar permisos
-  const canCreatePrograma = $derived.by(() => hasPermission(userPermissions, 'cursos/programas:crear'));
+  // `cursos/programas:crear` no existe en el catálogo: crear un programa es `agregar`.
+  const canCreatePrograma = $derived.by(() => hasPermission(userPermissions, 'cursos/programas:agregar'));
 </script>
 
 <AyudanteLayout {breadcrumbs}>

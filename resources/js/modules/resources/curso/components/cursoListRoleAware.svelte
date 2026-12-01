@@ -12,7 +12,7 @@
    * - cursosData: any[] - Array de cursos (flat o agrupados por semestre)
    * - viewMode: 'grid' | 'list' - Modo de vista persistente
    * - showTeamAction: boolean - Mostrar botón de equipo
-   * - showSyllabusAction: boolean - Mostrar botón de programa
+   * - showSyllabusAction: boolean | (curso) => boolean - Mostrar botón de programa (en general o por curso)
    * - showCalificationProgress: boolean - Mostrar progreso de calificaciones (docente)
    * - onViewModeChange: (mode: 'grid' | 'list') => void
    * - onTeam: (curso: any) => void
@@ -28,7 +28,7 @@
     cursosData?: any[];
     viewMode?: 'grid' | 'list';
     showTeamAction?: boolean;
-    showSyllabusAction?: boolean;
+    showSyllabusAction?: boolean | ((curso: any) => boolean);
     showCalificationProgress?: boolean;
     groupBySemestre?: boolean;
     mode?: 'docente' | 'alumno' | 'ayudante';
@@ -195,7 +195,7 @@
                       Equipo
                     </button>
                   {/if}
-                  {#if showSyllabusAction}
+                  {#if typeof showSyllabusAction === 'function' ? showSyllabusAction(curso) : showSyllabusAction}
                     <button
                       onclick={(e) => {
                         e.stopPropagation();
@@ -295,7 +295,7 @@
                       Equipo
                     </button>
                   {/if}
-                  {#if showSyllabusAction}
+                  {#if typeof showSyllabusAction === 'function' ? showSyllabusAction(curso) : showSyllabusAction}
                     <button
                       onclick={(e) => {
                         e.stopPropagation();
@@ -398,7 +398,7 @@
                     Equipo
                   </button>
                 {/if}
-                {#if showSyllabusAction}
+                {#if typeof showSyllabusAction === 'function' ? showSyllabusAction(curso) : showSyllabusAction}
                   <button
                     onclick={(e) => {
                       e.stopPropagation();
@@ -516,7 +516,7 @@
                             Equipo
                           </button>
                         {/if}
-                        {#if showSyllabusAction}
+                        {#if typeof showSyllabusAction === 'function' ? showSyllabusAction(curso) : showSyllabusAction}
                           <button
                             onclick={() => onSyllabus(curso)}
                             class="px-3 py-1 text-xs font-medium bg-indigo-50 text-indigo-600 rounded hover:bg-indigo-100 transition"
