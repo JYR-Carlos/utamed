@@ -61,15 +61,26 @@ class CursoPolicy extends BaseCursoPolicy
     /**
      * Agregar recursos a la Biblioteca del curso y subir sus archivos.
      *
-     * Es lo mismo que escribir la sección VIII en el asistente del syllabus:
-     * `cursos/programas:agregar` en el curso y la sección VIII, que el titular
-     * escribe por ser suyo el documento y el resto del equipo por delegación.
+     * Lo puede hacer el SuperAdmin, el titular con permiso `cursos/programas:agregar`,
+     * o cualquier integrante del equipo al que se le delegó la sección VIII
+     * (`cursos/programas/modificar:modulo_8` o `cursos/programas/modificar:*`).
      * Ver el curso no alcanza: un alumno inscrito lo ve y no sube nada.
      */
     public function editarBibliografia(Usuario $user, Curso $curso): bool
     {
+        $validator = $this->validator();
+
+        if ($validator->isSuperAdmin($user)) {
+            return true;
+        }
+
+        if (!SyllabusWizardPresenter::puedeEscribirSeccion($user, $curso, 'VIII')) {
+            return false;
+        }
+
         return $user->can('create', [Programa::class, $curso])
-            && SyllabusWizardPresenter::puedeEscribirSeccion($user, $curso, 'VIII');
+            || $validator->validate($user, Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_8, $curso)
+            || $validator->validate($user, Permissions::CURSOS_PROGRAMAS_MODIFICAR_ALL, $curso);
     }
 
     /**

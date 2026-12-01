@@ -6,8 +6,8 @@
    * VIII de `data_syllabus` para programas legacy) y permite agregar nuevas
    * bibliografías cuando existe un programa vigente y el usuario puede editarlo.
    */
-  import { Link, router } from '@inertiajs/svelte';
-  import { BookOpen, ExternalLink, FileText, Link2, Plus, Search } from 'lucide-svelte';
+  import { Link, page, router } from '@inertiajs/svelte';
+  import { BookOpen, Download, ExternalLink, Eye, FileText, Link2, Plus, Search } from 'lucide-svelte';
   import CursoDocenteLayout from '@/layouts/CursoDocenteLayout.svelte';
   import { btnPrimario, btnSecundario, campo, chico, chip, cuerpo, tarjeta, tarjetaCabecera, titulo, tono } from '@/lib/inst';
   import { gruposDeRecursos, type GrupoRecursos, type Recurso, type TipoRecurso } from '@/lib/programaAlumno';
@@ -29,6 +29,7 @@
     num_unidad?: number | null;
     nombre_unidad?: string | null;
     href?: string | null;
+    href_descarga?: string | null;
     nombre_archivo?: string | null;
   }
 
@@ -59,6 +60,12 @@
   }: Props = $props();
 
   let modalOpen = $state(false);
+  let guardando = $state(false);
+  let errorGuardado = $state<string | null>(null);
+
+  const flash = $derived(($page.props as any)?.flash ?? {});
+  const flashSuccess = $derived(flash.success as string | undefined);
+  const flashError = $derived(flash.error as string | undefined);
 
   function direccionDe(href: string): string {
     try {
@@ -81,6 +88,7 @@
         cita: b.cita ?? undefined,
         tipo: 'archivo',
         href: b.href ?? `/api/bibliografias/${b.uuid_bibliografia}/archivo`,
+        descarga: b.href_descarga ?? `/api/bibliografias/${b.uuid_bibliografia}/descarga`,
         direccion: b.nombre_archivo ?? undefined,
       };
     }
@@ -142,14 +150,22 @@
   const grupos = $derived(
     bibliografias.length > 0 ? gruposDesdeTabla(bibliografias) : gruposDeRecursos(secciones as any),
   );
-  /** La bibliografía general va al costado; las unidades, al centro. */
-  const esBibliografia = (g: GrupoRecursos) => /bibliograf/i.test(g.titulo);
-  const unidades = $derived(grupos.filter((g) => !esBibliografia(g)));
-  const bibliografia = $derived(grupos.filter(esBibliografia));
 
   function guardarBibliografia(data: BibliografiaSyllabus) {
+    guardando = true;
+    errorGuardado = null;
     router.post(`/docente/cursos/${curso.id_curso}/biblioteca`, data as any, {
       preserveScroll: true,
+      onSuccess: () => {
+        modalOpen = false;
+      },
+      onError: (errors) => {
+        const primero = Object.values(errors)[0];
+        errorGuardado = typeof primero === 'string' ? primero : 'No se pudo guardar la bibliografía.';
+      },
+      onFinish: () => {
+        guardando = false;
+      },
     });
   }
 
@@ -165,18 +181,22 @@
     enlace: 'bg-inst-info-s text-inst-info',
   };
 
-  const unidadesVisibles = $derived(
-    unidades
+  const gruposVisibles = $derived(
+    grupos
       .filter((g) => filtroUnidad === 'todas' || g.id === filtroUnidad)
       .map((g) => ({
         ...g,
         recursos: g.recursos.filter(
           (r) =>
             (filtroTipo === 'todos' || r.tipo === filtroTipo) &&
-            (!busqueda.trim() || r.texto.toLowerCase().includes(busqueda.trim().toLowerCase())),
+            (!busqueda.trim() ||
+              r.texto.toLowerCase().includes(busqueda.trim().toLowerCase()) ||
+              (r.direccion ?? '').toLowerCase().includes(busqueda.trim().toLowerCase())),
         ),
       })),
   );
+
+  const totalRecursos = $derived(grupos.reduce((acc, g) => acc + g.recursos.length, 0));
 </script>
 
 <svelte:head>
@@ -188,12 +208,23 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="{titulo} m-0 text-2xl leading-[30px]">Biblioteca</h2>
       {#if hayPrograma && puedeEditar}
-        <button type="button" onclick={() => (modalOpen = true)} class="{btnPrimario} {chico}">
+        <button type="button" onclick={() => { errorGuardado = null; modalOpen = true; }} class="{btnPrimario} {chico}">
           <Plus size={16} aria-hidden="true" />
           Agregar bibliografía
         </button>
       {/if}
     </div>
+
+    {#if flashSuccess}
+      <p class="m-0 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+        {flashSuccess}
+      </p>
+    {/if}
+    {#if flashError}
+      <p class="m-0 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">
+        {flashError}
+      </p>
+    {/if}
 
     {#if grupos.length === 0}
       <section class="{tarjeta} px-6 py-8 text-center">
@@ -204,7 +235,7 @@
             : 'La biblioteca muestra los recursos asociados al programa del curso.'}
         </p>
         {#if hayPrograma && puedeEditar}
-          <button type="button" onclick={() => (modalOpen = true)} class="{btnPrimario} {chico} mt-4">
+          <button type="button" onclick={() => { errorGuardado = null; modalOpen = true; }} class="{btnPrimario} {chico} mt-4">
             <Plus size={16} aria-hidden="true" />
             Agregar bibliografía
           </button>
@@ -217,12 +248,12 @@
           <Search size={16} aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-inst-ink-3" />
           <input type="search" bind:value={busqueda} placeholder="Buscar recurso" class="{campo} pl-9" />
         </label>
-        {#if unidades.length > 1}
+        {#if grupos.length > 1}
           <label class="flex flex-[0_1_200px] flex-col gap-1 text-[13px] font-bold">
-            Unidad
+            Sección
             <select bind:value={filtroUnidad} class={campo}>
               <option value="todas">Todas</option>
-              {#each unidades as g (g.id)}<option value={g.id}>{g.corto}</option>{/each}
+              {#each grupos as g (g.id)}<option value={g.id}>{g.corto}</option>{/each}
             </select>
           </label>
         {/if}
@@ -239,29 +270,45 @@
 
       <div class="flex flex-wrap items-start gap-5">
         <div class="flex min-w-0 flex-[999_1_600px] flex-col gap-4">
-          {#each unidadesVisibles as g (g.id)}
+          {#each gruposVisibles as g (g.id)}
             <section aria-labelledby="t-{g.id}" class="{tarjeta} overflow-hidden">
               <div class={tarjetaCabecera}>
                 <h3 id="t-{g.id}" class="{titulo} m-0 text-[17px] leading-[22px]">{g.titulo}</h3>
                 <span class="{chip} {tono.off}">{g.recursos.length}</span>
               </div>
               {#if g.recursos.length === 0}
-                <p class="m-0 px-4.5 py-4 text-inst-ink-2">Ningún recurso de esta unidad coincide con el filtro.</p>
+                <p class="m-0 px-4.5 py-4 text-inst-ink-2">Ningún recurso de este grupo coincide con el filtro.</p>
               {:else}
                 <ul class="m-0 list-none p-0">
                   {#each g.recursos as r, i (i)}
                     {@const Icono = ICONO[r.tipo]}
-                    <li class="flex items-center gap-3 border-b border-inst-linea px-4.5 py-3 last:border-b-0">
+                    <li class="flex flex-wrap items-center gap-3 border-b border-inst-linea px-4.5 py-3 last:border-b-0">
                       <span aria-hidden="true" class="flex size-10 shrink-0 items-center justify-center rounded-md {COLOR[r.tipo]}">
                         <Icono size={20} />
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span class="font-bold text-pretty">{r.texto}</span>
+                        {#if r.cita}
+                          <span class="text-[13px] italic text-inst-ink-2 text-pretty">{r.cita}</span>
+                        {/if}
                         <span class="text-[13px] text-inst-ink-2">
                           {NOMBRE_TIPO[r.tipo]}{r.direccion ? ` · ${r.direccion}` : ''}
                         </span>
                       </span>
-                      {#if r.href}
+                      {#if r.tipo === 'archivo' && r.href}
+                        <span class="flex shrink-0 flex-wrap items-center gap-2">
+                          <a href={r.href} target="_blank" rel="noopener noreferrer" class="{btnSecundario} {chico}">
+                            <Eye size={14} aria-hidden="true" />
+                            Ver
+                          </a>
+                          {#if r.descarga}
+                            <a href={r.descarga} class="{btnSecundario} {chico}">
+                              <Download size={14} aria-hidden="true" />
+                              Descargar
+                            </a>
+                          {/if}
+                        </span>
+                      {:else if r.href}
                         <a href={r.href} target="_blank" rel="noopener noreferrer" class="{btnSecundario} {chico}">
                           Abrir
                           <ExternalLink size={14} aria-hidden="true" />
@@ -272,33 +319,18 @@
                 </ul>
               {/if}
             </section>
-          {:else}
-            <p class="m-0 text-inst-ink-2">El programa no separa los recursos por unidad.</p>
           {/each}
         </div>
 
-        <aside aria-labelledby="t-biblio-prog" class="{tarjeta} flex-[1_1_320px]">
+        <aside aria-labelledby="t-biblio-prog" class="{tarjeta} flex-[1_1_300px]">
           <div class={tarjetaCabecera}>
-            <h3 id="t-biblio-prog" class="{titulo} m-0 text-[17px] leading-[22px]">Bibliografía del programa</h3>
+            <h3 id="t-biblio-prog" class="{titulo} m-0 text-[17px] leading-[22px]">Sección VIII del programa</h3>
+            <span class="{chip} {tono.off}">{totalRecursos}</span>
           </div>
           <div class="flex flex-col gap-3.5 px-4.5 py-4">
             <span class="text-[13px] text-inst-ink-2">
-              Sección VIII del programa. Se muestra aquí como referencia y se edita en el programa.
+              Los recursos que agregues aquí se sincronizan con la sección VIII del programa y quedan visibles de inmediato para los estudiantes.
             </span>
-            {#each bibliografia as g (g.id)}
-              <div class="flex flex-col gap-2">
-                <span class="text-xs font-extrabold tracking-[0.06em] text-inst-ink-3 uppercase">{g.titulo.replace(/^Bibliograf[íi]a\s*/i, '') || g.titulo}</span>
-                <ul class="m-0 flex list-disc flex-col gap-1.5 pl-5 text-[13px] marker:text-inst-enlace">
-                  {#each g.recursos as r, i (i)}
-                    <li class="text-pretty">
-                      {#if r.href}<a href={r.href} target="_blank" rel="noopener noreferrer" class="text-inst-enlace">{r.texto}</a>{:else}{r.texto}{/if}
-                    </li>
-                  {/each}
-                </ul>
-              </div>
-            {:else}
-              <p class="m-0 text-[13px] text-inst-ink-2">El programa no registra bibliografía.</p>
-            {/each}
             <Link href="/docente/cursos/{curso.id_curso}/programa#seccion-VIII" class="{btnSecundario} {chico} self-start">
               <BookOpen size={16} aria-hidden="true" />
               Ver en el programa
@@ -315,7 +347,10 @@
       unidades={unidadesCurso}
       idCurso={curso.id_curso}
       {idPrograma}
-      onClose={() => (modalOpen = false)}
+      submitting={guardando}
+      serverError={errorGuardado}
+      closeOnSave={false}
+      onClose={() => { errorGuardado = null; modalOpen = false; }}
       onSave={guardarBibliografia}
     />
   {/if}

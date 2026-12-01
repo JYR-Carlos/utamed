@@ -506,8 +506,10 @@ class DocenteCursoController extends Controller
             if ($filas->isNotEmpty()) {
                 $bibliografias = $filas->map(function (Bibliografia $b) {
                     $href = null;
+                    $hrefDescarga = null;
                     if ($b->uuid_archivo && !$b->es_bibliografia_uta) {
                         $href = "/api/bibliografias/{$b->uuid_bibliografia}/archivo";
+                        $hrefDescarga = "/api/bibliografias/{$b->uuid_bibliografia}/descarga";
                     } elseif ($b->url) {
                         $href = $b->url;
                     }
@@ -526,6 +528,7 @@ class DocenteCursoController extends Controller
                         'num_unidad' => $b->unidad?->num_unidad,
                         'nombre_unidad' => $b->unidad?->nombre,
                         'href' => $href,
+                        'href_descarga' => $hrefDescarga,
                         'nombre_archivo' => $b->archivo?->nombre_original,
                     ];
                 })->values()->all();
@@ -600,7 +603,7 @@ class DocenteCursoController extends Controller
             'anio' => 'required|integer|min:1900|max:2100',
             'es_bibliografia_uta' => 'required|boolean',
             'url' => 'nullable|url|max:500',
-            'uuid_archivo' => 'nullable|uuid|exists:archivo,uuid_archivo',
+            'uuid_archivo' => ['nullable', 'uuid', \Illuminate\Validation\Rule::exists(\App\Models\Operaciones\Archivo::class, 'uuid_archivo')],
             'id_unidad' => 'nullable|integer|min:1',
         ]);
 
@@ -642,23 +645,34 @@ class DocenteCursoController extends Controller
                 ? $programa->data_syllabus
                 : (json_decode((string) $programa->data_syllabus, true) ?? []);
 
-            $existentes = $raw['secciones']['VIII']['contenido']['bibliografias'] ?? [];
-            $existentes[] = [
-                'id_bibliografia' => $nueva->uuid_bibliografia,
-                'titulo' => $nueva->titulo,
-                'autor' => $nueva->autor,
-                'cita' => $nueva->cita,
-                'editorial' => $nueva->editorial,
-                'anio' => (int) $nueva->agno,
-                'es_bibliografia_uta' => $esUta,
-                'url' => $nueva->url,
-                'uuid_archivo' => $nueva->uuid_archivo,
-                'id_unidad' => $resolvedIdUnidad !== null ? $numUnidad : null,
-            ];
+            // Sólo sincronizar dentro de data_syllabus cuando usa el esquema
+            // asociativo moderno (claves romanas) o está vacío; si es formato
+            // legacy indexado (`array_is_list`), evitar corromper `secciones`.
+            $seccionesActuales = $raw['secciones'] ?? null;
+            $esLegacyIndexado = is_array($seccionesActuales)
+                && !empty($seccionesActuales)
+                && array_is_list($seccionesActuales)
+                && isset($seccionesActuales[0]['numeral_romano']);
 
-            $raw['secciones']['VIII']['contenido']['bibliografias'] = $existentes;
-            $programa->data_syllabus = $raw;
-            $programa->save();
+            if (!$esLegacyIndexado) {
+                $existentes = $raw['secciones']['VIII']['contenido']['bibliografias'] ?? [];
+                $existentes[] = [
+                    'id_bibliografia' => $nueva->uuid_bibliografia,
+                    'titulo' => $nueva->titulo,
+                    'autor' => $nueva->autor,
+                    'cita' => $nueva->cita,
+                    'editorial' => $nueva->editorial,
+                    'anio' => (int) $nueva->agno,
+                    'es_bibliografia_uta' => $esUta,
+                    'url' => $nueva->url,
+                    'uuid_archivo' => $nueva->uuid_archivo,
+                    'id_unidad' => $resolvedIdUnidad !== null ? $numUnidad : null,
+                ];
+
+                $raw['secciones']['VIII']['contenido']['bibliografias'] = $existentes;
+                $programa->data_syllabus = $raw;
+                $programa->save();
+            }
         });
 
         return redirect()->back()->with('success', 'Bibliografía agregada correctamente.');

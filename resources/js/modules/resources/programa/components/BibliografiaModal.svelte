@@ -8,6 +8,9 @@
     unidades?: any[];
     idCurso?: number | null;
     idPrograma?: number | null;
+    submitting?: boolean;
+    serverError?: string | null;
+    closeOnSave?: boolean;
     onClose: () => void;
     onSave: (data: BibliografiaSyllabus) => void;
   }
@@ -17,12 +20,17 @@
     unidades = [],
     idCurso = null,
     idPrograma = null,
+    submitting = false,
+    serverError = null,
+    closeOnSave = true,
     onClose,
     onSave,
   }: Props = $props();
 
   let isUploading = $state(false);
   let uploadError = $state("");
+  let validationError = $state("");
+  let uploadedFileName = $state("");
   let uploadType = $state<"url" | "file">("url");
 
   let formData = $state<BibliografiaSyllabus>({
@@ -49,7 +57,27 @@
       uuid_archivo: null,
       id_unidad: null,
     };
+    uploadType = "url";
+    uploadedFileName = "";
     uploadError = "";
+    validationError = "";
+  }
+
+  $effect(() => {
+    if (!isOpen) {
+      resetForm();
+    }
+  });
+
+  function handleUploadTypeChange() {
+    uploadError = "";
+    validationError = "";
+    if (uploadType === "url") {
+      formData.uuid_archivo = null;
+      uploadedFileName = "";
+    } else {
+      formData.url = "";
+    }
   }
 
   function handleClose() {
@@ -64,6 +92,7 @@
     const file = input.files[0];
     isUploading = true;
     uploadError = "";
+    validationError = "";
 
     const payload = new FormData();
     payload.append("archivo", file);
@@ -88,54 +117,59 @@
         headers: { "Content-Type": "multipart/form-data" }
       });
       formData.uuid_archivo = response.data.uuid_archivo;
+      formData.url = "";
+      uploadedFileName = response.data.nombre_original || file.name;
     } catch (err: any) {
       uploadError = err.response?.data?.message || "Error al subir el archivo.";
+      formData.uuid_archivo = null;
+      uploadedFileName = "";
       input.value = "";
     } finally {
       isUploading = false;
     }
   }
 
-  function handleUrlPaste(e: ClipboardEvent) {
-    const pastedText = e.clipboardData?.getData('text');
-    if (pastedText && (formData.url === 'https://' || !formData.url)) {
-      e.preventDefault();
-      let url = pastedText.trim();
-      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-          url = 'https://' + url;
-      }
-      formData.url = url;
+  function normalizarUrl(raw: string): string {
+    let trimmed = raw.trim();
+    if (!trimmed) return "";
+    // Evitar doble protocolo accidental (ej. https://https://...)
+    trimmed = trimmed.replace(/^(https?:\/\/)+/i, (match) =>
+      match.toLowerCase().startsWith("http://") ? "http://" : "https://",
+    );
+    if (!/^https?:\/\//i.test(trimmed)) {
+      trimmed = "https://" + trimmed;
     }
-  }
-
-  function handleUrlFocus() {
-    if (!formData.url) formData.url = 'https://';
-  }
-
-  function handleUrlBlur() {
-    if (formData.url === 'https://') formData.url = '';
+    return trimmed;
   }
 
   function handleSave() {
+    validationError = "";
+
     if (!formData.autor.trim()) {
       formData.autor = "S/A";
     }
-    
-    if (formData.url) {
-      let trimmed = formData.url.trim();
-      if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-        trimmed = "https://" + trimmed;
-      }
-      formData.url = trimmed;
+
+    if (formData.url === "https://") {
+      formData.url = "";
     }
-    
+
+    if (formData.url) {
+      formData.url = normalizarUrl(formData.url);
+    }
+
     if (!formData.es_bibliografia_uta) {
+      if (uploadType === "url") {
+        formData.uuid_archivo = null;
+      } else {
+        formData.url = "";
+      }
+
       if (!formData.url && !formData.uuid_archivo) {
-        alert("Debe proveer una URL externa o subir un archivo físico.");
+        validationError = "Debe proveer una URL externa o subir un archivo físico.";
         return;
       }
       if (formData.url && formData.uuid_archivo) {
-        alert("Debe proveer solo una URL o un archivo físico, no ambos.");
+        validationError = "Debe proveer solo una URL o un archivo físico, no ambos.";
         return;
       }
     } else {
@@ -144,7 +178,9 @@
     }
 
     onSave({ ...formData });
-    handleClose();
+    if (closeOnSave) {
+      handleClose();
+    }
   }
 </script>
 
@@ -206,7 +242,7 @@
             
             <div>
               <label for="bib-tipo-recurso" class="block text-sm font-semibold text-slate-700 mb-1">Quiero proveer un...</label>
-              <select id="bib-tipo-recurso" bind:value={uploadType} class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+              <select id="bib-tipo-recurso" bind:value={uploadType} onchange={handleUploadTypeChange} class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
                 <option value="url">Enlace / URL Externa</option>
                 <option value="file">Archivo Físico (PDF, DOCX, etc.)</option>
               </select>
@@ -215,20 +251,20 @@
             {#if uploadType === 'url'}
               <div>
                 <label for="bib-url" class="block text-sm font-semibold text-slate-700 mb-1">URL Externa</label>
-                <input id="bib-url" type="url" bind:value={formData.url} onpaste={handleUrlPaste} onfocus={handleUrlFocus} onblur={handleUrlBlur} class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 {formData.url === 'https://' ? 'text-slate-400' : 'text-slate-900'}" placeholder="https://...">
+                <input id="bib-url" type="url" bind:value={formData.url} class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="https://...">
               </div>
             {:else}
               <div>
                 <label for="bib-archivo" class="block text-sm font-semibold text-slate-700 mb-1">Subir Archivo Físico</label>
-                <input id="bib-archivo" type="file" onchange={handleFileUpload} disabled={isUploading} class="w-full text-sm border border-slate-300 rounded-lg file:mr-4 file:py-2 file:px-4 file:rounded-l-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer disabled:opacity-50" accept=".pdf,.doc,.docx,.ppt,.pptx">
+                <input id="bib-archivo" type="file" onchange={handleFileUpload} disabled={isUploading} class="w-full text-sm border border-slate-300 rounded-lg file:mr-4 file:py-2 file:px-4 file:rounded-l-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer disabled:opacity-50" accept=".pdf,.doc,.docx,.ppt,.pptx,.odt,.odp,.rtf,.txt,.epub">
                 {#if isUploading}
                   <p class="text-xs text-blue-600 mt-2 font-medium">Subiendo archivo, por favor espera...</p>
                 {/if}
                 {#if formData.uuid_archivo}
-                  <p class="text-xs text-green-600 mt-2 font-medium">✓ Archivo adjuntado correctamente.</p>
+                  <p class="text-xs text-green-600 mt-2 font-medium">✓ Archivo adjuntado correctamente{uploadedFileName ? `: ${uploadedFileName}` : '.'}</p>
                 {/if}
                 {#if uploadError}
-                  <p class="text-xs text-red-600 mt-2 font-medium">{uploadError}</p>
+                  <p class="text-xs text-red-600 mt-2 font-medium" role="alert">{uploadError}</p>
                 {/if}
               </div>
             {/if}
@@ -238,15 +274,21 @@
             <p class="text-sm text-blue-800">Los estudiantes recibirán instrucciones automáticas para buscar este título en los portales oficiales de la universidad (Ej: e-Libro, EBSCO).</p>
           </div>
         {/if}
+
+        {#if validationError || serverError}
+          <p class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert">
+            {validationError || serverError}
+          </p>
+        {/if}
       </div>
     </div>
 
     <div class="px-6 py-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
-      <button type="button" onclick={handleClose} class="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">
+      <button type="button" onclick={handleClose} disabled={submitting} class="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50">
         Cancelar
       </button>
-      <button type="button" onclick={handleSave} disabled={isUploading || !formData.titulo} class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50">
-        Guardar Bibliografía
+      <button type="button" onclick={handleSave} disabled={isUploading || submitting || !formData.titulo.trim()} class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50">
+        {submitting ? 'Guardando...' : 'Guardar Bibliografía'}
       </button>
     </div>
   </div>

@@ -540,7 +540,12 @@ describe('SyllabusArchiveHandler - End-to-End Store Execution', function () {
   });
 
   test('uploadArchivo controller endpoint resolves unidad using num_unidad without SQL error', function () {
-    $user = \App\Models\Usuario\Usuario::factory()->create(['esta_activo' => true]);
+    $user = \App\Models\Usuario\Usuario::factory()->create([
+      'email' => 'bib-upload-' . \Illuminate\Support\Str::uuid() . '@example.test',
+      'esta_activo' => true,
+      'fecha_cambio_passhash' => now(),
+      'fecha_verificacion_email' => now(),
+    ]);
     $docente = \App\Models\Usuario\Docente::create([
       'id_usuario' => $user->id_usuario,
       'grado' => 'Doctor',
@@ -550,7 +555,25 @@ describe('SyllabusArchiveHandler - End-to-End Store Execution', function () {
 
     $curso = Curso::first();
     $curso->update(['id_docente_titular' => $docente->id_docente]);
-    $this->actingAs($user);
+
+    $permisoAgregar = \App\Models\Usuario\Permiso::where('slug', \App\Support\Permissions::CURSOS_PROGRAMAS_AGREGAR->value)->first();
+    if ($permisoAgregar && $curso->id_contexto) {
+      \App\Models\Usuario\UsuarioPermisoEspecial::create([
+        'id_usuario' => $user->id_usuario,
+        'id_permiso' => $permisoAgregar->id_permiso,
+        'id_contexto' => $curso->id_contexto,
+        'esta_permitido' => true,
+        'puede_delegar' => false,
+        'esta_activo' => true,
+        'fue_borrado' => false,
+        'asignado_por' => $user->id_usuario,
+        'creado_por' => $user->id_usuario,
+        'fecha_inicio_planificada' => now()->subMinute(),
+        'fecha_fin_planificada' => now()->addYear(),
+      ]);
+    }
+
+    $this->actingAs($user->fresh());
 
     $file = UploadedFile::fake()->create('guia_farmacologia.pdf', 500, 'application/pdf');
 

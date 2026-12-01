@@ -149,3 +149,85 @@ test('un alumno que no está inscrito en el curso no abre ni descarga sus archiv
     $this->actingAs($ajeno)->get("/api/bibliografias/{$uuid}/archivo")->assertForbidden();
     $this->actingAs($ajeno)->get("/api/bibliografias/{$uuid}/descarga")->assertForbidden();
 });
+
+test('un alumno inscrito sin rol RelBAC en el contexto del curso igual puede abrir y descargar el PDF', function () {
+    $f = cursoConProgramaTitularYAlumno() ?? $this->markTestSkipped('No hay un curso con programa y alumnos inscritos.');
+
+    $uuid = $this->actingAs($f['titular'])
+        ->postJson('/api/bibliografias/archivo', [
+            'archivo'     => pdfDeBiblioteca('guia-inscrito.pdf'),
+            'id_curso'    => $f['curso']->id_curso,
+            'id_programa' => $f['programa']->id_programa,
+        ])
+        ->assertOk()
+        ->json('uuid_archivo');
+
+    Bibliografia::create([
+        'id_programa'         => $f['programa']->id_programa,
+        'titulo'              => 'Lectura para inscritos',
+        'autor'               => 'S/A',
+        'agno'                => 2026,
+        'es_bibliografia_uta' => false,
+        'uuid_archivo'        => $uuid,
+        'agregado_por'        => $f['titular']->id_usuario,
+    ]);
+
+    // Revocar roles en contexto del curso/componentes del alumno para simular
+    // inscripción sin asignación RelBAC en ese contexto
+    $contextos = array_filter([
+        $f['curso']->id_contexto,
+        ...$f['curso']->componentes()->pluck('id_contexto')->all(),
+    ]);
+    DB::table('usuario.usuario_rol_asignacion')
+        ->where('id_usuario', $f['alumno']->id_usuario)
+        ->whereIn('id_contexto', $contextos)
+        ->update(['esta_activo' => false]);
+
+    $this->actingAs($f['alumno']->fresh())
+        ->get("/api/bibliografias/{$uuid}/archivo")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    $this->actingAs($f['alumno']->fresh())
+        ->get("/api/bibliografias/{$uuid}/descarga")
+        ->assertOk()
+        ->assertDownload('guia-inscrito.pdf');
+});
+
+test('un docente colegiado con delegacion de modulo VIII puede subir archivos a la Biblioteca', function () {
+    $f = cursoConProgramaTitularYAlumno() ?? $this->markTestSkipped('No hay un curso con programa y alumnos inscritos.');
+
+    $colegiado = Usuario::factory()->create([
+        'esta_activo' => true,
+        'fecha_cambio_passhash' => now(),
+        'fecha_verificacion_email' => now(),
+    ]);
+
+    $permisoMod8 = \App\Models\Usuario\Permiso::where('slug', \App\Support\Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_8->value)->first();
+    if (!$permisoMod8 || !$f['curso']->id_contexto) {
+        $this->markTestSkipped('Permiso modulo_8 o contexto de curso no disponible.');
+    }
+
+    \App\Models\Usuario\UsuarioPermisoEspecial::create([
+        'id_usuario' => $colegiado->id_usuario,
+        'id_permiso' => $permisoMod8->id_permiso,
+        'id_contexto' => $f['curso']->id_contexto,
+        'esta_permitido' => true,
+        'puede_delegar' => false,
+        'esta_activo' => true,
+        'fue_borrado' => false,
+        'asignado_por' => $f['titular']->id_usuario,
+        'creado_por' => $f['titular']->id_usuario,
+        'fecha_inicio_planificada' => now()->subMinute(),
+        'fecha_fin_planificada' => now()->addYear(),
+    ]);
+
+    $this->actingAs($colegiado->fresh())
+        ->postJson('/api/bibliografias/archivo', [
+            'archivo'     => pdfDeBiblioteca('colegiado-mod8.pdf'),
+            'id_curso'    => $f['curso']->id_curso,
+            'id_programa' => $f['programa']->id_programa,
+        ])
+        ->assertOk()
+        ->assertJsonPath('success', true);
+});

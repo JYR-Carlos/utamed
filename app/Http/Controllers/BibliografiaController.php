@@ -11,7 +11,9 @@ use App\Models\Curso\Bibliografia;
 use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
 use App\Models\Curso\Unidad;
+use App\Models\Usuario\Usuario;
 use App\Services\Archive\Handlers\SyllabusArchiveHandler;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -23,13 +25,7 @@ class BibliografiaController extends Controller
      */
     public function show(string $id_bibliografia)
     {
-        $bibliografia = Bibliografia::where('uuid_bibliografia', $id_bibliografia)
-            ->orWhere('uuid_archivo', $id_bibliografia)
-            ->firstOrFail();
-
-        if ($bibliografia->programa?->curso) {
-            $this->authorize('viewPrograma', $bibliografia->programa->curso);
-        }
+        $bibliografia = $this->resolverBibliografiaAutorizada($id_bibliografia, ['programa.curso']);
 
         return response()->json([
             'success' => true,
@@ -135,21 +131,15 @@ class BibliografiaController extends Controller
     }
 
     /**
-     * Visualiza el archivo físico en el navegador (ej: PDF).
+     * Visualiza el archivo físico en el navegador (ej: PDF) mediante BinaryFileResponse,
+     * o fuerza descarga segura si el MIME no es visualizable en navegador (.docx, .pptx).
      */
     public function showArchivo(string $id_bibliografia)
     {
-        $bibliografia = Bibliografia::with(['archivo', 'programa.curso'])
-            ->where('uuid_bibliografia', $id_bibliografia)
-            ->orWhere('uuid_archivo', $id_bibliografia)
-            ->firstOrFail();
+        $bibliografia = $this->resolverBibliografiaAutorizada($id_bibliografia, ['archivo', 'programa.curso']);
 
         if ($bibliografia->es_bibliografia_uta || !$bibliografia->uuid_archivo) {
             abort(404, 'Esta bibliografía no tiene un archivo físico asociado.');
-        }
-
-        if ($bibliografia->programa?->curso) {
-            $this->authorize('verArchivosBiblioteca', $bibliografia->programa->curso);
         }
 
         $archivo = $bibliografia->archivo;
@@ -158,14 +148,22 @@ class BibliografiaController extends Controller
         }
 
         $disk = config('files.storage.disk', 'local_archives');
-        if (!Storage::disk($disk)->exists($archivo->ruta_fisica)) {
+        $rutaArchivo = Storage::disk($disk)->path($archivo->ruta_fisica);
+
+        if (!is_file($rutaArchivo)) {
+            Log::warning('[BibliografiaController::showArchivo] Archivo físico no encontrado', [
+                'uuid_bibliografia' => $bibliografia->uuid_bibliografia,
+                'uuid_archivo' => $archivo->uuid_archivo,
+                'ruta_fisica' => $archivo->ruta_fisica,
+                'disk' => $disk,
+            ]);
             abort(404, 'El archivo físico no fue encontrado en el disco de almacenamiento.');
         }
 
-        return Storage::disk($disk)->response($archivo->ruta_fisica, $archivo->nombre_original, [
-            'Content-Type' => $archivo->mime_type ?: 'application/octet-stream',
-            'Content-Disposition' => 'inline; filename="' . addslashes($archivo->nombre_original) . '"',
-        ]);
+        $extension = $archivo->extension ?: 'pdf';
+        $nombreVisible = $archivo->nombre_original ?: (Str::slug($bibliografia->titulo) . '.' . $extension);
+
+        return $archivo->respuestaHttp($rutaArchivo, enLinea: true, nombreDescarga: $nombreVisible);
     }
 
     /**
@@ -173,17 +171,10 @@ class BibliografiaController extends Controller
      */
     public function downloadArchivo(string $id_bibliografia)
     {
-        $bibliografia = Bibliografia::with(['archivo', 'programa.curso'])
-            ->where('uuid_bibliografia', $id_bibliografia)
-            ->orWhere('uuid_archivo', $id_bibliografia)
-            ->firstOrFail();
+        $bibliografia = $this->resolverBibliografiaAutorizada($id_bibliografia, ['archivo', 'programa.curso']);
 
         if ($bibliografia->es_bibliografia_uta || !$bibliografia->uuid_archivo) {
             abort(404, 'Esta bibliografía no tiene un archivo físico asociado para descargar.');
-        }
-
-        if ($bibliografia->programa?->curso) {
-            $this->authorize('verArchivosBiblioteca', $bibliografia->programa->curso);
         }
 
         $archivo = $bibliografia->archivo;
@@ -192,13 +183,75 @@ class BibliografiaController extends Controller
         }
 
         $disk = config('files.storage.disk', 'local_archives');
-        if (!Storage::disk($disk)->exists($archivo->ruta_fisica)) {
+        $rutaArchivo = Storage::disk($disk)->path($archivo->ruta_fisica);
+
+        if (!is_file($rutaArchivo)) {
+            Log::warning('[BibliografiaController::downloadArchivo] Archivo físico no encontrado', [
+                'uuid_bibliografia' => $bibliografia->uuid_bibliografia,
+                'uuid_archivo' => $archivo->uuid_archivo,
+                'ruta_fisica' => $archivo->ruta_fisica,
+                'disk' => $disk,
+            ]);
             abort(404, 'El archivo físico no fue encontrado en el disco de almacenamiento.');
         }
 
         $extension = $archivo->extension ?: 'pdf';
         $downloadName = $archivo->nombre_original ?: (Str::slug($bibliografia->titulo) . '.' . $extension);
 
-        return Storage::disk($disk)->download($archivo->ruta_fisica, $downloadName);
+        return $archivo->respuestaHttp($rutaArchivo, enLinea: false, nombreDescarga: $downloadName);
+    }
+
+    /**
+     * Resuelve la bibliografía por `uuid_bibliografia` o `uuid_archivo` y
+     * autoriza al usuario. Si un mismo archivo es referenciado por múltiples
+     * versiones o paralelos (copia de syllabus), elige la coincidencia a cuyo
+     * curso el usuario tiene acceso antes de denegar con 403.
+     *
+     * @param  array<int, string>  $relations
+     */
+    private function resolverBibliografiaAutorizada(string $id_bibliografia, array $relations = []): Bibliografia
+    {
+        if (!Str::isUuid($id_bibliografia)) {
+            abort(404, 'Bibliografía no encontrada.');
+        }
+
+        $candidatas = Bibliografia::with($relations)
+            ->where(function ($query) use ($id_bibliografia) {
+                $query->where('uuid_bibliografia', $id_bibliografia)
+                    ->orWhere('uuid_archivo', $id_bibliografia);
+            })
+            ->orderByDesc(
+                Programa::select('es_actual')
+                    ->whereColumn('programa.id_programa', 'bibliografia.id_programa')
+                    ->limit(1)
+            )
+            ->get();
+
+        if ($candidatas->isEmpty()) {
+            abort(404, 'Bibliografía no encontrada.');
+        }
+
+        foreach ($candidatas as $candidata) {
+            $curso = $candidata->programa?->curso;
+            if (!$curso || $this->puedeLeerCurso($curso)) {
+                return $candidata;
+            }
+        }
+
+        $this->authorize('verArchivosBiblioteca', $candidatas->first()->programa->curso);
+
+        return $candidatas->first();
+    }
+
+    /**
+     * Evalúa lectura de bibliografía del curso delegando en `CursoPolicy::verArchivosBiblioteca`
+     * (alumno inscrito en el curso, o equipo docente/administración vía `viewPrograma`,
+     * bloqueando alumnos de otros cursos).
+     */
+    private function puedeLeerCurso(Curso $curso): bool
+    {
+        $user = Auth::user();
+
+        return $user instanceof Usuario && $user->can('verArchivosBiblioteca', $curso);
     }
 }

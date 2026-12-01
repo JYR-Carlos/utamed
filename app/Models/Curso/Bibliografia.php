@@ -3,6 +3,7 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseBibliografia;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 /**
  * Modelo Bibliografia
@@ -12,6 +13,17 @@ use App\Models\Base\Curso\BaseBibliografia;
  */
 class Bibliografia extends BaseBibliografia
 {
+    use HasUuids;
+
+    /**
+     * Genera `uuid_bibliografia` al crear el registro para que el modelo
+     * en memoria siempre tenga la PK poblada (evita `null` en sincronizaciones
+     * con `programa.data_syllabus` y `ProgramaService::syncBibliografias`).
+     */
+    public function uniqueIds(): array
+    {
+        return ['uuid_bibliografia'];
+    }
     /**
      * Accessor para compatibilidad con código que usa id_bibliografia.
      */

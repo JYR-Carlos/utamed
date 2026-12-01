@@ -468,9 +468,14 @@ class ProgramaService
             $keptIds[] = $nueva->uuid_bibliografia;
         }
 
-        $deletedBibs = Bibliografia::where('id_programa', $programa->id_programa)
-            ->whereNotIn('uuid_bibliografia', $keptIds)
-            ->get();
+        $keptIds = array_values(array_filter($keptIds));
+
+        $deletedQuery = Bibliografia::where('id_programa', $programa->id_programa);
+        if (!empty($keptIds)) {
+            $deletedQuery->whereNotIn('uuid_bibliografia', $keptIds);
+        }
+
+        $deletedBibs = $deletedQuery->get();
 
         foreach ($deletedBibs as $delBib) {
             self::markOrphanArchivoIfUnused($delBib->uuid_archivo, $delBib->uuid_bibliografia);

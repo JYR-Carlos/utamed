@@ -1001,10 +1001,22 @@
                         {formatDomainUrl(bib.url)}
                       </a>
                     {:else if bib.uuid_archivo}
-                      <span class="inline-flex items-center gap-1 font-medium text-green-700">
-                        <Paperclip size={13} aria-hidden="true" />
-                        Archivo adjunto
-                      </span>
+                      {#if bib.id_bibliografia || bib.uuid_bibliografia}
+                        <a
+                          href={`/api/bibliografias/${bib.uuid_archivo}/archivo`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex items-center gap-1 font-medium text-navy hover:underline"
+                        >
+                          <Paperclip size={13} aria-hidden="true" />
+                          Ver archivo adjunto
+                        </a>
+                      {:else}
+                        <span class="inline-flex items-center gap-1 font-medium text-green-700">
+                          <Paperclip size={13} aria-hidden="true" />
+                          Archivo adjunto (disponible al guardar)
+                        </span>
+                      {/if}
                     {/if}
                   </div>
                 </div>

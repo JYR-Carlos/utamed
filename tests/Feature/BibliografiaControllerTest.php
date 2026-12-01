@@ -151,4 +151,76 @@ class BibliografiaControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertHeader('Content-Disposition', 'attachment; filename=libro-de-anatomia.pdf');
     }
+
+    public function test_show_archivo_encodes_non_ascii_pdf_filename_safely()
+    {
+        $disk = config('files.storage.disk', 'local_archives');
+        Storage::disk($disk)->put('bibliografias/guia-diseno.pdf', '%PDF-1.4 contenido');
+
+        $archivo = \App\Models\Operaciones\Archivo::create([
+            'ruta_fisica' => 'bibliografias/guia-diseno.pdf',
+            'nombre_original' => 'Guía de Diseño.pdf',
+            'extension' => 'pdf',
+            'mime_type' => 'application/pdf',
+            'peso_bytes' => 18,
+        ]);
+
+        $bib = Bibliografia::create([
+            'id_programa' => $this->bibliografiaLocal->id_programa,
+            'titulo' => 'Guía de Diseño',
+            'autor' => 'Autor',
+            'agno' => 2026,
+            'es_bibliografia_uta' => false,
+            'uuid_archivo' => $archivo->uuid_archivo,
+            'agregado_por' => $this->user->id_usuario,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('api.bibliografias.archivo', $bib->uuid_bibliografia));
+
+        $response->assertStatus(200)
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        $this->assertStringContainsString('inline;', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Guia de Diseno.pdf', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_show_archivo_downloads_non_viewable_office_documents()
+    {
+        $disk = config('files.storage.disk', 'local_archives');
+        Storage::disk($disk)->put('bibliografias/apunte.docx', 'fake docx');
+
+        $archivo = \App\Models\Operaciones\Archivo::create([
+            'ruta_fisica' => 'bibliografias/apunte.docx',
+            'nombre_original' => 'apunte.docx',
+            'extension' => 'docx',
+            'mime_type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'peso_bytes' => 9,
+        ]);
+
+        $bib = Bibliografia::create([
+            'id_programa' => $this->bibliografiaLocal->id_programa,
+            'titulo' => 'Apunte Word',
+            'autor' => 'Autor',
+            'agno' => 2026,
+            'es_bibliografia_uta' => false,
+            'uuid_archivo' => $archivo->uuid_archivo,
+            'agregado_por' => $this->user->id_usuario,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('api.bibliografias.archivo', $bib->uuid_bibliografia));
+
+        $response->assertStatus(200)
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringStartsWith('attachment;', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_show_archivo_returns_404_on_invalid_uuid()
+    {
+        $this->actingAs($this->user)
+            ->get('/api/bibliografias/no-es-un-uuid/archivo')
+            ->assertNotFound();
+    }
 }
