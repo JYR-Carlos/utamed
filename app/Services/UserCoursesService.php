@@ -67,7 +67,13 @@ class UserCoursesService
      */
     public function getDocenteCourses(Docente $docente): array
     {
-        $cursos = Curso::where('id_docente_titular', $docente->id_docente)
+        // Titular del curso o docente de alguno de sus componentes (mismo
+        // criterio que la lista de cursos del docente). Antes sólo el titular:
+        // al docente de componente la barra lateral no le mostraba sus cursos.
+        $cursos = Curso::where(function ($q) use ($docente) {
+                $q->where('id_docente_titular', $docente->id_docente)
+                    ->orWhereHas('componentes.docenteComponentes', fn ($dq) => $dq->where('id_docente', $docente->id_docente));
+            })
             ->where('es_plantilla', false)
             ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
             ->with(['asignacionPlan.plan.carrera', 'asignacionPlan.asignatura'])
