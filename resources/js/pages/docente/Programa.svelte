@@ -374,6 +374,13 @@
   const rutaDocente = $derived(`/docente/cursos/${curso.id_curso}/programa`);
   const rutaAdmin = $derived(`/admin/cursos/${curso.id_curso}/programa`);
 
+  /**
+   * Entregar el básico, enviar a revisión y eliminar sólo existen como rutas del
+   * docente (`rutaDocente`). El ayudante redacta (asistente) pero no hace
+   * avanzar el documento: antes veía esos botones y terminaban en error.
+   */
+  const tieneTransiciones = $derived(layoutType === 'docente');
+
   function completarBasico() {
     accionEnCurso = 'basico';
     router.put(
@@ -912,7 +919,7 @@
                   Editar (vuelve a revisión)
                 </button>
               {:else if !sellado && !enRevision}
-                {#if canDelete}
+                {#if canDelete && tieneTransiciones}
                   {#if confirmandoEliminar}
                     <span class="text-[12.5px] font-medium text-red-700"
                       >¿Eliminar este syllabus?</span
@@ -969,6 +976,8 @@
                       <FileText size={15} aria-hidden="true" />
                       Completar syllabus
                     </button>
+                  {:else if !tieneTransiciones}
+                    <!-- Entregar o enviar a revisión lo hace el docente. -->
                   {:else if tipoSyllabus === 'BASICO'}
                     <!-- La versión básica no pasa por aprobación: se entrega y ya. -->
                     {#if documentoCompleto}

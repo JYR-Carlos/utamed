@@ -283,8 +283,19 @@ class ProgramaController extends Controller
     {
         $user = Auth::user();
 
-        // Validar que el usuario tiene permiso general para crear/editar programa
-        $this->authorize('create', [Programa::class, $curso]);
+        // Con programa vigente, guardar es editarlo (ProgramaPolicy::update acepta
+        // `agregar` o cualquier módulo); sin programa, es crearlo (`agregar`).
+        // Antes se pedía siempre `create`: quien sólo tenía módulos delegados
+        // no podía guardar su sección.
+        $programaActual = Programa::where('id_curso', $curso->id_curso)
+            ->where('es_actual', true)
+            ->first();
+
+        if ($programaActual) {
+            $this->authorize('update', $programaActual);
+        } else {
+            $this->authorize('create', [Programa::class, $curso]);
+        }
 
         // Validar y mapear syllabus_type del frontend
         $syllabusType = $request->input('syllabus_type', 'complete');
@@ -309,10 +320,11 @@ class ProgramaController extends Controller
         // al JSONB. Las rutas declaradas en SyllabusRules son ahora la allowlist.
         $validated = $request->validate(SyllabusRules::forTipo($tipoSyllabus));
 
-        try {
-            // Validar permisos sólo de las secciones que este guardado cambia
-            $this->validatePermissionsForSeccionesEscritas($user, $curso, $validated['secciones'] ?? []);
+        // Permiso sólo de las secciones que este guardado cambia. Fuera del try:
+        // dentro, el 403 terminaba convertido en un 500.
+        SyllabusWizardPresenter::assertPuedeEscribirSecciones($user, $curso, $validated['secciones'] ?? []);
 
+        try {
             // Determinar estado inicial según tipo
             $estadoInicial = $tipoSyllabus === 'BASICO' ? 'BASICO_COMPLETO' : 'COMPLETO';
 
@@ -862,66 +874,6 @@ class ProgramaController extends Controller
         }
 
         abort(403, "No tienes permiso para editar la sección {$seccionId}");
-    }
-
-    /**
-     * Valida los permisos de módulo de las secciones que este guardado **cambia**.
-     *
-     * Antes se exigían las nueve siempre, lo que volvía inútil la delegación por
-     * módulo (`cursos/programas/modificar:modulo_N`): quien tenía delegada sólo
-     * la sección VI recibía 403 al guardar, aunque el resto del documento
-     * llegara idéntico. El guardado sigue enviando el syllabus completo —
-     * `ProgramaService::generateProgramaWithSyllabus` crea una versión nueva y
-     * reemplaza, no fusiona—, así que la pregunta correcta no es "¿qué secciones
-     * viajan?" sino "¿cuáles vienen distintas de lo que ya había?".
-     *
-     * @param  array<string, mixed>  $secciones  Secciones validadas del request.
-     */
-    private function validatePermissionsForSeccionesEscritas($user, Curso $curso, array $secciones): void
-    {
-        $actual = Programa::where('id_curso', $curso->id_curso)
-            ->where('es_actual', true)
-            ->first();
-
-        $previas = $actual?->data_syllabus['secciones'] ?? [];
-
-        foreach (['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'] as $seccion) {
-            if (!array_key_exists($seccion, $secciones)) {
-                continue;
-            }
-
-            // Sin cambios respecto de la versión vigente: no hay escritura que autorizar.
-            if (array_key_exists($seccion, $previas)
-                && $this->mismoContenido($previas[$seccion], $secciones[$seccion])) {
-                continue;
-            }
-
-            $this->validatePermissionForSeccion($user, $seccion, $curso);
-        }
-    }
-
-    /**
-     * Compara dos secciones ignorando el orden de las claves. Ante la duda
-     * (formas distintas, normalizaciones del DTO) devuelve false: el peor caso
-     * es pedir el permiso, que es exactamente lo que se hacía antes.
-     */
-    private function mismoContenido(mixed $antes, mixed $ahora): bool
-    {
-        $normalizar = function (mixed $valor) use (&$normalizar): mixed {
-            if (!is_array($valor)) {
-                return $valor;
-            }
-
-            $salida = [];
-            foreach ($valor as $clave => $item) {
-                $salida[$clave] = $normalizar($item);
-            }
-            ksort($salida);
-
-            return $salida;
-        };
-
-        return $normalizar($antes) == $normalizar($ahora);
     }
 
     /**

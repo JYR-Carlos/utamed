@@ -96,7 +96,11 @@ class ComponenteController extends Controller
      */
     public function indexByCurso(Curso $curso)
     {
-        $this->authorize('viewAny', Componente::class);
+        // Sobre el curso, no sobre la clase: `viewAny` pedía `componentes:ver`
+        // global, que docentes y ayudantes no tienen (sus permisos viven en el
+        // curso), así que la sección IX del asistente quedaba vacía. Esta ruta
+        // se usa desde admin, docente y ayudante, siempre para el syllabus.
+        $this->authorize('viewPrograma', $curso);
         $componentes = Componente::where('id_curso', $curso->id_curso)
             ->with(['tipoComponente', 'docenteComponentes.docente.usuario'])
             ->get();

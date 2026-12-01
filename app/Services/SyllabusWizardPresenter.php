@@ -21,9 +21,8 @@ use App\Support\Permissions;
  * ## Quién puede escribir cada sección
  *
  * `puedeEscribirSeccion()` es la **única** definición de esa regla: la usan
- * tanto la barra de pasos como el guardado
- * (`Admin\ProgramaController::validatePermissionForSeccion`), para que no
- * puedan volver a divergir.
+ * tanto la barra de pasos como el guardado (admin, docente y ayudante), para
+ * que no puedan volver a divergir.
  *
  * El **docente titular escribe todas las secciones de su curso sin permisos de
  * módulo**. Los `cursos/programas/modificar:modulo_N` existen justamente para
@@ -31,6 +30,13 @@ use App\Support\Permissions;
  * `DelegacionPermisosController`, cuya matriz de delegables son esos mismos
  * nueve slugs y que sólo el titular puede usar. Exigírselos al propio titular
  * dejaba al dueño del documento sin poder tocarlo.
+ *
+ * Quien tiene `cursos/programas:agregar` y el curso todavía no tiene programa
+ * escribe el **primer borrador completo**: crear un programa es escribirlo. Una
+ * vez creado, lo que sigue editando depende de sus módulos.
+ *
+ * Al guardar, {@see assertPuedeEscribirSecciones()} exige el permiso sólo de las
+ * secciones que cambian (o desaparecen) respecto de la versión vigente.
  */
 class SyllabusWizardPresenter
 {
@@ -165,8 +171,72 @@ class SyllabusWizardPresenter
             return true;
         }
 
-        return $curso->id_contexto !== null
-            && $user->hasPermission(Permissions::CURSOS_PROGRAMAS_MODIFICAR_ALL, $curso->id_contexto);
+        if ($curso->id_contexto === null) {
+            return false;
+        }
+
+        if ($user->hasPermission(Permissions::CURSOS_PROGRAMAS_MODIFICAR_ALL, $curso->id_contexto)) {
+            return true;
+        }
+
+        // Primer borrador: con `agregar` y sin programa vigente, crear es escribirlo entero.
+        return $user->hasPermission(Permissions::CURSOS_PROGRAMAS_AGREGAR, $curso->id_contexto)
+            && !Programa::where('id_curso', $curso->id_curso)->where('es_actual', true)->exists();
+    }
+
+    /**
+     * Exige permiso de escritura sobre cada sección que este guardado **cambia**
+     * respecto de la versión vigente, incluida la que desaparece (el guardado
+     * crea una versión nueva y reemplaza, no fusiona).
+     *
+     * Antes se exigían las nueve siempre, lo que volvía inútil la delegación por
+     * módulo: quien tenía sólo la sección VI recibía 403 aunque el resto llegara
+     * idéntico. La comparación ignora el orden de las claves; ante la duda pide
+     * el permiso.
+     *
+     * @param  array<string, mixed>  $secciones  Secciones validadas del request.
+     */
+    public static function assertPuedeEscribirSecciones(Usuario $user, Curso $curso, array $secciones): void
+    {
+        $previas = Programa::where('id_curso', $curso->id_curso)
+            ->where('es_actual', true)
+            ->first()?->data_syllabus['secciones'] ?? [];
+
+        foreach (self::SECCIONES as $seccion) {
+            $viene = array_key_exists($seccion, $secciones);
+            $estaba = array_key_exists($seccion, $previas);
+
+            if (!$viene && !$estaba) {
+                continue;
+            }
+
+            if ($viene && $estaba && self::mismoContenido($previas[$seccion], $secciones[$seccion])) {
+                continue;
+            }
+
+            if (!self::puedeEscribirSeccion($user, $curso, $seccion)) {
+                abort(403, "No tienes permiso para editar la sección {$seccion}");
+            }
+        }
+    }
+
+    private static function mismoContenido(mixed $antes, mixed $ahora): bool
+    {
+        $normalizar = function (mixed $valor) use (&$normalizar): mixed {
+            if (!is_array($valor)) {
+                return $valor;
+            }
+
+            $salida = [];
+            foreach ($valor as $clave => $item) {
+                $salida[$clave] = $normalizar($item);
+            }
+            ksort($salida);
+
+            return $salida;
+        };
+
+        return $normalizar($antes) == $normalizar($ahora);
     }
 
     /**
