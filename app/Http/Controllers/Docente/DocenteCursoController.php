@@ -39,7 +39,7 @@ use \Illuminate\Support\Facades\Auth;
  */
 class DocenteCursoController extends Controller
 {
-    use \App\Http\Controllers\Concerns\AutorizaEvaluacion;
+    use \App\Http\Controllers\Concerns\AutorizaSobreActividad;
     use \App\Traits\ParsesSyllabus;
 
     /**
@@ -825,14 +825,25 @@ class DocenteCursoController extends Controller
                 'nombre' => $curso->nombre,
                 'etiqueta' => $curso->etiqueta(),
             ],
-            'actividades' => $actividades->map(fn ($a) => [
-                'id_actividad' => $a->id_actividad,
-                'nombre' => $a->nombre,
-                'fecha_limite' => $a->fecha_limite?->format('Y-m-d'),
-                'max_integrantes' => $a->max_integrantes,
-                'cantidad_grupos' => $a->actividad_asignada_grupos_count,
-                'editable' => $this->puedeEditarEvaluacion($request->user(), $curso, $a),
-            ])->values(),
+            // Qué puede hacer en cada actividad, por permiso (RelBAC) y no por
+            // ser titular o estar en docente_componente: la vista muestra sólo
+            // las acciones que el servidor va a aceptar.
+            'actividades' => $actividades->map(function ($a) use ($request, $curso) {
+                $puede = $this->capacidadesEnActividad($request->user(), $curso, $a);
+
+                return [
+                    'id_actividad' => $a->id_actividad,
+                    'nombre' => $a->nombre,
+                    'fecha_limite' => $a->fecha_limite?->format('Y-m-d'),
+                    'max_integrantes' => $a->max_integrantes,
+                    'cantidad_grupos' => $a->actividad_asignada_grupos_count,
+                    'puede' => [
+                        'crear_grupos' => $puede['crear_grupos'],
+                        'editar_grupos' => $puede['editar_grupos'],
+                        'eliminar_grupos' => $puede['eliminar_grupos'],
+                    ],
+                ];
+            })->values(),
             'actividad' => $elegida?->id_actividad,
             'grupos' => $grupos,
             'estudiantes' => $estudiantes,

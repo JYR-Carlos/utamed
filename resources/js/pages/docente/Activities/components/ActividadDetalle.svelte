@@ -35,6 +35,15 @@
     es_grupal: boolean;
     max_integrantes: number | null;
     es_titular: boolean;
+    /** Por permiso sobre la actividad (RelBAC): lo mismo que exige cada endpoint. */
+    puede: {
+      editar: boolean;
+      evaluar: boolean;
+      enviar_recordatorios: boolean;
+      crear_grupos: boolean;
+      editar_grupos: boolean;
+      eliminar_grupos: boolean;
+    };
     nro_dias_adicionales_para_bloqueo: number;
     archivo_enunciado: {
       nombre_original: string;
@@ -530,7 +539,7 @@
         <Clock size={16} aria-hidden="true" />Holgura a todo el curso
       </button>
     {/if}
-    {#if actividad.es_titular && grupos.length > 0}
+    {#if actividad.puede.enviar_recordatorios && grupos.length > 0}
       <button
         type="button"
         class="{btnSecundario} {chico}"
@@ -564,7 +573,7 @@
         rel="noopener noreferrer"
         class="{btnSecundario} {chico}">Ver enunciado</a
       >
-    {:else if actividad.es_titular}
+    {:else if actividad.puede.editar}
       <button type="button" class="{btnSecundario} {chico}" onclick={() => (showEnunciado = true)}
         ><Upload size={16} aria-hidden="true" />Subir</button
       >
@@ -599,7 +608,7 @@
         >
           Ver rúbrica
         </button>
-      {:else if actividad.es_titular}
+      {:else if actividad.puede.evaluar}
         <button type="button" class="{btnPrimario} {chico}" onclick={() => (editorRubrica = true)}
           >Crear rúbrica</button
         >
@@ -847,7 +856,7 @@
     onEnviar={enviarDesdeAgenda}
     onRefrescar={refrescarHilo}
     onCerrar={cerrarAgenda}
-    onCrearRubrica={actividad.es_titular ? () => (editorRubrica = true) : undefined}
+    onCrearRubrica={actividad.puede.evaluar ? () => (editorRubrica = true) : undefined}
   />
 {/if}
 
@@ -977,7 +986,7 @@
       >
         <Printer size={16} aria-hidden="true" />Imprimir
       </button>
-      {#if actividad.es_titular}
+      {#if actividad.puede.evaluar}
         <button
           type="button"
           class={btnSecundario}
