@@ -2,6 +2,8 @@
 
 namespace App\Services\Authorization;
 
+use App\Models\Curso\Componente;
+use App\Models\Curso\Curso;
 use App\Models\Usuario\Usuario;
 use App\Enums\ContextType;
 use App\Contracts\HasContext;
@@ -583,6 +585,149 @@ class PermissionValidator
         }
 
         return $result;
+    }
+
+    // ========== HELPERS CANÓNICOS DE CONSULTA ==========
+
+    /**
+     * ¿Tiene el usuario al menos uno de `$permissions` sobre el recurso?
+     *
+     * Misma semántica que {@see validate()} permiso por permiso (herencia,
+     * `no-inherit` y DENY que gana en la cadena). Con `$contextId` se evalúan
+     * esos contextos explícitos —y sus ancestros— en vez de los del recurso:
+     * sirve cuando la autorización debe recorrer dos ramas a la vez (una
+     * actividad cuelga del curso en el árbol de contextos, pero también de su
+     * componente).
+     *
+     * @param Permissions[] $permissions
+     */
+    public function hasAny(
+        Usuario $user,
+        array $permissions,
+        ?HasContext $resource = null,
+        int|array|null $contextId = null
+    ): bool {
+        foreach ($permissions as $permission) {
+            if ($this->validate($user, $permission, $resource, $contextId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * ¿Puede el usuario delegar al menos uno de `$matrixSlugs` en el curso o en
+     * alguno de sus componentes? Es la pregunta que decide si se le muestra la
+     * pantalla de delegación (la misma que responde su `index()`).
+     *
+     * @param array<Permissions|string> $matrixSlugs
+     */
+    public function hasAnyDelegableInCourse(Usuario $user, Curso $curso, array $matrixSlugs): bool
+    {
+        $contextIds = array_values(array_filter(array_merge(
+            [$curso->id_contexto],
+            $curso->componentes()->whereNotNull('id_contexto')->pluck('id_contexto')->all()
+        )));
+
+        if (empty($contextIds) || empty($matrixSlugs)) {
+            return false;
+        }
+
+        $candidates = array_map(
+            static fn (Permissions|string $slug) => $slug instanceof Permissions ? $slug : Permissions::from($slug),
+            $matrixSlugs
+        );
+
+        foreach ($this->resolveDelegableSlugsByContexts($user, $contextIds, $candidates) as $delegables) {
+            if (!empty($delegables)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Cursos donde el usuario tiene al menos uno de `$permissions` concedido en
+     * el contexto del propio curso o en el de alguno de sus componentes.
+     *
+     * Sólo cuenta concesiones directas en esos contextos: un permiso heredado de
+     * la carrera o del global no vuelve "suyos" todos los cursos de debajo. Un
+     * DENY en la cadena descarta el contexto (lo resuelve
+     * {@see getContextsFromPermission()}). Al SuperAdmin le corresponden todos.
+     *
+     * @param Permissions[] $permissions
+     * @return int[]
+     */
+    public function resolveAccessibleCourseIds(Usuario $user, array $permissions): array
+    {
+        if (empty($permissions)) {
+            return [];
+        }
+
+        if ($this->isSuperAdmin($user)) {
+            return Curso::query()->orderBy('id_curso')->pluck('id_curso')->map(fn ($id) => (int) $id)->all();
+        }
+
+        $contextIds = [];
+        foreach ($permissions as $permission) {
+            foreach ($this->getContextsFromPermission($user, $permission) as $ctxId) {
+                $contextIds[(int) $ctxId] = true;
+            }
+        }
+
+        if (empty($contextIds)) {
+            return [];
+        }
+
+        $contextIds = array_keys($contextIds);
+
+        $ids = Curso::whereIn('id_contexto', $contextIds)->pluck('id_curso')
+            ->merge(
+                Componente::whereIn('id_contexto', $contextIds)
+                    ->whereHas('curso')
+                    ->pluck('id_curso')
+            )
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return $ids;
+    }
+
+    /**
+     * Componentes de `$curso` sobre los que el usuario tiene efectivo al menos
+     * uno de `$permissions`, contando lo heredado del curso y respetando DENY.
+     *
+     * @param Permissions[] $permissions
+     * @return int[]
+     */
+    public function resolveAccessibleComponentIds(Usuario $user, Curso $curso, array $permissions): array
+    {
+        if (empty($permissions)) {
+            return [];
+        }
+
+        $componentes = $curso->componentes()->whereNotNull('id_contexto')->get()->keyBy('id_componente');
+        if ($componentes->isEmpty()) {
+            return [];
+        }
+
+        $buscados = array_map(static fn (Permissions $p) => $p->value, $permissions);
+        $ids = [];
+
+        foreach ($this->resolveEffectiveSlugsForResources($user, $componentes) as $idComponente => $slugs) {
+            if (\in_array(WildcardMatcher::GLOBAL_WILDCARD, $slugs, true) || array_intersect($buscados, $slugs) !== []) {
+                $ids[] = (int) $idComponente;
+            }
+        }
+
+        sort($ids);
+
+        return $ids;
     }
 
     /**
