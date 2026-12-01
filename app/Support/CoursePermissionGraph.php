@@ -3,26 +3,71 @@
 namespace App\Support;
 
 /**
- * Grafo declarativo de dependencias de permisos delegables de curso.
+ * Qué se puede delegar dentro de un curso y cómo dependen esos permisos entre sí.
  *
- * Estructura Lean: [ slug_dependiente => [ slugs_prerrequisito_inmediato ] ]
+ * DELEGABLE_MATRIX es la lista cerrada de la pantalla de delegación (por grupo).
+ * Fuera quedan, a propósito, los permisos que no son de docencia o que un
+ * colaborador no debería recibir: eliminar el curso, ver las inscripciones del
+ * curso completo, las unidades (estructura del curso, la define el titular o la
+ * administración), crear plantillas y subir entregas en nombre del alumno.
  *
- * Reglas de coherencia:
- * - Al otorgar: Se deben otorgar automáticamente todos los prerrequisitos (upstream).
- * - Al revocar: Se deben revocar automáticamente todos los dependientes que no pueden subsistir sin él (downstream).
+ * DEPENDENCIES: [ slug_dependiente => [ slugs_prerrequisito_inmediato ] ], sólo
+ * entre slugs de la matriz.
+ * - Al otorgar: se otorgan también todos los prerrequisitos (upstream).
+ * - Al revocar: se revocan en cascada los dependientes que no subsisten sin él (downstream).
  */
 final class CoursePermissionGraph
 {
+    public const DELEGABLE_MATRIX = [
+        'Curso' => [
+            Permissions::CURSOS_VER->value,
+            Permissions::CURSOS_EDITAR->value,
+        ],
+        'Programas' => [
+            Permissions::CURSOS_PROGRAMAS_VER_TODOS->value,
+            Permissions::CURSOS_PROGRAMAS_AGREGAR->value,
+            Permissions::CURSOS_PROGRAMAS_ELIMINAR->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_1->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_2->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_3->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_4->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_5->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_6->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_7->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_8->value,
+            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_9->value,
+        ],
+        'Asistencia' => [
+            Permissions::COMPONENTES_ASISTENCIA_VER->value,
+            Permissions::COMPONENTES_ASISTENCIA_REGISTRAR->value,
+            Permissions::COMPONENTES_ASISTENCIA_EDITAR->value,
+            Permissions::COMPONENTES_ASISTENCIA_ELIMINAR->value,
+        ],
+        'Actividades' => [
+            Permissions::ACTIVIDADES_VER->value,
+            Permissions::ACTIVIDADES_CREAR->value,
+            Permissions::ACTIVIDADES_EDITAR->value,
+            Permissions::ACTIVIDADES_ELIMINAR->value,
+            Permissions::ACTIVIDADES_EVALUAR->value,
+            Permissions::ACTIVIDADES_DAR_FEEDBACK->value,
+            Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS->value,
+            Permissions::ACTIVIDADES_ENVIAR_RECORDATORIOS->value,
+        ],
+        'Grupos de Actividad' => [
+            Permissions::ACTIVIDADES_GRUPOS_VER->value,
+            Permissions::ACTIVIDADES_GRUPOS_CREAR->value,
+            Permissions::ACTIVIDADES_GRUPOS_EDITAR->value,
+            Permissions::ACTIVIDADES_GRUPOS_ELIMINAR->value,
+        ],
+    ];
     private const DEPENDENCIES = [
         // ── Actividades ───────────────────────────────────────────────────────
         Permissions::ACTIVIDADES_CREAR->value                => [Permissions::ACTIVIDADES_VER->value],
-        Permissions::ACTIVIDADES_CREAR_PLANTILLA->value      => [Permissions::ACTIVIDADES_CREAR->value, Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_EDITAR->value               => [Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_ELIMINAR->value             => [Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_EVALUAR->value              => [Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_DAR_FEEDBACK->value         => [Permissions::ACTIVIDADES_EVALUAR->value, Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS->value   => [Permissions::ACTIVIDADES_VER->value],
-        Permissions::ACTIVIDADES_SUBIR_ENTREGAS->value       => [Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_ENVIAR_RECORDATORIOS->value => [Permissions::ACTIVIDADES_VER->value],
 
         // ── Grupos de Actividad ───────────────────────────────────────────────
@@ -30,12 +75,6 @@ final class CoursePermissionGraph
         Permissions::ACTIVIDADES_GRUPOS_CREAR->value         => [Permissions::ACTIVIDADES_GRUPOS_VER->value, Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_GRUPOS_EDITAR->value        => [Permissions::ACTIVIDADES_GRUPOS_VER->value, Permissions::ACTIVIDADES_VER->value],
         Permissions::ACTIVIDADES_GRUPOS_ELIMINAR->value      => [Permissions::ACTIVIDADES_GRUPOS_VER->value, Permissions::ACTIVIDADES_VER->value],
-
-        // ── Unidades ──────────────────────────────────────────────────────────
-        Permissions::CURSOS_UNIDADES_CREAR->value            => [Permissions::CURSOS_UNIDADES_VER->value],
-        Permissions::CURSOS_UNIDADES_CREAR_PLANTILLA->value  => [Permissions::CURSOS_UNIDADES_CREAR->value, Permissions::CURSOS_UNIDADES_VER->value],
-        Permissions::CURSOS_UNIDADES_EDITAR->value           => [Permissions::CURSOS_UNIDADES_VER->value],
-        Permissions::CURSOS_UNIDADES_ELIMINAR->value         => [Permissions::CURSOS_UNIDADES_VER->value],
 
         // ── Programas (Syllabus) ──────────────────────────────────────────────
         Permissions::CURSOS_PROGRAMAS_AGREGAR->value         => [Permissions::CURSOS_PROGRAMAS_VER_TODOS->value],
@@ -50,19 +89,14 @@ final class CoursePermissionGraph
         Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_8->value => [Permissions::CURSOS_PROGRAMAS_VER_TODOS->value],
         Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_9->value => [Permissions::CURSOS_PROGRAMAS_VER_TODOS->value],
 
-        // ── Componentes ───────────────────────────────────────────────────────
-        Permissions::COMPONENTES_EDITAR->value               => [Permissions::COMPONENTES_VER->value],
-        Permissions::COMPONENTES_INSCRIPCIONES_VER->value    => [Permissions::COMPONENTES_VER->value],
-
         // ── Asistencia ────────────────────────────────────────────────────────
-        Permissions::COMPONENTES_ASISTENCIA_VER->value       => [Permissions::COMPONENTES_VER->value],
-        Permissions::COMPONENTES_ASISTENCIA_REGISTRAR->value => [Permissions::COMPONENTES_ASISTENCIA_VER->value, Permissions::COMPONENTES_VER->value],
-        Permissions::COMPONENTES_ASISTENCIA_EDITAR->value    => [Permissions::COMPONENTES_ASISTENCIA_VER->value, Permissions::COMPONENTES_VER->value],
-        Permissions::COMPONENTES_ASISTENCIA_ELIMINAR->value  => [Permissions::COMPONENTES_ASISTENCIA_EDITAR->value, Permissions::COMPONENTES_ASISTENCIA_VER->value, Permissions::COMPONENTES_VER->value],
+        // (componentes:ver no se delega: lo trae el rol base de quien está en el componente)
+        Permissions::COMPONENTES_ASISTENCIA_REGISTRAR->value => [Permissions::COMPONENTES_ASISTENCIA_VER->value],
+        Permissions::COMPONENTES_ASISTENCIA_EDITAR->value    => [Permissions::COMPONENTES_ASISTENCIA_VER->value],
+        Permissions::COMPONENTES_ASISTENCIA_ELIMINAR->value  => [Permissions::COMPONENTES_ASISTENCIA_EDITAR->value, Permissions::COMPONENTES_ASISTENCIA_VER->value],
 
         // ── Curso ─────────────────────────────────────────────────────────────
         Permissions::CURSOS_EDITAR->value                    => [Permissions::CURSOS_VER->value],
-        Permissions::CURSOS_ELIMINAR->value                  => [Permissions::CURSOS_EDITAR->value, Permissions::CURSOS_VER->value],
     ];
 
     /**
@@ -123,6 +157,16 @@ final class CoursePermissionGraph
         }
 
         return array_values(array_unique($toRevoke));
+    }
+
+    /**
+     * Todos los slugs de la matriz, en orden.
+     *
+     * @return string[]
+     */
+    public static function delegableSlugs(): array
+    {
+        return array_merge(...array_values(self::DELEGABLE_MATRIX));
     }
 
     /**

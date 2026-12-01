@@ -18,6 +18,7 @@ use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Services\Authorization\RolesPermissionsConfigSyncService;
+use App\Support\CoursePermissionGraph;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
@@ -342,7 +343,7 @@ class DelegacionPermisosCursoTest extends TestCase
     {
         // Lote a nivel Curso
         $slugsCurso = [
-            Permissions::CURSOS_UNIDADES_CREAR->value,
+            Permissions::CURSOS_PROGRAMAS_AGREGAR->value,
             Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_6->value,
         ];
 
@@ -586,6 +587,45 @@ class DelegacionPermisosCursoTest extends TestCase
                 'id_contexto' => $this->componente->id_contexto,
             ])
             ->assertSessionHasErrors(['slug']);
+    }
+
+    public function test_matriz_delegable_podada_y_grafo_coherente(): void
+    {
+        $matriz = CoursePermissionGraph::delegableSlugs();
+
+        foreach ([
+            Permissions::CURSOS_ELIMINAR,
+            Permissions::CURSOS_INSCRIPCIONES_VER,
+            Permissions::CURSOS_UNIDADES_VER,
+            Permissions::CURSOS_UNIDADES_CREAR,
+            Permissions::CURSOS_UNIDADES_CREAR_PLANTILLA,
+            Permissions::CURSOS_UNIDADES_EDITAR,
+            Permissions::CURSOS_UNIDADES_ELIMINAR,
+            Permissions::ACTIVIDADES_CREAR_PLANTILLA,
+            Permissions::ACTIVIDADES_SUBIR_ENTREGAS,
+        ] as $fuera) {
+            $this->assertNotContains($fuera->value, $matriz, "{$fuera->value} no debe ser delegable");
+        }
+
+        $this->assertSame($matriz, array_values(array_unique($matriz)), 'La matriz no repite slugs');
+
+        // El grafo sólo habla de slugs de la matriz.
+        foreach (CoursePermissionGraph::dependencyMap() as $slug => $prerrequisitos) {
+            $this->assertContains($slug, $matriz, "El grafo menciona {$slug}, que no está en la matriz");
+            foreach ($prerrequisitos as $prerrequisito) {
+                $this->assertContains($prerrequisito, $matriz, "{$slug} depende de {$prerrequisito}, que no está en la matriz");
+            }
+        }
+
+        // La pantalla ofrece exactamente la matriz.
+        $this->actingAs($this->titular)
+            ->get(route('docente.cursos.delegacion-permisos.index', $this->curso))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where(
+                'grupos',
+                fn ($grupos) => collect($grupos)->pluck('permisos')->flatten(1)->pluck('slug')
+                    ->diff($matriz)->isEmpty()
+            ));
     }
 
     public function test_grafo_de_dependencias_resuelve_prerrequisitos_y_cascada(): void
@@ -872,7 +912,7 @@ class DelegacionPermisosCursoTest extends TestCase
             ->getJson(route('docente.cursos.componentes.asistencia.index', [$this->curso, $this->componente]))
             ->assertStatus(403);
 
-        // Permisos marcados no delegables (puede_delegar = false) no pueden delegarse ni por el DT/DC
+        // Fuera de la matriz (p. ej. eliminar el curso): ni siquiera se acepta el slug.
         $this->actingAs($this->titular)
             ->post(route('docente.cursos.delegacion-permisos.toggle', $this->curso), [
                 'id_usuario'  => $this->colegiado->id_usuario,
@@ -880,7 +920,9 @@ class DelegacionPermisosCursoTest extends TestCase
                 'otorgar'     => true,
                 'id_contexto' => $this->curso->id_contexto,
             ])
-            ->assertStatus(403);
+            ->assertSessionHasErrors(['slug']);
+
+        // En la matriz pero sin puede_delegar en el rol del titular: 403.
 
         $this->actingAs($this->titular)
             ->post(route('docente.cursos.delegacion-permisos.toggle', $this->curso), [

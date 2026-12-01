@@ -26,62 +26,6 @@ use Inertia\Response;
  */
 class DelegacionPermisosController extends Controller
 {
-    private const DELEGABLE_MATRIX = [
-        'Curso' => [
-            Permissions::CURSOS_VER->value,
-            Permissions::CURSOS_EDITAR->value,
-            Permissions::CURSOS_ELIMINAR->value,
-        ],
-        'Inscripciones' => [
-            Permissions::CURSOS_INSCRIPCIONES_VER->value,
-        ],
-        'Unidades' => [
-            Permissions::CURSOS_UNIDADES_VER->value,
-            Permissions::CURSOS_UNIDADES_CREAR->value,
-            Permissions::CURSOS_UNIDADES_CREAR_PLANTILLA->value,
-            Permissions::CURSOS_UNIDADES_EDITAR->value,
-            Permissions::CURSOS_UNIDADES_ELIMINAR->value,
-        ],
-        'Programas' => [
-            Permissions::CURSOS_PROGRAMAS_VER_TODOS->value,
-            Permissions::CURSOS_PROGRAMAS_AGREGAR->value,
-            Permissions::CURSOS_PROGRAMAS_ELIMINAR->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_1->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_2->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_3->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_4->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_5->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_6->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_7->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_8->value,
-            Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_9->value,
-        ],
-        'Asistencia' => [
-            Permissions::COMPONENTES_ASISTENCIA_VER->value,
-            Permissions::COMPONENTES_ASISTENCIA_REGISTRAR->value,
-            Permissions::COMPONENTES_ASISTENCIA_EDITAR->value,
-            Permissions::COMPONENTES_ASISTENCIA_ELIMINAR->value,
-        ],
-        'Actividades' => [
-            Permissions::ACTIVIDADES_VER->value,
-            Permissions::ACTIVIDADES_CREAR->value,
-            Permissions::ACTIVIDADES_CREAR_PLANTILLA->value,
-            Permissions::ACTIVIDADES_EDITAR->value,
-            Permissions::ACTIVIDADES_ELIMINAR->value,
-            Permissions::ACTIVIDADES_EVALUAR->value,
-            Permissions::ACTIVIDADES_DAR_FEEDBACK->value,
-            Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS->value,
-            Permissions::ACTIVIDADES_ENVIAR_RECORDATORIOS->value,
-            Permissions::ACTIVIDADES_SUBIR_ENTREGAS->value,
-        ],
-        'Grupos de Actividad' => [
-            Permissions::ACTIVIDADES_GRUPOS_VER->value,
-            Permissions::ACTIVIDADES_GRUPOS_CREAR->value,
-            Permissions::ACTIVIDADES_GRUPOS_EDITAR->value,
-            Permissions::ACTIVIDADES_GRUPOS_ELIMINAR->value,
-        ],
-    ];
-
     public function __construct(
         private readonly PermisosCursoService $permisosService,
         private readonly PermissionValidator $validator,
@@ -493,7 +437,7 @@ class DelegacionPermisosController extends Controller
     {
         $grupos = [];
 
-        foreach (self::DELEGABLE_MATRIX as $grupo => $slugs) {
+        foreach (CoursePermissionGraph::DELEGABLE_MATRIX as $grupo => $slugs) {
             $permisos = [];
             foreach ($slugs as $slug) {
                 if ($permisosDb->has($slug)) {
@@ -517,6 +461,6 @@ class DelegacionPermisosController extends Controller
 
     private function allDelegableSlugs(): array
     {
-        return array_merge(...array_values(self::DELEGABLE_MATRIX));
+        return CoursePermissionGraph::delegableSlugs();
     }
 }
