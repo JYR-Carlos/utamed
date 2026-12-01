@@ -7,10 +7,12 @@ use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Usuario\Permiso;
 use App\Models\Usuario\Usuario;
+use App\Services\Authorization\PermissionValidator;
 use App\Services\Docente\PermisosCursoService;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Inertia\Inertia;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Controlador para que el Docente Titular gestione permisos granulares
@@ -116,6 +118,15 @@ class CursoPermisosController extends Controller
             'otorgar'    => ['required', 'boolean'],
         ]);
 
+        // Sólo sobre los docentes que lista syllabusIndex(): antes bastaba con
+        // que el id_usuario existiera, y se podía dar permisos sobre el syllabus
+        // a cualquier cuenta de la plataforma.
+        $this->assertEsDestinatario(
+            $this->getDocentesCurso($curso),
+            (int) $validated['id_usuario'],
+            ['id_curso' => $curso->id_curso, 'slug' => $validated['slug']]
+        );
+
         $this->permisosService->syncPermiso(
             idUsuario:  $validated['id_usuario'],
             slugOrId:   $validated['slug'],
@@ -144,9 +155,9 @@ class CursoPermisosController extends Controller
      */
     public function componenteIndex(Curso $curso, Componente $componente)
     {
-        $this->authorizeEsTitularComponente($componente);
+        $delegables = $this->authorizeDelegaEnComponente($curso, $componente);
 
-        $slugsDisponibles = $this->resolvePermisos(self::COMPONENTE_SLUGS);
+        $slugsDisponibles = $this->resolvePermisos($delegables);
 
         $docentes = $this->getDocentesComponente($componente);
 
@@ -178,7 +189,7 @@ class CursoPermisosController extends Controller
      */
     public function componenteSync(Request $request, Curso $curso, Componente $componente)
     {
-        $this->authorizeEsTitularComponente($componente);
+        $delegables = $this->authorizeDelegaEnComponente($curso, $componente);
 
         // B-11: corregido de 'exists:usuario,id_usuario' → 'exists:usuario.usuario,id_usuario'
         $validated = $request->validate([
@@ -186,6 +197,16 @@ class CursoPermisosController extends Controller
             'slug'       => ['required', 'string', 'in:' . implode(',', self::COMPONENTE_SLUGS)],
             'otorgar'    => ['required', 'boolean'],
         ]);
+
+        if (!\in_array($validated['slug'], $delegables, true)) {
+            abort(403, 'No puedes delegar este permiso en el componente.');
+        }
+
+        $this->assertEsDestinatario(
+            $this->getDocentesComponente($componente),
+            (int) $validated['id_usuario'],
+            ['id_curso' => $curso->id_curso, 'id_componente' => $componente->id_componente, 'slug' => $validated['slug']]
+        );
 
         $this->permisosService->syncPermiso(
             idUsuario:  $validated['id_usuario'],
@@ -205,21 +226,61 @@ class CursoPermisosController extends Controller
     // HELPERS PRIVADOS
     // ────────────────────────────────────────────────────────────────────────
 
-    private function authorizeEsTitularComponente(Componente $componente): void
+    /**
+     * El componente debe ser del curso de la URL, y el actor debe poder delegar
+     * al menos uno de los permisos de la matriz en ese componente.
+     *
+     * Antes bastaba con `es_titular` en docente_componente, sin mirar RelBAC:
+     * un DENY no le quitaba la gestión, y un componente de otro curso pasaba
+     * con el {curso} de la URL equivocado.
+     *
+     * @return string[] Slugs de COMPONENTE_SLUGS que el actor puede delegar ahí.
+     */
+    private function authorizeDelegaEnComponente(Curso $curso, Componente $componente): array
     {
+        if ((int) $componente->id_curso !== (int) $curso->id_curso) {
+            abort(404);
+        }
+
         /** @var Usuario $user */
         $user = Auth::user();
-        if (!$user->docente) {
-            abort(403);
-        }
-        $esTitular = $componente->docenteComponentes()
-            ->where('id_docente', $user->docente->id_docente)
-            ->where('es_titular', true)
-            ->exists();
+        $idContexto = $componente->id_contexto;
 
-        if (!$esTitular) {
-            abort(403, 'Solo el docente titular del componente puede gestionar estos permisos.');
+        $delegables = $idContexto
+            ? (app(PermissionValidator::class)->resolveDelegableSlugsByContexts(
+                $user,
+                [$idContexto],
+                array_map(static fn (string $slug) => Permissions::from($slug), self::COMPONENTE_SLUGS)
+            )[$idContexto] ?? [])
+            : [];
+
+        $delegables = array_values(array_intersect(self::COMPONENTE_SLUGS, $delegables));
+
+        if ($delegables === []) {
+            abort(403, 'No tienes permisos delegables en este componente.');
         }
+
+        return $delegables;
+    }
+
+    /**
+     * El destinatario debe estar entre los docentes que lista el index
+     * correspondiente (miembros del curso o del componente, sin el actor).
+     */
+    private function assertEsDestinatario(\Illuminate\Support\Collection $docentes, int $idUsuario, array $ambito): void
+    {
+        if ($docentes->contains('id_usuario', $idUsuario)) {
+            return;
+        }
+
+        Log::channel('seguridad')->warning('IDOR: intento de delegar permiso a usuario fuera del equipo', array_merge([
+            'evento'            => 'IDOR_PERMISOS_CURSO_USUARIO_EXTERNO',
+            'id_usuario_auth'   => Auth::id(),
+            'id_usuario_target' => $idUsuario,
+            'ip'                => request()->ip(),
+        ], $ambito));
+
+        abort(403, 'El usuario no pertenece al equipo docente de este curso.');
     }
 
     /** Resuelve Permiso[] a partir de slugs, ignorando los que no existen en DB */
@@ -230,7 +291,7 @@ class CursoPermisosController extends Controller
             ->get();
     }
 
-    /** Retorna los docentes del curso distintos al DT, con id_usuario */
+    /** Docentes del curso distintos al actor, con id_usuario */
     private function getDocentesCurso(Curso $curso): \Illuminate\Support\Collection
     {
         /** @var Usuario $user */
@@ -240,7 +301,7 @@ class CursoPermisosController extends Controller
             ->with(['docenteComponentes.docente.usuario'])
             ->get()
             ->flatMap(fn($c) => $c->docenteComponentes)
-            ->filter(fn($dc) => $dc->docente && $dc->id_docente !== $user->docente->id_docente)
+            ->filter(fn($dc) => $dc->docente?->usuario && $dc->docente->usuario->id_usuario !== $user->id_usuario)
             ->map(fn($dc) => [
                 'id_usuario'      => $dc->docente->usuario->id_usuario,
                 'id_docente'      => $dc->id_docente,
@@ -253,7 +314,7 @@ class CursoPermisosController extends Controller
             ->values();
     }
 
-    /** Retorna los docentes del componente distintos al DT del componente */
+    /** Docentes del componente distintos al actor */
     private function getDocentesComponente(Componente $componente): \Illuminate\Support\Collection
     {
         /** @var Usuario $user */
@@ -262,7 +323,7 @@ class CursoPermisosController extends Controller
         return $componente->docenteComponentes()
             ->with(['docente.usuario'])
             ->get()
-            ->filter(fn($dc) => $dc->docente && $dc->id_docente !== $user->docente->id_docente)
+            ->filter(fn($dc) => $dc->docente?->usuario && $dc->docente->usuario->id_usuario !== $user->id_usuario)
             ->map(fn($dc) => [
                 'id_usuario'  => $dc->docente->usuario->id_usuario,
                 'id_docente'  => $dc->id_docente,
