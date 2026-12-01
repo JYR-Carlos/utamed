@@ -11,6 +11,7 @@ use App\Services\Authorization\PermissionValidator;
 use App\Services\Docente\PermisosCursoService;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
@@ -111,9 +112,10 @@ class CursoPermisosController extends Controller
     {
         $this->authorize('manageTeam', $curso);
 
-        // B-11: corregido de 'exists:usuario,id_usuario' → 'exists:usuario.usuario,id_usuario'
+        // Por el modelo: con 'exists:usuario.usuario' Laravel toma «usuario» como
+        // nombre de conexión (no existe) y el endpoint respondía 500 siempre.
         $validated = $request->validate([
-            'id_usuario' => ['required', 'integer', 'exists:usuario.usuario,id_usuario'],
+            'id_usuario' => ['required', 'integer', Rule::exists(Usuario::class, 'id_usuario')],
             'slug'       => ['required', 'string', 'in:' . implode(',', self::SYLLABUS_SLUGS)],
             'otorgar'    => ['required', 'boolean'],
         ]);
@@ -191,9 +193,10 @@ class CursoPermisosController extends Controller
     {
         $delegables = $this->authorizeDelegaEnComponente($curso, $componente);
 
-        // B-11: corregido de 'exists:usuario,id_usuario' → 'exists:usuario.usuario,id_usuario'
+        // Por el modelo: con 'exists:usuario.usuario' Laravel toma «usuario» como
+        // nombre de conexión (no existe) y el endpoint respondía 500 siempre.
         $validated = $request->validate([
-            'id_usuario' => ['required', 'integer', 'exists:usuario.usuario,id_usuario'],
+            'id_usuario' => ['required', 'integer', Rule::exists(Usuario::class, 'id_usuario')],
             'slug'       => ['required', 'string', 'in:' . implode(',', self::COMPONENTE_SLUGS)],
             'otorgar'    => ['required', 'boolean'],
         ]);
