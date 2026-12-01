@@ -11,7 +11,7 @@ use App\Exceptions\Archive\CompressionException;
 use App\Exceptions\Archive\FileValidationException;
 use App\Exceptions\Archive\StorageException;
 use App\Exceptions\Archive\VirusDetectedException;
-use App\Http\Controllers\Concerns\AutorizaEvaluacion;
+use App\Http\Controllers\Concerns\AutorizaSobreActividad;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Archive\ActivityFileRequest;
 use App\Models\Agenda\Actividad;
@@ -64,7 +64,7 @@ use Inertia\Response;
  */
 class DocenteActivityController extends Controller
 {
-    use AutorizaEvaluacion;
+    use AutorizaSobreActividad;
     use ContaPendientesMensajes;
 
     // =========================================================================
@@ -86,21 +86,13 @@ class DocenteActivityController extends Controller
     }
 
     /**
-     * Guard de escritura sobre la evaluación de una actividad.
+     * Guard de escritura sobre la evaluación de una actividad (por defecto,
+     * `actividades:evaluar`; cada endpoint puede aceptar alternativas).
      *
      * Estas operaciones estaban gobernadas por `viewPrograma`, un permiso de
      * **lectura** que basta con estar asignado a cualquier componente del curso:
      * el docente de un laboratorio podía borrar los grupos y fijar las notas de la
-     * cátedra completa (B-5). Aquí el ámbito es el componente del que cuelga la
-     * actividad.
-     *
-     * No se usa `manageTeam` —el modelo de política estricta del informe— porque
-     * limita a titular y dejaría al docente de componente sin poder calificar lo
-     * que dicta.
-     */
-    /**
-     * Guard de autorización sobre una actividad en el contexto de su componente (o curso).
-     * Evalúa únicamente permisos efectivos vía `PermissionValidator`, sin bypasses por rol ni tabla.
+     * cátedra completa (B-5). Ver {@see AutorizaSobreActividad}.
      */
     private function assertPuedeEditarEvaluacion(
         Curso $curso,
@@ -115,56 +107,6 @@ class DocenteActivityController extends Controller
             'ESCRITURA_EVALUACION_SIN_PERMISO',
             'No puedes modificar la evaluación de un componente sin permiso en su contexto.'
         );
-    }
-
-    /**
-     * Verifica que el usuario posea al menos uno de `$permisos` efectivos en el contexto
-     * del componente de la actividad (o del curso si corresponde).
-     *
-     * @param Permissions[] $permisos
-     */
-    private function assertPermisoEnActividad(
-        Curso $curso,
-        Actividad $actividad,
-        array $permisos,
-        string $eventoLog = 'ACCESO_ACTIVIDAD_SIN_PERMISO',
-        string $mensaje403 = 'No tienes permiso para realizar esta acción sobre la actividad.'
-    ): void {
-        /** @var Usuario $user */
-        $user = Auth::user();
-
-        if ($user->isSuperAdmin()) {
-            return;
-        }
-
-        if (!$user->docente) {
-            abort(403, 'Solo un docente con permiso puede operar sobre actividades.');
-        }
-
-        $actividad->loadMissing('componente');
-        $target = $actividad->componente ?? $curso;
-
-        foreach ($permisos as $permiso) {
-            if ($user->can($permiso, $target)) {
-                return;
-            }
-        }
-
-        Log::channel('seguridad')->warning(
-            'Acceso denegado: operación sobre actividad sin permiso efectivo en contexto',
-            [
-                'evento'        => $eventoLog,
-                'permisos'      => array_map(fn (Permissions $p) => $p->value, $permisos),
-                'id_usuario'    => $user->id_usuario,
-                'id_docente'    => $user->docente->id_docente,
-                'id_curso'      => $curso->id_curso,
-                'id_actividad'  => $actividad->id_actividad,
-                'id_componente' => $actividad->componente?->id_componente,
-                'ip'            => request()->ip(),
-            ]
-        );
-
-        abort(403, $mensaje403);
     }
 
     /**
@@ -969,18 +911,24 @@ class DocenteActivityController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
-        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+        // La hoja de la actividad la abre quien tenga cualquier tarea sobre ella:
+        // evaluar, gestionar grupos, dar feedback o descargar entregas. Antes sólo
+        // `evaluar`, y quien recibía únicamente los permisos de grupos no llegaba.
+        $this->assertPermisoEnActividad($curso, $actividad, [
+            Permissions::ACTIVIDADES_EVALUAR,
+            Permissions::ACTIVIDADES_GRUPOS_VER,
+            Permissions::ACTIVIDADES_GRUPOS_CREAR,
+            Permissions::ACTIVIDADES_GRUPOS_EDITAR,
+            Permissions::ACTIVIDADES_GRUPOS_ELIMINAR,
+            Permissions::ACTIVIDADES_DAR_FEEDBACK,
+            Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS,
+        ], 'VISTA_EVALUACION_SIN_PERMISO');
 
         $user = Auth::user();
         $esTitular = $user->docente !== null && $curso->id_docente_titular === $user->docente->id_docente;
 
         $actividad->load(['componente', 'unidad']);
-
-        $esDocenteComponente = (bool) ($user->docente && $actividad->componente
-            ? $actividad->componente->docenteComponentes()
-                ->where('id_docente', $user->docente->id_docente)
-                ->exists()
-            : false);
+        $puede = $this->capacidadesEnActividad($user, $curso, $actividad);
 
         // Aquí se reparaban al vuelo los grupos individuales faltantes, con un
         // bucle de consultas en cada carga de la pantalla (B-7). Ahora los crea
@@ -992,16 +940,13 @@ class DocenteActivityController extends Controller
 
         [$rubricaData, $rubricaId, $estadoRubrica] = $this->rubricaDeActividad($actividad);
 
-        /** @var Usuario $user */
-        $user = Auth::user();
         $tieneEvaluaciones = $actividad->hanComenzadoEvaluaciones();
-        $puedeEditarRubrica = ($user->isSuperAdmin() || $user->can(Permissions::ACTIVIDADES_EVALUAR, $actividad->componente ?? $curso))
-            && !$tieneEvaluaciones;
+        $puedeEditarRubrica = $puede['evaluar'] && !$tieneEvaluaciones;
 
         // Revisión «Mi UTAmed»: la hoja de la actividad ya no es una pantalla
         // aparte; es la fila desplegada de la lista de actividades del curso.
         return Inertia::render('docente/Actividades', $this->propsListaActividades($curso) + [
-            'actividad' => $this->datosActividad($actividad, $esTitular),
+            'actividad' => $this->datosActividad($actividad, $esTitular, $puede),
             'grupos' => $grupos,
             'rubrica' => $rubricaData,
             'rubrica_id' => $rubricaId,
@@ -1025,7 +970,11 @@ class DocenteActivityController extends Controller
     /**
      * La actividad tal como la usan la hoja desplegada y la agenda.
      */
-    private function datosActividad(Actividad $actividad, bool $esTitular): array
+    /**
+     * @param array<string, bool> $puede Capacidades del usuario sobre la actividad
+     *                                   ({@see AutorizaSobreActividad::capacidadesEnActividad()}).
+     */
+    private function datosActividad(Actividad $actividad, bool $esTitular, array $puede): array
     {
         $esSumativa = $actividad->tipo_actividad === TipoActividad::SUMATIVA;
         $traeArchivo = $actividad->tipo_entrega !== 'presencial';
@@ -1040,6 +989,7 @@ class DocenteActivityController extends Controller
             'es_grupal' => (bool) $actividad->es_grupal,
             'max_integrantes' => $actividad->max_integrantes,
             'es_titular' => $esTitular,
+            'puede' => $puede,
             'nro_dias_adicionales_para_bloqueo' => (int) ($actividad->nro_dias_adicionales_para_bloqueo ?? 0),
             // El enunciado se muestra junto a la rúbrica en «Sobre esta actividad».
             'archivo_enunciado' => $actividad->archivo ? [
@@ -1205,7 +1155,8 @@ class DocenteActivityController extends Controller
         $datosGrupo = $this->gruposDeActividad($actividad)->firstWhere('grupo', $grupo);
         abort_if($datosGrupo === null, 404, 'El grupo no pertenece a la actividad.');
 
-        $idDocente = Auth::user()->docente?->id_docente;
+        $user = Auth::user();
+        $idDocente = $user->docente?->id_docente;
         [$rubricaData, $rubricaId] = $this->rubricaDeActividad($actividad);
         $curso->loadMissing('asignacionPlan.asignatura');
 
@@ -1214,7 +1165,11 @@ class DocenteActivityController extends Controller
                 'id_curso' => $curso->id_curso,
                 'nombre' => $curso->asignacionPlan?->asignatura?->nombre ?? $curso->nombre,
             ],
-            'actividad' => $this->datosActividad($actividad, $idDocente !== null && $curso->id_docente_titular === $idDocente),
+            'actividad' => $this->datosActividad(
+                $actividad,
+                $idDocente !== null && $curso->id_docente_titular === $idDocente,
+                $this->capacidadesEnActividad($user, $curso, $actividad),
+            ),
             'grupo' => $datosGrupo,
             'rubrica' => $rubricaData,
             'rubrica_id' => $rubricaId,
@@ -1522,7 +1477,9 @@ class DocenteActivityController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
-        $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_EDITAR, Permissions::ACTIVIDADES_EVALUAR);
+        // Las décimas cambian la nota individual: es calificar, no gestionar
+        // grupos (antes bastaba `actividades/grupos:editar`).
+        $this->assertPuedeEditarEvaluacion($curso, $actividad);
 
         if ($asignado->id_actividad_asignada_grupo !== $grupo) {
             abort(404, 'Integrante no encontrado en este grupo.');
@@ -1771,6 +1728,13 @@ class DocenteActivityController extends Controller
 
         // Verificar que la actividad pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
+        // Antes bastaba ser miembro del curso: el docente de un componente leía
+        // las notas de los grupos de cualquier otro.
+        $this->assertPermisoEnActividad($curso, $actividad, [
+            Permissions::ACTIVIDADES_GRUPOS_VER,
+            Permissions::ACTIVIDADES_EVALUAR,
+            Permissions::ACTIVIDADES_VER,
+        ], 'LECTURA_GRUPOS_SIN_PERMISO');
 
         /** @var Collection<ActividadAsignadaGrupo> */
         $grupos = ActividadAsignadaGrupo::where('id_actividad', $actividad->id_actividad)
@@ -1802,11 +1766,16 @@ class DocenteActivityController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
-        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+        $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_CREAR, Permissions::ACTIVIDADES_EVALUAR);
 
         if ($origen->componente?->id_curso !== $curso->id_curso) {
             abort(404, 'La actividad origen no pertenece a este curso.');
         }
+        $this->assertPermisoEnActividad($curso, $origen, [
+            Permissions::ACTIVIDADES_GRUPOS_VER,
+            Permissions::ACTIVIDADES_EVALUAR,
+            Permissions::ACTIVIDADES_VER,
+        ], 'LECTURA_GRUPOS_SIN_PERMISO');
 
         $idsInscritos = InscripcionCurso::where('id_curso', $curso->id_curso)
             ->pluck('id_estudiante');
@@ -1851,7 +1820,7 @@ class DocenteActivityController extends Controller
 
         // Verificar que la actividad actual pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
-        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+        $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_CREAR, Permissions::ACTIVIDADES_EVALUAR);
 
         // Verificar que la actividad es grupal
         if (!$actividad->es_grupal) {
@@ -1874,6 +1843,12 @@ class DocenteActivityController extends Controller
         if (!$actividadOrigen->es_grupal) {
             return redirect()->back()->withErrors(['error' => 'La actividad origen no es grupal.']);
         }
+
+        $this->assertPermisoEnActividad($curso, $actividadOrigen, [
+            Permissions::ACTIVIDADES_GRUPOS_VER,
+            Permissions::ACTIVIDADES_EVALUAR,
+            Permissions::ACTIVIDADES_VER,
+        ], 'LECTURA_GRUPOS_SIN_PERMISO');
 
         try {
             $resultado = $copia->copiar($actividadOrigen, $actividad, $validated['grupos'], $curso->id_curso);
@@ -1899,6 +1874,11 @@ class DocenteActivityController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
+        $this->assertPermisoEnActividad($curso, $actividad, [
+            Permissions::ACTIVIDADES_GRUPOS_VER,
+            Permissions::ACTIVIDADES_EVALUAR,
+            Permissions::ACTIVIDADES_VER,
+        ], 'LECTURA_GRUPOS_SIN_PERMISO');
 
         $validated = $request->validate([
             'grupos' => 'required|array|min:1',
@@ -1913,7 +1893,7 @@ class DocenteActivityController extends Controller
         // Todos los destinos se revisan antes de escribir en alguno.
         foreach ($destinos as $destino) {
             $this->assertActividadDeCurso($curso, $destino);
-            $this->assertPuedeEditarEvaluacion($curso, $destino);
+            $this->assertPuedeEditarEvaluacion($curso, $destino, Permissions::ACTIVIDADES_GRUPOS_CREAR, Permissions::ACTIVIDADES_EVALUAR);
             abort_unless($destino->es_grupal, 422, "«{$destino->nombre}» no es una actividad grupal.");
         }
 
