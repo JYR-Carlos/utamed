@@ -12,7 +12,14 @@
   import { chip, cuerpo, tarjeta, titulo, tono, type Tono } from '@/lib/inst';
 
   interface Props {
-    curso: { id_curso: number; nombre: string; etiqueta?: string; es_titular_curso: boolean };
+    curso: {
+      id_curso: number;
+      nombre: string;
+      etiqueta?: string;
+      es_titular_curso: boolean;
+      puede_gestionar_equipo: boolean;
+      puede_delegar: boolean;
+    };
     programa: { estado: string; razon_rechazo?: string | null } | null;
   }
 
@@ -44,13 +51,13 @@
 
   const accesos = $derived(
     [
-      curso.es_titular_curso && {
+      curso.puede_gestionar_equipo && {
         icono: Users,
         titulo: 'Equipo docente',
         texto: 'Docentes y ayudantes del curso, por componente.',
         href: `${base}/docentes`,
       },
-      curso.es_titular_curso && {
+      curso.puede_delegar && {
         icono: Shield,
         titulo: 'Delegación de permisos',
         texto: 'Qué puede hacer cada integrante del equipo en este curso.',

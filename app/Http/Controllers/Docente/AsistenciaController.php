@@ -154,10 +154,20 @@ class AsistenciaController extends Controller
             ];
         })->values();
 
+        /** @var \App\Models\Usuario\Usuario $user */
+        $user = Auth::user();
+
         return response()->json([
             'estudiantes'                        => $estudiantes,
             'sesiones'                           => $sesiones,
             'porcentaje_asistencia_obligatoria'  => $componente->porcentaje_asistencia_obligatoria,
+            // Qué acciones mostrar: las mismas que exigen store/update/destroy.
+            // Ver la asistencia no implica poder registrarla.
+            'puede' => [
+                'registrar' => $user->can(Permissions::COMPONENTES_ASISTENCIA_REGISTRAR, $componente),
+                'editar'    => $user->can(Permissions::COMPONENTES_ASISTENCIA_EDITAR, $componente),
+                'eliminar'  => $user->can(Permissions::COMPONENTES_ASISTENCIA_ELIMINAR, $componente),
+            ],
         ]);
     }
 
