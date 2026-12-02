@@ -7,7 +7,7 @@
 
 ## 1. Principios de Diseño Acordados
 
-1. **Libertad de docencia total (sin `NOTAS_CERRADAS`, sin períodos, sin envío automático)**:
+1. **Libertad de docencia total (sin estados intermedios, sin períodos, sin envío automático)**:
    - El profesor puede modificar notas sumativas antes y después del examen, modificar asistencia, habilitar y evaluar el examen cuando estime conveniente, y **enviar o reenviar el acta cuantas veces quiera** mientras no se cierre oficialmente en Intranet.
    - **Una sola acta por curso (componente principal `genera_acta = true`)**: el primer envío crea la cabecera en Oracle (`CBA_ID`, con `CBA_FECHA_CIERRE = NULL`); cada reenvío **modifica esa misma acta**.
 2. **Cierre oficial exclusivamente externo (Oracle `REGISTRADURIA.REG_CAB_ACTA`)**:
