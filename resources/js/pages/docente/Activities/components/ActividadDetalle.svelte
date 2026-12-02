@@ -43,6 +43,10 @@
       crear_grupos: boolean;
       editar_grupos: boolean;
       eliminar_grupos: boolean;
+      dar_feedback: boolean;
+      descargar_entregas: boolean;
+      /** Holgura de todo el curso: la da quien gestiona el curso, no la actividad. */
+      holgura_curso: boolean;
     };
     nro_dias_adicionales_para_bloqueo: number;
     archivo_enunciado: {
@@ -146,7 +150,6 @@
       max_mb_pdf: number;
       max_mb_imagen: number;
     };
-    puedeEditar: boolean;
     onEditar: () => void;
   }
 
@@ -161,7 +164,6 @@
     puede_editar_rubrica,
     interaccionesGrupo = [],
     reglas_enunciado,
-    puedeEditar,
     onEditar,
   }: Props = $props();
 
@@ -384,11 +386,28 @@
     };
   }
 
+  // Cada acción, con la misma regla que su endpoint: calificar pide evaluar;
+  // la holgura personal, editar grupos (updateGrupo). Quien sólo descarga
+  // entregas las abre con «Ver entregas»; a quien evalúa se las abre «Calificar».
+  const puedeHolguraPersonal = $derived(!!actividad.fecha_limite && actividad.puede.editar_grupos);
+  const verEntregasEn = (f: Fila) =>
+    !actividad.puede.evaluar &&
+    actividad.puede.descargar_entregas &&
+    actividad.trae_archivo &&
+    !!f.grupo.entrega;
+  const tieneAccionesPersonales = (f: Fila) =>
+    actividad.puede.evaluar || puedeHolguraPersonal || verEntregasEn(f);
+
   function calificar(f: Fila) {
     menuAbierto = null;
     if (actividad.trae_archivo && f.grupo.entrega)
       entregasDe = { grupo: f.grupo, nombre: f.nombre };
     else abrirAgenda(f.grupo, f.nombre, 'evaluar');
+  }
+
+  function verEntregas(f: Fila) {
+    menuAbierto = null;
+    entregasDe = { grupo: f.grupo, nombre: f.nombre };
   }
 
   function guardarHolgura(dias: number) {
@@ -476,7 +495,8 @@
         g,
         actividad.es_grupal ? (g.integrantes[0]?.nombre_completo ?? g.etiqueta) : g.etiqueta,
       );
-    if (q.get('rubrica') === '1' && actividad.es_sumativa) editorRubrica = true;
+    if (q.get('rubrica') === '1' && actividad.es_sumativa && actividad.puede.evaluar)
+      editorRubrica = true;
   });
 
   const TH =
@@ -524,12 +544,12 @@
     >
   </span>
   <span class="ml-auto flex flex-wrap gap-2">
-    {#if puedeEditar}
+    {#if actividad.puede.editar}
       <button type="button" class="{btnSecundario} {chico}" onclick={onEditar}
         ><Pencil size={16} aria-hidden="true" />Editar actividad</button
       >
     {/if}
-    {#if actividad.es_titular && actividad.fecha_limite}
+    {#if actividad.puede.holgura_curso && actividad.fecha_limite}
       <button
         type="button"
         class="{btnSecundario} {chico}"
@@ -753,17 +773,19 @@
                 </button>
               </td>
               <td class="px-4 py-2.5 text-right">
-                <span class="inline-flex" data-menu-personal>
-                  <button
-                    type="button"
-                    class="{btnSecundario} {chico} whitespace-nowrap"
-                    aria-haspopup="menu"
-                    aria-expanded={menuAbierto?.fila.clave === f.clave}
-                    onclick={(e) => toggleMenuPersonal(f, e)}
-                  >
-                    Acciones personales<ChevronDown size={16} aria-hidden="true" />
-                  </button>
-                </span>
+                {#if tieneAccionesPersonales(f)}
+                  <span class="inline-flex" data-menu-personal>
+                    <button
+                      type="button"
+                      class="{btnSecundario} {chico} whitespace-nowrap"
+                      aria-haspopup="menu"
+                      aria-expanded={menuAbierto?.fila.clave === f.clave}
+                      onclick={(e) => toggleMenuPersonal(f, e)}
+                    >
+                      Acciones personales<ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                  </span>
+                {/if}
               </td>
             </tr>
           {:else}
@@ -804,15 +826,27 @@
         ? `bottom: ${menuAbierto.bottom}px;`
         : `top: ${menuAbierto.top}px;`}"
     >
-      <button
-        type="button"
-        role="menuitem"
-        class="flex min-h-11 items-center gap-2.5 border-0 bg-transparent px-3.5 text-sm font-bold text-inst-ink hover:bg-inst-sutil lg:min-h-10"
-        onclick={() => calificar(f)}
-      >
-        <ClipboardCheck size={16} aria-hidden="true" />Calificar
-      </button>
-      {#if actividad.fecha_limite}
+      {#if actividad.puede.evaluar}
+        <button
+          type="button"
+          role="menuitem"
+          class="flex min-h-11 items-center gap-2.5 border-0 bg-transparent px-3.5 text-sm font-bold text-inst-ink hover:bg-inst-sutil lg:min-h-10"
+          onclick={() => calificar(f)}
+        >
+          <ClipboardCheck size={16} aria-hidden="true" />Calificar
+        </button>
+      {/if}
+      {#if verEntregasEn(f)}
+        <button
+          type="button"
+          role="menuitem"
+          class="flex min-h-11 items-center gap-2.5 border-0 bg-transparent px-3.5 text-sm font-bold text-inst-ink hover:bg-inst-sutil lg:min-h-10"
+          onclick={() => verEntregas(f)}
+        >
+          <FileText size={16} aria-hidden="true" />Ver entregas
+        </button>
+      {/if}
+      {#if puedeHolguraPersonal}
         <button
           type="button"
           role="menuitem"
@@ -857,6 +891,9 @@
     onRefrescar={refrescarHilo}
     onCerrar={cerrarAgenda}
     onCrearRubrica={actividad.puede.evaluar ? () => (editorRubrica = true) : undefined}
+    puedeEvaluar={actividad.puede.evaluar}
+    puedeEscribir={actividad.puede.dar_feedback}
+    puedeDescargar={actividad.puede.descargar_entregas}
   />
 {/if}
 
@@ -868,11 +905,13 @@
     grupo={{ ...entregasDe.grupo, etiqueta: entregasDe.nombre }}
     esGrupal={actividad.es_grupal}
     onCerrar={() => (entregasDe = null)}
-    onCalificar={() => {
-      const d = entregasDe!;
-      entregasDe = null;
-      abrirAgenda(d.grupo, d.nombre, 'evaluar');
-    }}
+    onCalificar={actividad.puede.evaluar
+      ? () => {
+          const d = entregasDe!;
+          entregasDe = null;
+          abrirAgenda(d.grupo, d.nombre, 'evaluar');
+        }
+      : undefined}
   />
 {/if}
 

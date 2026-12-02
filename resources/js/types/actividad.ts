@@ -123,4 +123,8 @@ export interface MensajeEstudiante {
     id_actividad: number;
     /** Nombre del grupo (propio o «Grupo N»); null si la actividad es individual. */
     grupo_etiqueta?: string | null;
+    /** Puede responder en el hilo (`actividades:dar_feedback` o `actividades:evaluar`). */
+    puede_responder?: boolean;
+    /** Puede abrir la hoja de la actividad. */
+    puede_abrir?: boolean;
 }

@@ -91,6 +91,14 @@
     onRefrescar: () => Promise<void>;
     onCerrar: () => void;
     onCrearRubrica?: () => void;
+    /**
+     * Por permiso sobre la actividad (`actividad.puede`): «Evaluar» pide
+     * evaluar; «Escribir», dar feedback; los enlaces a las entregas, descargarlas.
+     * Sin escribir ni evaluar la agenda queda en sólo lectura.
+     */
+    puedeEvaluar?: boolean;
+    puedeEscribir?: boolean;
+    puedeDescargar?: boolean;
   }
 
   let {
@@ -114,6 +122,9 @@
     onRefrescar,
     onCerrar,
     onCrearRubrica,
+    puedeEvaluar = true,
+    puedeEscribir = true,
+    puedeDescargar = true,
   }: Props = $props();
 
   // La agenda grupal la lee todo el grupo; la individual, el estudiante.
@@ -132,21 +143,29 @@
   onMount(() => sondear(() => onRefrescar()));
 
   // ── Pestañas y conversación ────────────────────────────────────────────────
-  let pestana = $state<'escribir' | 'evaluar'>('escribir');
+  type Pestana = 'escribir' | 'evaluar';
+  const pestanas = $derived(
+    [puedeEscribir && 'escribir', puedeEvaluar && 'evaluar'].filter(Boolean) as Pestana[],
+  );
+  /** Sin escribir ni evaluar: sólo la conversación, a todo el ancho. */
+  const soloLectura = $derived(pestanas.length === 0);
+  let pestana = $state<Pestana>('escribir');
   // En una sumativa con rúbrica, «Evaluar» pliega la conversación para darle
   // el ancho a la tabla; «Escribir» la muestra. El botón la abre o la cierra.
-  const plegable = $derived(esSumativa && !!rubrica);
+  const plegable = $derived(esSumativa && !!rubrica && !soloLectura);
   let verConversacion = $state(true);
   const conversacionVisible = $derived(!plegable || verConversacion);
 
-  function elegirPestana(p: 'escribir' | 'evaluar') {
+  function elegirPestana(p: Pestana) {
     pestana = p;
     verConversacion = p === 'escribir' || !plegable;
   }
 
+  // Si se pidió una pestaña sin permiso (p. ej. «Evaluar»), abre la otra.
   $effect.pre(() => {
     const p = pestanaInicial;
-    untrack(() => elegirPestana(p));
+    const permitidas = pestanas;
+    untrack(() => elegirPestana(permitidas.includes(p) ? p : (permitidas[0] ?? 'escribir')));
   });
 
   // La última entrega válida, para abrirla desde «Evaluar» sin pasar por la conversación.
@@ -379,7 +398,7 @@
         style={esDesktop && porcentajeChat !== null ? `width: ${porcentajeChat}%; flex: none;` : undefined}
         class="flex h-[360px] min-h-0 min-w-0 shrink-0 flex-col gap-4 bg-inst-pagina px-4 py-4 sm:h-[420px] sm:px-5 sm:py-5 lg:h-auto lg:shrink {esDesktop && porcentajeChat !== null
           ? ''
-          : esSumativa
+          : esSumativa && !soloLectura
             ? 'lg:w-[360px] lg:shrink-0'
             : 'lg:flex-1'}"
       >
@@ -404,7 +423,7 @@
           <AgendaHilo
             {listado_interacciones}
             esDocente={true}
-            urlDescargaEntrega={urlEntrega}
+            urlDescargaEntrega={puedeDescargar ? urlEntrega : undefined}
             onVerRubrica={(d) => {
               const rub = d.rubrica ?? rubrica;
               detalle = rub
@@ -418,6 +437,7 @@
       </section>
 
       <!-- Divisor arrastrable solo en pantallas grandes (lg+); oculto en md hacia abajo -->
+      {#if !soloLectura}
       <button
         type="button"
         aria-label="Redimensionar panel de conversación y evaluación"
@@ -448,8 +468,10 @@
         </span>
       </button>
       {/if}
+      {/if}
 
       <!-- Escribir o evaluar -->
+      {#if !soloLectura}
       <section
         aria-label="Escribir o evaluar"
         class="flex min-h-0 min-w-0 flex-col border-t border-inst-linea lg:border-t-0 {esSumativa || (esDesktop && porcentajeChat !== null)
@@ -457,24 +479,28 @@
           : 'lg:w-[440px] lg:shrink-0'}"
       >
         <div class="flex gap-6 border-b border-inst-linea px-5" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pestana === 'escribir'}
-            class="{BTN_TAB} {pestana === 'escribir' ? 'border-inst-accion text-inst-ink' : 'border-transparent text-inst-ink-2 hover:text-inst-ink'}"
-            onclick={() => elegirPestana('escribir')}
-          >
-            <Pencil size={16} aria-hidden="true" />Escribir
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pestana === 'evaluar'}
-            class="{BTN_TAB} {pestana === 'evaluar' ? 'border-inst-accion text-inst-ink' : 'border-transparent text-inst-ink-2 hover:text-inst-ink'}"
-            onclick={() => elegirPestana('evaluar')}
-          >
-            <ClipboardCheck size={16} aria-hidden="true" />Evaluar
-          </button>
+          {#if puedeEscribir}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pestana === 'escribir'}
+              class="{BTN_TAB} {pestana === 'escribir' ? 'border-inst-accion text-inst-ink' : 'border-transparent text-inst-ink-2 hover:text-inst-ink'}"
+              onclick={() => elegirPestana('escribir')}
+            >
+              <Pencil size={16} aria-hidden="true" />Escribir
+            </button>
+          {/if}
+          {#if puedeEvaluar}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pestana === 'evaluar'}
+              class="{BTN_TAB} {pestana === 'evaluar' ? 'border-inst-accion text-inst-ink' : 'border-transparent text-inst-ink-2 hover:text-inst-ink'}"
+              onclick={() => elegirPestana('evaluar')}
+            >
+              <ClipboardCheck size={16} aria-hidden="true" />Evaluar
+            </button>
+          {/if}
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5" role="tabpanel">
@@ -700,10 +726,13 @@
           {/if}
         </div>
       </section>
+      {/if}
     </div>
 
     <div class="flex flex-wrap items-center gap-2 border-t border-inst-linea bg-inst-sutil px-5 py-3">
-      <span class="text-[13px] text-inst-ink-2">{pieCerrar}</span>
+      <span class="text-[13px] text-inst-ink-2">
+        {soloLectura ? 'Sólo lectura: no tienes permiso para escribir ni para evaluar en esta actividad.' : pieCerrar}
+      </span>
       <button type="button" class="{btnSecundario} ml-auto" onclick={onCerrar}>Cerrar</button>
     </div>
 

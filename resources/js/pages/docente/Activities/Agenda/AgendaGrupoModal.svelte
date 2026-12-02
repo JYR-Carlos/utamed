@@ -128,6 +128,9 @@
     onEnviar={enviar}
     onRefrescar={refrescar}
     {onCerrar}
+    puedeEvaluar={a.puede.evaluar}
+    puedeEscribir={a.puede.dar_feedback}
+    puedeDescargar={a.puede.descargar_entregas}
   />
 {:else}
   <ModalInst titulo="Agenda del estudiante · {nombre}" {onCerrar}>

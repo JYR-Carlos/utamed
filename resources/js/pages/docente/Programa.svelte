@@ -300,7 +300,12 @@
    * (el titular): guardar crea una versión nueva que vuelve a revisión.
    */
   const puedeEditar = $derived(canEditPrograma && (esAdmin || !sellado || canEdit));
-  const puedeCrear = $derived(canCreate || (canEditPrograma && layoutType !== 'estudiante'));
+  // Crear el programa pide `cursos/programas:agregar` (ProgramaPolicy::create):
+  // redactar un módulo no alcanza. La vista del ayudante no recibe canCreate.
+  const puedeCrear = $derived(
+    canCreate ||
+      (hasPermission(userPermissions, 'cursos/programas:agregar') && layoutType !== 'estudiante'),
+  );
 
   // ── Índice: sección visible ───────────────────────────────────────────────
 
