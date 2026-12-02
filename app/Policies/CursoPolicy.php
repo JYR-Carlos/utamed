@@ -20,11 +20,24 @@ use Illuminate\Support\Facades\Log;
 class CursoPolicy extends BaseCursoPolicy
 {
     /**
+     * Permisos que abren {@see manageTeam()}: basta uno en el curso.
+     *
+     * Las vistas que sólo preguntan si mostrar un botón (y se recargan solas,
+     * como la hoja de la actividad) lo consultan con
+     * `PermissionValidator::hasAny()` y no con la policy, que deja un aviso en
+     * el canal de seguridad por cada negativa.
+     */
+    public const PERMISOS_GESTIONAR_EQUIPO = [
+        Permissions::CURSOS_EDITAR,
+        Permissions::USUARIOS_PERMISOS_INDIVIDUALES_GESTIONAR,
+    ];
+
+    /**
      * Determina si el usuario puede gestionar el equipo o estructura del curso.
      *
-     * Requiere permiso efectivo de edición/gestión en el curso (`CURSOS_EDITAR`
-     * o `USUARIOS_PERMISOS_INDIVIDUALES_GESTIONAR`), además de la validación de
-     * SuperAdmin cubierta por `BaseCursoPolicy::before()`.
+     * Requiere permiso efectivo de edición/gestión en el curso (uno de
+     * {@see PERMISOS_GESTIONAR_EQUIPO}), además de la validación de SuperAdmin
+     * cubierta por `BaseCursoPolicy::before()`.
      */
     public function manageTeam(Usuario $user, Curso $curso): bool
     {
@@ -34,8 +47,7 @@ class CursoPolicy extends BaseCursoPolicy
             return true;
         }
 
-        $autorizado = $validator->validate($user, Permissions::CURSOS_EDITAR, $curso)
-            || $validator->validate($user, Permissions::USUARIOS_PERMISOS_INDIVIDUALES_GESTIONAR, $curso);
+        $autorizado = $validator->hasAny($user, self::PERMISOS_GESTIONAR_EQUIPO, $curso);
 
         if (!$autorizado && $user->docente) {
             Log::channel('seguridad')->warning(

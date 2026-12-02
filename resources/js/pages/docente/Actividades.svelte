@@ -14,8 +14,10 @@
    * Activa o Cerrada; cada entrega es No entregó, Por revisar/calificar o
    * Revisado/Calificado, y la columna Entregas suma esos mismos estados.
    *
-   * El docente de componente ve sólo lo suyo (`mis_componentes_ids`); donde no
-   * hay permiso la acción no se dibuja.
+   * Se ven las actividades de los componentes donde dicta el docente
+   * (`mis_componentes_ids`) y las de cualquier componente sobre el que tenga un
+   * permiso de actividades. Cada acción se pregunta sobre el componente de su
+   * actividad; donde no hay permiso la acción no se dibuja.
    */
   import { slide } from 'svelte/transition';
   import { page, router } from '@inertiajs/svelte';
@@ -47,7 +49,12 @@
   import ActividadEliminarDialog from '@/components/docente/ActividadEliminarDialog.svelte';
   import CopiarActividadesModal from '@/components/docente/CopiarActividadesModal.svelte';
   import ActividadDetalle, { type ActividadAbierta, type GrupoData } from './Activities/components/ActividadDetalle.svelte';
-  import { hasAnyPermissionInAnyContext, type PermissionItem } from '@/services/permissionValidator';
+  import {
+    hasAnyPermission,
+    hasAnyPermissionInAnyContext,
+    hasPermissionInContext,
+    type PermissionItem,
+  } from '@/services/permissionValidator';
   import type { Actividad } from '@/types/actividad';
   import type { Rubrica } from '@/types/rubrica';
   import type { InteraccionItem } from '@/types/agenda';
@@ -84,6 +91,7 @@
       mis_componentes_ids?: number[];
       userPermissions?: PermissionItem[];
       userPermissionsByComponent?: Record<number, string[]>;
+      puede_gestionar_equipo?: boolean;
     };
     actividades: Actividad[];
     componentes: ComponenteCurso[];
@@ -123,20 +131,44 @@
   const reglas = $derived(reglas_enunciado ?? REGLAS_DEFAULT);
   const base = $derived(`/docente/cursos/${curso.id_curso}/actividades`);
 
-  // ── Rol y permisos ────────────────────────────────────────────────────────
-  const esTitular = $derived(curso.es_titular_curso ?? false);
+  // ── Permisos ──────────────────────────────────────────────────────────────
+  // Por permiso efectivo, no por ser titular: un DENY le quita el botón al
+  // titular y un permiso delegado se lo da a quien no lo es. Cada acción se
+  // pregunta sobre el componente de la actividad, igual que el servidor
+  // (AutorizaSobreActividad): lo del curso o lo de su componente.
   const misComponentesIds = $derived(curso.mis_componentes_ids ?? []);
 
-  const hasPermInCourseOrComponent = (slug: string): boolean =>
-    hasAnyPermissionInAnyContext(curso.userPermissions, curso.userPermissionsByComponent, [slug]);
+  /** Lo que abre la hoja de la actividad (showEvaluacion). */
+  const PERMISOS_HOJA = [
+    'actividades:evaluar',
+    'actividades/grupos:ver',
+    'actividades/grupos:crear',
+    'actividades/grupos:editar',
+    'actividades/grupos:eliminar',
+    'actividades:dar_feedback',
+    'actividades:descargar_entregas',
+  ];
 
-  const canCreate = $derived(esTitular || hasPermInCourseOrComponent('actividades:crear'));
-  const canEdit = $derived(esTitular || hasPermInCourseOrComponent('actividades:editar'));
-  const canDelete = $derived(esTitular || hasPermInCourseOrComponent('actividades:eliminar'));
-  const actividadesDelRol = $derived(
-    esTitular ? actividades : actividades.filter((a) => misComponentesIds.includes(a.id_componente ?? -1)),
+  const puedeEnActividad = (a: Actividad, slugs: string[]): boolean =>
+    hasAnyPermission(curso.userPermissions, slugs) ||
+    hasAnyPermission(curso.userPermissionsByComponent?.[a.id_componente ?? -1], slugs);
+
+  /** store() exige `actividades:crear` en el componente elegido (lo del curso se hereda). */
+  const puedeCrearEn = (c: ComponenteCurso): boolean =>
+    hasPermissionInContext(curso.userPermissionsByComponent, c.id_componente, 'actividades:crear');
+
+  const canCreate = $derived(
+    hasAnyPermissionInAnyContext(curso.userPermissions, curso.userPermissionsByComponent, ['actividades:crear']),
   );
-  const componentesDelRol = $derived(esTitular ? componentes : componentes.filter((c) => c.es_mio));
+  // «Copiar a otro curso» pide gestionar el curso, como el controlador de la copia.
+  const puedeCopiar = $derived(curso.puede_gestionar_equipo ?? false);
+  const actividadesDelRol = $derived(
+    actividades.filter(
+      (a) =>
+        misComponentesIds.includes(a.id_componente ?? -1) ||
+        puedeEnActividad(a, ['actividades:ver', 'actividades:editar', 'actividades:eliminar', ...PERMISOS_HOJA]),
+    ),
+  );
   const unidadesOrdenadas = $derived([...unidades].sort((a, b) => (a.num_unidad ?? 0) - (b.num_unidad ?? 0)));
 
   // ── Vista y filtros ───────────────────────────────────────────────────────
@@ -208,6 +240,17 @@
   let eliminando = $state<Actividad | null>(null);
   let copiarPreseleccion = $state<number[]>([]);
   let formErrors = $state<Record<string, string>>({});
+
+  // Al editar, el componente actual de la actividad tiene que estar en la lista.
+  const componentesDelForm = $derived(
+    componentes.filter((c) => puedeCrearEn(c) || c.id_componente === editando?.id_componente),
+  );
+  // El enunciado se sube después de guardar y pide editar la actividad: quien
+  // edita ya lo tiene; al crear, basta con poder editar en algún contexto.
+  const subeEnunciado = $derived(
+    editando !== null ||
+      hasAnyPermissionInAnyContext(curso.userPermissions, curso.userPermissionsByComponent, ['actividades:editar']),
+  );
 
   function abrirCrear() {
     editando = null;
@@ -360,43 +403,47 @@
 {/snippet}
 
 {#snippet menu(a: Actividad)}
-  {@const sumativa = a.tipo_actividad === 'SUMATIVA'}
-  <span class="relative inline-flex" data-menu-actividad>
-    <button
-      type="button"
-      class="{btnSecundario} {chico} px-0! size-11 lg:size-9"
-      aria-haspopup="menu"
-      aria-expanded={menuAbierto === a.id_actividad}
-      aria-label="Más opciones de {a.nombre}"
-      onclick={() => (menuAbierto = menuAbierto === a.id_actividad ? null : a.id_actividad)}
-    >
-      <MoreHorizontal size={18} aria-hidden="true" />
-    </button>
-    {#if menuAbierto === a.id_actividad}
-      <div role="menu" aria-label="Opciones de {a.nombre}" class="absolute top-full right-0 z-30 mt-1 flex min-w-[230px] flex-col rounded-md border border-inst-linea bg-inst-tarjeta py-1 shadow-lg">
-        {#if canEdit}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirEditar(a)}><Pencil size={16} aria-hidden="true" />Editar actividad</button>
-        {/if}
-        {#if sumativa}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => rubricaDe(a)}>
-            <ListChecks size={16} aria-hidden="true" />{a.tiene_rubrica ? 'Editar rúbrica' : 'Crear rúbrica'}
-          </button>
-        {/if}
-        {#if esTitular}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirCopiar(a)}><Copy size={16} aria-hidden="true" />Copiar a otro curso</button>
-        {/if}
-        {#if canEdit}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => alternarVisibilidad(a)}>
-            {#if a.visible}<EyeOff size={16} aria-hidden="true" />Ocultar al estudiante{:else}<Eye size={16} aria-hidden="true" />Publicar al estudiante{/if}
-          </button>
-        {/if}
-        {#if canDelete}
-          <div class="my-1 border-t border-inst-linea" role="separator"></div>
-          <button type="button" role="menuitem" class="{ITEM_MENU} text-inst-error" onclick={() => abrirEliminar(a)}><Trash2 size={16} aria-hidden="true" />Eliminar</button>
-        {/if}
-      </div>
-    {/if}
-  </span>
+  {@const editar = puedeEnActividad(a, ['actividades:editar'])}
+  {@const rubrica = a.tipo_actividad === 'SUMATIVA' && puedeEnActividad(a, ['actividades:evaluar'])}
+  {@const eliminar = puedeEnActividad(a, ['actividades:eliminar'])}
+  {#if editar || rubrica || puedeCopiar || eliminar}
+    <span class="relative inline-flex" data-menu-actividad>
+      <button
+        type="button"
+        class="{btnSecundario} {chico} px-0! size-11 lg:size-9"
+        aria-haspopup="menu"
+        aria-expanded={menuAbierto === a.id_actividad}
+        aria-label="Más opciones de {a.nombre}"
+        onclick={() => (menuAbierto = menuAbierto === a.id_actividad ? null : a.id_actividad)}
+      >
+        <MoreHorizontal size={18} aria-hidden="true" />
+      </button>
+      {#if menuAbierto === a.id_actividad}
+        <div role="menu" aria-label="Opciones de {a.nombre}" class="absolute top-full right-0 z-30 mt-1 flex min-w-[230px] flex-col rounded-md border border-inst-linea bg-inst-tarjeta py-1 shadow-lg">
+          {#if editar}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirEditar(a)}><Pencil size={16} aria-hidden="true" />Editar actividad</button>
+          {/if}
+          {#if rubrica}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => rubricaDe(a)}>
+              <ListChecks size={16} aria-hidden="true" />{a.tiene_rubrica ? 'Editar rúbrica' : 'Crear rúbrica'}
+            </button>
+          {/if}
+          {#if puedeCopiar}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirCopiar(a)}><Copy size={16} aria-hidden="true" />Copiar a otro curso</button>
+          {/if}
+          {#if editar}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => alternarVisibilidad(a)}>
+              {#if a.visible}<EyeOff size={16} aria-hidden="true" />Ocultar al estudiante{:else}<Eye size={16} aria-hidden="true" />Publicar al estudiante{/if}
+            </button>
+          {/if}
+          {#if eliminar}
+            <div class="my-1 border-t border-inst-linea" role="separator"></div>
+            <button type="button" role="menuitem" class="{ITEM_MENU} text-inst-error" onclick={() => abrirEliminar(a)}><Trash2 size={16} aria-hidden="true" />Eliminar</button>
+          {/if}
+        </div>
+      {/if}
+    </span>
+  {/if}
 {/snippet}
 
 {#snippet tipoChip(a: Actividad)}
@@ -415,7 +462,7 @@
           <LayoutGrid size={16} aria-hidden="true" />Resumen
         </button>
       </div>
-      {#if esTitular}
+      {#if puedeCopiar}
         <button type="button" class={btnSecundario} onclick={() => abrirCopiar()}><Copy size={16} aria-hidden="true" />Copiar a otro curso</button>
       {/if}
       {#if canCreate}
@@ -520,19 +567,21 @@
                   {/if}
                 </span>
                 <span class="flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    class="{abierta ? btnPrimario : btnSecundario} {chico} whitespace-nowrap"
-                    aria-expanded={abierta}
-                    aria-controls="det-{a.id_actividad}"
-                    onclick={() => alternar(a)}
-                  >
-                    <MessageSquare size={16} aria-hidden="true" />Agenda
-                    {#if (a.mensajes_pendientes ?? 0) > 0}
-                      <span class="rounded-full px-1.5 text-xs font-extrabold {abierta ? 'bg-inst-tarjeta text-inst-accion-t' : 'bg-inst-accion text-inst-sobre-accion'}" aria-label="{a.mensajes_pendientes} por responder">{a.mensajes_pendientes}</span>
-                    {/if}
-                    <ChevronDown size={16} aria-hidden="true" class="-ml-0.5 transition-transform {abierta ? 'rotate-180' : ''}" />
-                  </button>
+                  {#if puedeEnActividad(a, PERMISOS_HOJA)}
+                    <button
+                      type="button"
+                      class="{abierta ? btnPrimario : btnSecundario} {chico} whitespace-nowrap"
+                      aria-expanded={abierta}
+                      aria-controls="det-{a.id_actividad}"
+                      onclick={() => alternar(a)}
+                    >
+                      <MessageSquare size={16} aria-hidden="true" />Agenda
+                      {#if (a.mensajes_pendientes ?? 0) > 0}
+                        <span class="rounded-full px-1.5 text-xs font-extrabold {abierta ? 'bg-inst-tarjeta text-inst-accion-t' : 'bg-inst-accion text-inst-sobre-accion'}" aria-label="{a.mensajes_pendientes} por responder">{a.mensajes_pendientes}</span>
+                      {/if}
+                      <ChevronDown size={16} aria-hidden="true" class="-ml-0.5 transition-transform {abierta ? 'rotate-180' : ''}" />
+                    </button>
+                  {/if}
                   {@render menu(a)}
                 </span>
               </div>
@@ -554,7 +603,6 @@
                       {puede_editar_rubrica}
                       {interaccionesGrupo}
                       reglas_enunciado={reglas}
-                      puedeEditar={canEdit}
                       onEditar={() => abrirEditar(a)}
                     />
                   {/key}
@@ -586,9 +634,11 @@
                     Cierra {cierreDe(a)}{#if a.tipo_actividad === 'SUMATIVA'} · ponderación {a.ponderacion ? `${a.ponderacion} %` : '—'} · promedio {a.promedio_nota != null ? formatNota(a.promedio_nota) : '—'}{/if}
                   </span>
                   {@render avance(a)}
-                  <button type="button" class="{btnSecundario} {chico} self-start" onclick={() => agendaDesdeResumen(a)}>
-                    <MessageSquare size={16} aria-hidden="true" />Agenda
-                  </button>
+                  {#if puedeEnActividad(a, PERMISOS_HOJA)}
+                    <button type="button" class="{btnSecundario} {chico} self-start" onclick={() => agendaDesdeResumen(a)}>
+                      <MessageSquare size={16} aria-hidden="true" />Agenda
+                    </button>
+                  {/if}
                 </div>
               {:else}
                 <p class="m-0 px-1 py-2 text-[13px] text-inst-ink-2">Ninguna.</p>
@@ -604,10 +654,10 @@
     bind:isOpen={showForm}
     {isLoading}
     editingActividad={editando}
-    componentes={componentesDelRol}
+    componentes={componentesDelForm}
     unidades={unidadesOrdenadas}
     errors={formErrors}
-    reglasEnunciado={esTitular ? reglas : null}
+    reglasEnunciado={subeEnunciado ? reglas : null}
     onClose={() => {
       showForm = false;
       editando = null;
@@ -620,7 +670,7 @@
     bind:isOpen={showDelete}
     actividad={eliminando}
     {isLoading}
-    puedeOcultar={canEdit}
+    puedeOcultar={eliminando !== null && puedeEnActividad(eliminando, ['actividades:editar'])}
     onConfirm={handleDelete}
     onOcultar={ocultarDesdeDialogo}
     onCancel={() => {

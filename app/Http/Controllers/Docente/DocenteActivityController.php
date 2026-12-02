@@ -26,6 +26,7 @@ use App\Models\Curso\InscripcionCurso;
 use App\Models\Curso\Unidad;
 use App\Models\Operaciones\Archivo;
 use App\Models\Usuario\Usuario;
+use App\Policies\CursoPolicy;
 use App\Support\Permissions;
 use App\Services\Agenda\AvanceEvaluacionService;
 use App\Services\Agenda\CopiaGruposService;
@@ -277,6 +278,8 @@ class DocenteActivityController extends Controller
                 'etiqueta' => $curso->etiqueta(),
                 'mis_componentes_ids' => $misComponentesIds,
                 'total_estudiantes' => $curso->inscripcionCursos()->count(),
+                // «Copiar a otro curso» (CopiaActividadesController pide manageTeam).
+                'puede_gestionar_equipo' => $permissionValidator->hasAny($user, CursoPolicy::PERMISOS_GESTIONAR_EQUIPO, $curso),
             ]),
             'actividades' => $actividades,
             'componentes' => $componentes,
@@ -914,15 +917,7 @@ class DocenteActivityController extends Controller
         // La hoja de la actividad la abre quien tenga cualquier tarea sobre ella:
         // evaluar, gestionar grupos, dar feedback o descargar entregas. Antes sólo
         // `evaluar`, y quien recibía únicamente los permisos de grupos no llegaba.
-        $this->assertPermisoEnActividad($curso, $actividad, [
-            Permissions::ACTIVIDADES_EVALUAR,
-            Permissions::ACTIVIDADES_GRUPOS_VER,
-            Permissions::ACTIVIDADES_GRUPOS_CREAR,
-            Permissions::ACTIVIDADES_GRUPOS_EDITAR,
-            Permissions::ACTIVIDADES_GRUPOS_ELIMINAR,
-            Permissions::ACTIVIDADES_DAR_FEEDBACK,
-            Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS,
-        ], 'VISTA_EVALUACION_SIN_PERMISO');
+        $this->assertPermisoEnActividad($curso, $actividad, $this->permisosHojaActividad(), 'VISTA_EVALUACION_SIN_PERMISO');
 
         $user = Auth::user();
         $esTitular = $user->docente !== null && $curso->id_docente_titular === $user->docente->id_docente;
@@ -2138,9 +2133,41 @@ class DocenteActivityController extends Controller
                 // pero el «Visto por» se muestra sólo en el hilo de cada una.
                 (new LecturaAgendaService)->registrar(Auth::id(), $conversacion->pluck('id_agenda'));
 
-                return $conversacion;
+                return $this->conPermisosPorActividad($curso, $conversacion);
             }),
         ]);
+    }
+
+    /**
+     * Marca cada mensaje con lo que el usuario puede hacer en su actividad:
+     * responder (lo que exige enviarFeedback) y abrir la hoja (showEvaluacion).
+     * Se evalúa una vez por actividad, no por mensaje.
+     *
+     * @param \Illuminate\Support\Collection<int, object> $conversacion
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    private function conPermisosPorActividad(Curso $curso, \Illuminate\Support\Collection $conversacion): \Illuminate\Support\Collection
+    {
+        /** @var Usuario $user */
+        $user = Auth::user();
+
+        $puede = Actividad::with('componente')
+            ->whereIn('id_actividad', $conversacion->pluck('id_actividad')->unique())
+            ->get()
+            ->mapWithKeys(fn (Actividad $a) => [$a->id_actividad => [
+                'puede_responder' => $this->puedeEnActividad($user, $curso, $a, [
+                    Permissions::ACTIVIDADES_DAR_FEEDBACK,
+                    Permissions::ACTIVIDADES_EVALUAR,
+                ]),
+                'puede_abrir' => $this->puedeEnActividad($user, $curso, $a, $this->permisosHojaActividad()),
+            ]]);
+
+        return $conversacion->map(function ($m) use ($puede) {
+            $m->puede_responder = $puede[$m->id_actividad]['puede_responder'] ?? false;
+            $m->puede_abrir = $puede[$m->id_actividad]['puede_abrir'] ?? false;
+
+            return $m;
+        });
     }
 
     /**
@@ -2167,7 +2194,7 @@ class DocenteActivityController extends Controller
         $conversacion = $service->conversacionEstudiante($gruposIds);
         (new LecturaAgendaService)->registrar(Auth::id(), $conversacion->pluck('id_agenda'));
 
-        return response()->json($conversacion);
+        return response()->json($this->conPermisosPorActividad($curso, $conversacion));
     }
 
     // 1. Autor: Juan Y.

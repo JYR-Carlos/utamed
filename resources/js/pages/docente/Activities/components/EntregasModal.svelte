@@ -47,8 +47,11 @@
     grupo: GrupoData;
     esGrupal?: boolean;
     onCerrar: () => void;
-    /** Abre la agenda del estudiante o grupo en «Evaluar». */
-    onCalificar: (grupo: GrupoData) => void;
+    /**
+     * Abre la agenda del estudiante o grupo en «Evaluar». Sin él (quien sólo
+     * descarga entregas, sin `actividades:evaluar`) no hay botón de calificar.
+     */
+    onCalificar?: (grupo: GrupoData) => void;
   }
 
   let { idCurso, idActividad, nombreActividad, grupo, esGrupal = true, onCerrar, onCalificar }: Props = $props();
@@ -155,9 +158,11 @@
 
   {#snippet pie()}
     <button type="button" class="{btnSecundario} ml-auto" onclick={onCerrar}>Cerrar</button>
-    <button type="button" class={btnPrimario} onclick={() => onCalificar(grupo)}>
-      <ClipboardCheck size={16} aria-hidden="true" />
-      Calificar en la agenda
-    </button>
+    {#if onCalificar}
+      <button type="button" class={btnPrimario} onclick={() => onCalificar?.(grupo)}>
+        <ClipboardCheck size={16} aria-hidden="true" />
+        Calificar en la agenda
+      </button>
+    {/if}
   {/snippet}
 </ModalInst>
