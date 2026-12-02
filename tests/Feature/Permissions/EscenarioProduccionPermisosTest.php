@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Permissions;
 
+use App\Enums\DB\TipoMensaje;
 use App\Http\Middleware\IsDocente;
 use App\Models\Agenda\Actividad;
 use App\Models\Agenda\ActividadAsignadaGrupo;
@@ -9,6 +10,7 @@ use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
+use App\Models\Usuario\Estudiante;
 use App\Models\Usuario\Permiso;
 use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
@@ -24,6 +26,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -385,6 +388,93 @@ class EscenarioProduccionPermisosTest extends TestCase
                 'destino' => 'todos',
             ])
             ->assertForbidden();
+    }
+
+    /**
+     * La hoja de la actividad y la mensajería del curso dibujan cada acción con
+     * la misma regla que su endpoint: lo que `puede` ofrece, el servidor lo acepta.
+     */
+    public function test_la_vista_solo_ofrece_lo_que_el_servidor_acepta(): void
+    {
+        $this->aplicarMigracion25();
+
+        // Sólo descargar entregas en el Lab B: abre la hoja, pero no califica,
+        // no escribe, no da holgura (ni personal ni a todo el curso).
+        $this->otorgar($this->colegiadoPuro, Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS, $this->labB->id_contexto);
+
+        $this->actingAs($this->colegiadoPuro)
+            ->get(route('docente.cursos.actividades.evaluacion', [$this->cursoB, $this->actLabB]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('actividad.puede.descargar_entregas', true)
+                ->where('actividad.puede.evaluar', false)
+                ->where('actividad.puede.dar_feedback', false)
+                ->where('actividad.puede.editar_grupos', false)
+                ->where('actividad.puede.holgura_curso', false)
+                ->where('curso.puede_gestionar_equipo', false)
+            );
+
+        $this->actingAs($this->colegiadoPuro)
+            ->patch(route('docente.cursos.actividades.holgura.update', [$this->cursoB, $this->actLabB]), [
+                'nro_dias_adicionales_para_bloqueo' => 2,
+            ])
+            ->assertForbidden();
+
+        // El DT (en global) gestiona el Curso B: la holgura general se le ofrece y se le acepta.
+        $this->actingAs($this->titularGlobal)
+            ->get(route('docente.cursos.actividades.evaluacion', [$this->cursoB, $this->actLabB]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('actividad.puede.holgura_curso', true)
+                ->where('actividad.puede.dar_feedback', true)
+                ->where('curso.puede_gestionar_equipo', true)
+            );
+
+        $this->actingAs($this->titularGlobal)
+            ->patch(route('docente.cursos.actividades.holgura.update', [$this->cursoB, $this->actLabB]), [
+                'nro_dias_adicionales_para_bloqueo' => 2,
+            ])
+            ->assertSessionHas('success');
+
+        // La lista ya no le abre «Nueva actividad» al titular por serlo: tras la
+        // migración 25 la recibe por el rol de su componente; el colegiado, no.
+        $crearEnLabB = fn (Usuario $u) => in_array(
+            Permissions::ACTIVIDADES_CREAR->value,
+            $this->actingAs($u)
+                ->get(route('docente.cursos.actividades.index', $this->cursoB))
+                ->assertOk()
+                ->viewData('page')['props']['curso']['userPermissionsByComponent'][$this->labB->id_componente] ?? [],
+            true
+        );
+        $this->assertTrue($crearEnLabB($this->titularGlobal));
+        $this->assertFalse($crearEnLabB($this->colegiadoPuro));
+
+        // Mensajería del curso: el hilo del Lab B queda en sólo lectura hasta
+        // que se delega `dar_feedback`, y entonces el feedback se acepta.
+        $estudiante = Estudiante::findOrFail($this->integranteLabB->id_estudiante);
+        DB::table('agenda.agenda')->insert([
+            'mensaje'                     => 'Profe, una consulta.',
+            'id_usuario_emisor'           => $estudiante->id_usuario,
+            'id_actividad_asignada_grupo' => $this->grupoLabB->id_actividad_asignada_grupo,
+            'tipo_mensaje'                => TipoMensaje::MENSAJE_AL_PROFESOR->value,
+            'fecha_envio'                 => now(),
+        ]);
+        $hilo = fn () => $this->actingAs($this->colegiadoPuro)
+            ->getJson(route('docente.cursos.estudiantes.mensajes', [$this->cursoB, $estudiante->id_estudiante]))
+            ->assertOk()
+            ->json('0');
+
+        $this->assertFalse($hilo()['puede_responder']);
+        $this->assertTrue($hilo()['puede_abrir']);
+
+        $this->otorgar($this->colegiadoPuro, Permissions::ACTIVIDADES_DAR_FEEDBACK, $this->labB->id_contexto);
+        $this->assertTrue($hilo()['puede_responder']);
+
+        $this->actingAs($this->colegiadoPuro)
+            ->post(route('docente.cursos.grupos.feedback', [$this->cursoB, $this->grupoLabB->id_actividad_asignada_grupo]), [
+                'mensaje' => 'Respondo por el laboratorio.',
+            ])
+            ->assertSessionHas('success');
     }
 
     public function test_la_matriz_delegable_no_expone_permisos_muertos(): void

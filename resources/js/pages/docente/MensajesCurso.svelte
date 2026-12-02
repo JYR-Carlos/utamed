@@ -87,6 +87,8 @@
         actividad_nombre: string;
         id_actividad: number;
         grupo_etiqueta: string | null;
+        puede_responder: boolean;
+        puede_abrir: boolean;
         items: MensajeEstudiante[];
       }
     >();
@@ -96,6 +98,8 @@
           actividad_nombre: m.actividad_nombre,
           id_actividad: m.id_actividad,
           grupo_etiqueta: m.grupo_etiqueta ?? null,
+          puede_responder: m.puede_responder ?? false,
+          puede_abrir: m.puede_abrir ?? false,
           items: [],
         });
       }
@@ -396,12 +400,14 @@
                       <p class="text-[10px] text-muted-foreground">{hilo.grupo_etiqueta}</p>
                     {/if}
                   </div>
-                  <Link
-                    href="/docente/cursos/{curso.id_curso}/actividades/{hilo.id_actividad}/evaluacion"
-                    class="text-[10px] text-brand hover:underline font-medium shrink-0 no-underline"
-                  >
-                    Ver evaluación →
-                  </Link>
+                  {#if hilo.puede_abrir}
+                    <Link
+                      href="/docente/cursos/{curso.id_curso}/actividades/{hilo.id_actividad}/evaluacion"
+                      class="text-[10px] text-brand hover:underline font-medium shrink-0 no-underline"
+                    >
+                      Ver evaluación →
+                    </Link>
+                  {/if}
                 </div>
 
                 <!-- Mensajes del hilo -->
@@ -429,7 +435,12 @@
                   {/each}
                 </div>
 
-                <!-- Formulario de respuesta -->
+                <!-- Formulario de respuesta: sólo con permiso de feedback en la actividad -->
+                {#if !hilo.puede_responder}
+                  <p class="m-0 px-4 py-2.5 border-t border-slate-100 bg-white text-xs text-muted-foreground">
+                    Sólo lectura: no tienes permiso para responder en esta actividad.
+                  </p>
+                {:else}
                 <div class="px-4 py-3 border-t border-slate-100 bg-white">
                   {#if sendErrorByGrupo.has(grupoId)}
                     <p class="text-xs text-red-500 mb-1">{sendErrorByGrupo.get(grupoId)}</p>
@@ -460,6 +471,7 @@
                     </button>
                   </div>
                 </div>
+                {/if}
               </div>
             {/each}
           </div>

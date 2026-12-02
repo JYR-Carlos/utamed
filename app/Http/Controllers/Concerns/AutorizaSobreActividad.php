@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Concerns;
 use App\Models\Agenda\Actividad;
 use App\Models\Curso\Curso;
 use App\Models\Usuario\Usuario;
+use App\Policies\CursoPolicy;
 use App\Services\Authorization\PermissionValidator;
 use App\Support\Permissions;
 use Illuminate\Support\Facades\Auth;
@@ -38,12 +39,38 @@ trait AutorizaSobreActividad
             'crear_grupos' => [Permissions::ACTIVIDADES_GRUPOS_CREAR, Permissions::ACTIVIDADES_EVALUAR],
             'editar_grupos' => [Permissions::ACTIVIDADES_GRUPOS_EDITAR, Permissions::ACTIVIDADES_EVALUAR],
             'eliminar_grupos' => [Permissions::ACTIVIDADES_GRUPOS_ELIMINAR, Permissions::ACTIVIDADES_EVALUAR],
+            'dar_feedback' => [Permissions::ACTIVIDADES_DAR_FEEDBACK, Permissions::ACTIVIDADES_EVALUAR],
+            'descargar_entregas' => [Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS, Permissions::ACTIVIDADES_EVALUAR],
         ];
 
         return array_map(
             fn (array $permisos) => $this->puedeEnActividad($user, $curso, $actividad, $permisos),
             $capacidades
-        );
+        ) + [
+            // La holgura de todo el curso es de quien gestiona el curso
+            // (updateHolgura pide manageTeam), no un permiso sobre la actividad.
+            'holgura_curso' => app(PermissionValidator::class)
+                ->hasAny($user, CursoPolicy::PERMISOS_GESTIONAR_EQUIPO, $curso),
+        ];
+    }
+
+    /**
+     * Lo que abre la hoja de la actividad: cualquier tarea sobre ella (evaluar,
+     * gestionar grupos, dar feedback o descargar entregas).
+     *
+     * @return Permissions[]
+     */
+    protected function permisosHojaActividad(): array
+    {
+        return [
+            Permissions::ACTIVIDADES_EVALUAR,
+            Permissions::ACTIVIDADES_GRUPOS_VER,
+            Permissions::ACTIVIDADES_GRUPOS_CREAR,
+            Permissions::ACTIVIDADES_GRUPOS_EDITAR,
+            Permissions::ACTIVIDADES_GRUPOS_ELIMINAR,
+            Permissions::ACTIVIDADES_DAR_FEEDBACK,
+            Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS,
+        ];
     }
 
     /**

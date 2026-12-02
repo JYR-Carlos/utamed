@@ -28,7 +28,8 @@
   interface Props {
     listado_interacciones: InteraccionItem[];
     esDocente?: boolean;
-    urlDescargaEntrega: (idInteraccion: number, ver?: boolean) => string;
+    /** Sin ella el archivo de la entrega se nombra, pero no se abre ni se descarga. */
+    urlDescargaEntrega?: (idInteraccion: number, ver?: boolean) => string;
     onVerRubrica?: (detalle: RubricaDetalleEvent) => void;
     isLoading?: boolean;
     errorMensaje?: string | null;
@@ -182,6 +183,7 @@
                     </div>
                   </div>
 
+                  {#if urlDescargaEntrega}
                   <div class="flex items-center gap-1 shrink-0">
                     {#if item.archivo?.visualizable}
                       <a
@@ -205,6 +207,7 @@
                       </a>
                     {/if}
                   </div>
+                  {/if}
                 </div>
 
                 <div class="flex justify-end pt-0.5">
@@ -261,6 +264,7 @@
                     </div>
                   </div>
 
+                  {#if urlDescargaEntrega}
                   <div class="flex items-center gap-1 shrink-0">
                     {#if item.archivo?.visualizable}
                       <a
@@ -284,6 +288,7 @@
                       </a>
                     {/if}
                   </div>
+                  {/if}
                 </div>
 
                 <div class="flex justify-end pt-0.5">
