@@ -27,9 +27,9 @@ class PerfilController extends Controller
                 'nombre_completo' => $user->nombre_completo,
                 'rut' => $user->rut,
                 'email' => $user->email,
-                'grado' => $docente->grado,
-                'titulo' => $docente->titulo,
-                'cargo' => $docente->cargo,
+                'grado' => $docente?->grado,
+                'titulo' => $docente?->titulo,
+                'cargo' => $docente?->cargo,
                 'ultimo_cambio_clave' => $user->fecha_cambio_passhash?->toIso8601String(),
             ],
         ]);

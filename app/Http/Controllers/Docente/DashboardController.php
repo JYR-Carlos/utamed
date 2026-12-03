@@ -13,7 +13,10 @@ use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Enums\DB\TipoActividad;
 use App\Services\Agenda\AvanceEvaluacionService;
+use App\Services\Authorization\PermissionValidator;
+use App\Services\Docente\AccesoPortalDocente;
 use App\Services\MensajeriaService;
+use App\Support\Permissions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +31,8 @@ use Inertia\Response;
  * - usuario.usuario / usuario.docente: identidad y perfil del docente.
  * - curso.curso / curso.componente / curso.docente_componente: cursos donde
  *   es titular o donde imparte un componente.
+ * - usuario.vw_permisos_usuario (vía AccesoPortalDocente): cursos donde sólo
+ *   tiene permisos otorgados, con o sin ficha docente.
  * - curso.programa: syllabus vigente de cada curso que dirige.
  * - auditoria.programa_historial: distingue "borrador nuevo" de "borrador
  *   devuelto por rechazo" (el estado por sí solo no alcanza — ver
@@ -42,27 +47,23 @@ class DashboardController extends Controller
     /**
      * Muestra el dashboard del docente.
      *
-     * Tres formas posibles de la misma ruta, todas honestas con lo que hay en
+     * Dos formas posibles de la misma ruta, ambas honestas con lo que hay en
      * la base de datos hoy:
-     * - Sin perfil de docente (rol asignado pero sin fila usuario.docente):
-     *   panel de perfil incompleto en vez del dashboard.
      * - Sin cursos en el período vigente: estado "entre semestres".
-     * - Con cursos: dashboard con alertas de syllabus, cursos como titular y
-     *   como componente, y mensajería de curso.
+     * - Con cursos: dashboard con alertas de syllabus, cursos como titular,
+     *   como componente y delegados, y mensajería de curso.
+     *
+     * Quien llega sin ficha docente (un ayudante, un alumno o un docente sin
+     * cursos propios a quien le otorgaron permisos) sólo tiene cursos
+     * delegados: is_docente ya comprobó que tiene alguno.
      */
-    public function index(MensajeriaService $mensajeria): Response
+    public function index(MensajeriaService $mensajeria, AccesoPortalDocente $acceso): Response
     {
         /** @var Usuario $user */
         $user = Auth::user();
 
-        // El middleware is_docente ya exige perfil docente para llegar aquí;
-        // esta comprobación es sólo defensiva.
-        if (!$user->docente) {
-            return $this->perfilIncompleto();
-        }
-
         $docente = $user->docente;
-        $idDocente = (int) $docente->id_docente;
+        $idDocente = $docente !== null ? (int) $docente->id_docente : null;
 
         $asignacionJefatura = UsuarioRolAsignacion::query()
             ->where('id_usuario', $user->id_usuario)
@@ -95,22 +96,31 @@ class DashboardController extends Controller
         // jefatura, pero sin acotar a una carrera).
         $periodo = $this->resolvePeriodoVigente();
 
-        $cursosTitularQuery = Curso::where('id_docente_titular', $idDocente)
+        // Sin ficha no hay cursos propios: las dos consultas quedan vacías.
+        $idFicha = $idDocente ?? -1;
+
+        $cursosTitularQuery = Curso::where('id_docente_titular', $idFicha)
             ->where('es_plantilla', false)
             ->whereNull('fecha_eliminacion');
         $cursosComponenteQuery = Curso::whereHas(
             'componentes.docenteComponentes',
-            fn($q) => $q->where('id_docente', $idDocente)
+            fn($q) => $q->where('id_docente', $idFicha)
         )
             ->where('es_plantilla', false)
-            ->where(function ($q) use ($idDocente) {
-                $q->whereNull('id_docente_titular')->orWhere('id_docente_titular', '!=', $idDocente);
+            ->where(function ($q) use ($idFicha) {
+                $q->whereNull('id_docente_titular')->orWhere('id_docente_titular', '!=', $idFicha);
             })
+            ->whereNull('fecha_eliminacion');
+        // Cursos donde sólo tiene permisos otorgados (ni titular ni docente de
+        // un componente), sin los que cursa como alumno.
+        $cursosDelegadosQuery = Curso::whereIn('id_curso', $acceso->idsCursosDelegados($user))
+            ->where('es_plantilla', false)
             ->whereNull('fecha_eliminacion');
 
         if ($periodo) {
-            $cursosTitularQuery->where('agno_real', $periodo['ano'])->where('semestre_real', $periodo['sem']);
-            $cursosComponenteQuery->where('agno_real', $periodo['ano'])->where('semestre_real', $periodo['sem']);
+            foreach ([$cursosTitularQuery, $cursosComponenteQuery, $cursosDelegadosQuery] as $query) {
+                $query->where('agno_real', $periodo['ano'])->where('semestre_real', $periodo['sem']);
+            }
         }
 
         $cursosTitular = $cursosTitularQuery
@@ -123,14 +133,19 @@ class DashboardController extends Controller
                 'docenteTitular.usuario',
                 'componentes' => fn($q) => $q->with([
                     'tipoComponente',
-                    'docenteComponentes' => fn($dq) => $dq->where('id_docente', $idDocente),
+                    'docenteComponentes' => fn($dq) => $dq->where('id_docente', $idFicha),
                 ]),
             ])
             ->orderBy('nombre')
             ->get();
 
-        if ($cursosTitular->isEmpty() && $cursosComponente->isEmpty()) {
-            return $this->entreSemestres($user, $idDocente);
+        $cursosDelegados = $cursosDelegadosQuery
+            ->with(['docenteTitular.usuario'])
+            ->orderBy('nombre')
+            ->get();
+
+        if ($cursosTitular->isEmpty() && $cursosComponente->isEmpty() && $cursosDelegados->isEmpty()) {
+            return $this->entreSemestres($user, $acceso->idsCursos($user));
         }
 
         $historialPorPrograma = $this->historialMasRecientePorPrograma(
@@ -142,8 +157,13 @@ class DashboardController extends Controller
             ->unique()
             ->values()
             ->all();
+        $idsCursosDelegados = $cursosDelegados->pluck('id_curso')->all();
 
-        $actividadesProximas = $this->actividadesProximas($todosLosCursoIds);
+        // Las fechas de los cursos delegados también corren para el delegado;
+        // la mensajería de agenda, en cambio, sigue siendo del equipo docente.
+        $actividadesProximas = $this->actividadesProximas(array_values(array_unique(
+            array_merge($todosLosCursoIds, $idsCursosDelegados)
+        )));
         $proximaEntregaPorCurso = $actividadesProximas
             ->groupBy(fn(Actividad $a) => $a->componente?->id_curso)
             ->map(fn(Collection $porCurso) => $porCurso->first()->fecha_limite?->format('Y-m-d'));
@@ -182,6 +202,21 @@ class DashboardController extends Controller
                 ]);
         })->values();
 
+        $cursosDelegadosData = $cursosDelegados->map(function (Curso $curso) use ($proximaEntregaPorCurso) {
+            $titular = $curso->docenteTitular?->usuario;
+
+            return [
+                'id_curso' => $curso->id_curso,
+                'nombre' => $curso->nombre,
+                'cod_curso' => $curso->cod_curso,
+                'letra_grupo' => $curso->letra_grupo,
+                'semestre_real' => $curso->semestre_real,
+                'agno_real' => $curso->agno_real,
+                'titular_nombre' => $titular ? trim("{$titular->nombre1} {$titular->apellido1}") : null,
+                'proxima_entrega' => $proximaEntregaPorCurso->get($curso->id_curso),
+            ];
+        })->values();
+
         $alertasSyllabus = $cursosTitularData
             ->filter(fn($c) => in_array($c['estado_syllabus'], ['RECHAZADO', 'BORRADOR', 'EN_REVISION'], true))
             ->sortBy(fn($c) => match ($c['estado_syllabus']) {
@@ -192,31 +227,37 @@ class DashboardController extends Controller
             })
             ->values();
 
-        $mensajeriaCursos = $this->mensajeriaPorCurso($mensajeria, $idDocente, (int) $user->id_usuario);
+        $mensajeriaCursos = $idDocente !== null
+            ? $this->mensajeriaPorCurso($mensajeria, $idDocente, (int) $user->id_usuario)
+            : collect();
 
         $agendaPendiente = $this->agendaPendiente($todosLosCursoIds);
         $proximosSieteDias = $this->proximosSieteDias($actividadesProximas);
-        $porEvaluar = $this->porEvaluar($cursosTitular, $cursosComponente);
+        $porEvaluar = $this->porEvaluar($cursosTitular, $cursosComponente, $cursosDelegados, $user);
 
-        $totalCursos = $cursosTitularData->count() + $componentesData->pluck('id_curso')->unique()->count();
+        $totalCursos = $cursosTitularData->count()
+            + $componentesData->pluck('id_curso')->unique()->count()
+            + $cursosDelegadosData->count();
 
         return Inertia::render('docente/Dashboard', [
-            'docente' => [
+            'docente' => $docente ? [
                 'id_docente' => $docente->id_docente,
                 'grado' => $docente->grado,
                 'titulo' => $docente->titulo,
                 'cargo' => $docente->cargo,
                 'id_usuario' => $user->id_usuario,
-            ],
+            ] : null,
             'stats' => [
                 'nombre_completo' => trim("{$user->nombre1} {$user->apellido1}"),
                 'total_cursos' => $totalCursos,
                 'total_titular' => $cursosTitularData->count(),
                 'total_componente' => $componentesData->pluck('id_curso')->unique()->count(),
+                'total_delegado' => $cursosDelegadosData->count(),
             ],
             'periodo' => $periodo,
             'cursosTitular' => $cursosTitularData,
             'componentes' => $componentesData,
+            'cursosDelegados' => $cursosDelegadosData,
             'alertasSyllabus' => $alertasSyllabus,
             'mensajeria' => [
                 'no_leidos' => $mensajeriaCursos->sum('no_leidos'),
@@ -280,13 +321,12 @@ class DashboardController extends Controller
     /**
      * Dashboard cuando el docente no tiene cursos en el período vigente
      * (recién asignado con perfil pero sin cursos, o entre semestres).
+     *
+     * @param  int[]  $idsCursos  Todos sus cursos del portal (AccesoPortalDocente::idsCursos).
      */
-    private function entreSemestres(Usuario $user, int $idDocente): Response
+    private function entreSemestres(Usuario $user, array $idsCursos): Response
     {
-        $ultimoCurso = Curso::where(function ($q) use ($idDocente) {
-            $q->where('id_docente_titular', $idDocente)
-                ->orWhereHas('componentes.docenteComponentes', fn($dq) => $dq->where('id_docente', $idDocente));
-        })
+        $ultimoCurso = Curso::whereIn('id_curso', $idsCursos)
             ->where('es_plantilla', false)
             ->whereNull('fecha_eliminacion')
             ->whereNotNull('agno_real')
@@ -305,6 +345,7 @@ class DashboardController extends Controller
             'periodo' => null,
             'cursosTitular' => [],
             'componentes' => [],
+            'cursosDelegados' => [],
             'alertasSyllabus' => [],
             'mensajeria' => ['no_leidos' => 0, 'cursos' => []],
             'agendaPendiente' => ['items' => [], 'total' => 0],
@@ -616,17 +657,22 @@ class DashboardController extends Controller
      * Por evaluar: actividades con entregas que esperan nota (sumativas) o
      * evaluación (formativas), con el mismo conteo que la columna
      * Entregas de Actividades (AvanceEvaluacionService). Sólo lo que el
-     * docente puede evaluar: todo el curso si es titular, su componente si no.
-     * Las presenciales no reciben entregas y quedan fuera.
+     * docente puede evaluar: todo el curso si es titular, su componente si no
+     * y, en un curso delegado, los componentes donde tiene
+     * `actividades:evaluar`. Las presenciales no reciben entregas y quedan
+     * fuera.
      *
      * @return array<int,array<string,mixed>>
      */
-    private function porEvaluar(Collection $cursosTitular, Collection $cursosComponente): array
+    private function porEvaluar(Collection $cursosTitular, Collection $cursosComponente, Collection $cursosDelegados, Usuario $user): array
     {
         $idsTitular = $cursosTitular->pluck('id_curso');
+        $validator = app(PermissionValidator::class);
         $misComponentes = $cursosComponente->flatMap(fn (Curso $c) => $c->componentes
             ->filter(fn ($co) => $co->docenteComponentes->isNotEmpty())
-            ->pluck('id_componente'));
+            ->pluck('id_componente'))
+            ->merge($cursosDelegados->flatMap(fn (Curso $c) => $validator
+                ->resolveAccessibleComponentIds($user, $c, [Permissions::ACTIVIDADES_EVALUAR])));
 
         if ($idsTitular->isEmpty() && $misComponentes->isEmpty()) {
             return [];
