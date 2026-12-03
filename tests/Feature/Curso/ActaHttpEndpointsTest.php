@@ -602,7 +602,7 @@ test('Monitor de cola /admin/actas/cola filtra solo actas por defecto, admite so
         ->assertRedirect(route('dashboard'));
 });
 
-test('Gestion docente expone resumen de acta segun ActaPolicy::view y oculta a quien solo tiene cursos:ver', function () {
+test('Gestion docente expone resumen de acta segun ActaPolicy::view y no se abre a quien solo tiene cursos:ver', function () {
     // 1. Titular recibe la prop acta en docente/Gestion
     $this->actingAs($this->titularUser)
         ->get(route('docente.cursos.gestion', $this->curso))
@@ -624,7 +624,8 @@ test('Gestion docente expone resumen de acta segun ActaPolicy::view y oculta a q
             ->where('acta.estado_acta', EstadoActa::NO_ENVIADO->value)
         );
 
-    // 3. Docente que solo tiene cursos:ver entra a Gestion, pero recibe acta = null
+    // 3. Docente que solo tiene cursos:ver: Gestión se abre sólo a quien tiene
+    //    alguna de sus tarjetas (PERM-10), así que no entra y no ve el acta.
     $soloLecturaUser = actaHttpUsuario('14444444-4', 'aht_solo_ver', 'Lector');
     Docente::firstOrCreate(
         ['id_usuario' => $soloLecturaUser->id_usuario],
@@ -634,11 +635,7 @@ test('Gestion docente expone resumen de acta segun ActaPolicy::view y oculta a q
 
     $this->actingAs($soloLecturaUser)
         ->get(route('docente.cursos.gestion', $this->curso))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('docente/Gestion')
-            ->where('acta', null)
-        );
+        ->assertForbidden();
 });
 
 test('GET /docente/cursos/{curso}/acta renderiza Inertia docente/Acta en navegacion web y conserva JSON en getJson', function () {
