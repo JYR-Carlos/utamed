@@ -14,8 +14,8 @@ use Inertia\Inertia;
 /**
  * Controlador del calendario académico del docente.
  *
- * Reúne, para los cursos en los que el docente participa (titular del curso o
- * docente de un componente), las tres familias de marcas que el calendario
+ * Reúne, para los cursos en los que el docente participa (titular del curso,
+ * docente de un componente o con permisos otorgados), las tres familias de marcas que el calendario
  * sabe dibujar:
  *
  * 1. Fechas límite  (agenda.actividad.fecha_limite)  — fecha NOMINAL.
@@ -54,19 +54,11 @@ class CalendarioController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
 
-        if (!$user->docente) {
-            return redirect()->route('dashboard')->with('error', 'No tienes un perfil docente asociado.');
-        }
+        // Cursos del portal: titular, docente de algún componente o con
+        // permisos de gestión otorgados (sin contar los que cursa como alumno).
+        $idsCursos = app(\App\Services\Docente\AccesoPortalDocente::class)->idsCursos($user);
 
-        $idDocente = $user->docente->id_docente;
-
-        // Cursos donde el docente participa (titular del curso o de algún componente)
-        $cursos = Curso::where(function ($q) use ($idDocente) {
-                $q->where('id_docente_titular', $idDocente)
-                    ->orWhereHas('componentes.docenteComponentes', function ($dq) use ($idDocente) {
-                        $dq->where('id_docente', $idDocente);
-                    });
-            })
+        $cursos = Curso::whereIn('id_curso', $idsCursos)
             ->whereNull('fecha_eliminacion')
             ->with([
                 'asignacionPlan.asignatura',

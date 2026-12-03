@@ -301,7 +301,7 @@ class EscenarioProduccionPermisosTest extends TestCase
 
         $this->actingAs($this->colegiadoPuro)->get('/dashboard')->assertRedirect(route('docente.dashboard'));
 
-        $cursos = app(UserCoursesService::class)->getDocenteCourses($this->colegiadoPuro->docente);
+        $cursos = app(UserCoursesService::class)->getDocenteCourses($this->colegiadoPuro);
         $this->assertContains($this->cursoB->id_curso, array_column($cursos, 'id_curso'));
         $this->assertNotContains($this->cursoA->id_curso, array_column($cursos, 'id_curso'));
 

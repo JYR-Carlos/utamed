@@ -92,7 +92,8 @@ trait AutorizaSobreActividad
      * Aborta con 403 (y deja rastro en el canal de seguridad) si el usuario no
      * tiene al menos uno de `$permisos` sobre la actividad.
      *
-     * Se exige ficha docente: abrir estas rutas a quien no la tiene es la fase 2.
+     * No se exige ficha docente: decide el permiso. Un ayudante con su rol en
+     * el curso o cualquiera a quien se le delegó opera igual que un docente.
      *
      * @param Permissions[] $permisos
      */
@@ -110,10 +111,6 @@ trait AutorizaSobreActividad
             return;
         }
 
-        if (!$user->docente) {
-            abort(403, 'Solo un docente con permiso puede operar sobre actividades.');
-        }
-
         if ($this->puedeEnActividad($user, $curso, $actividad, $permisos)) {
             return;
         }
@@ -124,7 +121,7 @@ trait AutorizaSobreActividad
                 'evento'        => $eventoLog,
                 'permisos'      => array_map(fn (Permissions $p) => $p->value, $permisos),
                 'id_usuario'    => $user->id_usuario,
-                'id_docente'    => $user->docente->id_docente,
+                'id_docente'    => $user->docente?->id_docente,
                 'id_curso'      => $curso->id_curso,
                 'id_actividad'  => $actividad->id_actividad,
                 'id_componente' => $actividad->componente?->id_componente,

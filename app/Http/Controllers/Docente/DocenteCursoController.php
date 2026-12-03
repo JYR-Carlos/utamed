@@ -54,24 +54,19 @@ class DocenteCursoController extends Controller
     {
         /** @var Usuario $user */
         $user = Auth::user();
-        if (!$user->docente) {
-            return redirect()->route('dashboard')->with('error', 'No tienes un perfil docente asociado.');
-        }
+        $idDocente = $user->docente?->id_docente;
+        $acceso = app(\App\Services\Docente\AccesoPortalDocente::class);
+        $delegados = $acceso->idsCursosDelegados($user);
 
-        // Pre-cargar permisos agrupados por contexto (evita N+1 queries en el map)
-        $allPermsGrouped = $user->getAllPermissionsGroupedByContext();
-
-        // Obtener cursos donde el docente participa (titular o asignado por componente)
-        $cursos = Curso::where(function ($q) use ($user) {
-                $q->where('id_docente_titular', $user->docente->id_docente)
-                    ->orWhereHas('componentes.docenteComponentes', function ($dq) use ($user) {
-                        $dq->where('id_docente', $user->docente->id_docente);
-                    });
-            })
+        // Cursos con los que trabaja en el portal: titular, docente de algún
+        // componente o con permisos de gestión otorgados (sin contar aquellos
+        // en los que es alumno). Antes sólo los dos primeros, y quien no tenía
+        // ficha docente era devuelto al inicio.
+        $cursos = Curso::whereIn('id_curso', $acceso->idsCursos($user))
             ->with(['asignacionPlan.asignatura', 'asignacionPlan.plan.carrera', 'inscripcionCursos'])
             ->orderBy('fecha_inicio', 'desc')
             ->get()
-            ->map(function ($curso) use ($user, $allPermsGrouped) {
+            ->map(function ($curso) use ($user, $idDocente, $delegados) {
                 // Verificar si existe algún programa para este curso
                 $tienePrograma = \App\Models\Curso\Programa::where('id_curso', $curso->id_curso)
                     ->where('es_actual', true)
@@ -84,7 +79,7 @@ class DocenteCursoController extends Controller
                 $totalEstudiantes = $curso->inscripcionCursos->count();
 
                 // Permisos granulares del docente en el contexto de este curso
-                $esTitular = $curso->id_docente_titular === $user->docente->id_docente;
+                $esTitular = $idDocente !== null && $curso->id_docente_titular === $idDocente;
                 $userPermissions = $esTitular
                     ? [] // El titular no necesita permisos explícitos — tiene acceso completo
                     : collect($user->getAllPermissions($curso->id_contexto))
@@ -115,6 +110,8 @@ class DocenteCursoController extends Controller
                     'agno_real' => $curso->agno_real,
                     'total_estudiantes' => $totalEstudiantes,
                     'es_titular_curso' => $esTitular,
+                    // Lo tiene sólo por permisos: ni titular ni docente de un componente.
+                    'es_delegado' => in_array((int) $curso->id_curso, $delegados, true),
                     'userPermissions' => $userPermissions,
                 ];
             });
@@ -144,7 +141,8 @@ class DocenteCursoController extends Controller
 
         /** @var Usuario $user */
         $user = Auth::user();
-        $idDocente = $user->docente->id_docente;
+        // Null para quien trabaja aquí sólo por permisos (ayudante, delegado).
+        $idDocente = $user->docente?->id_docente;
 
         // Cargar relaciones necesarias
         $curso->load([
@@ -161,11 +159,12 @@ class DocenteCursoController extends Controller
             ->exists();
 
         // --- Perspectiva de "mi grupo" ---
-        $esTitularCurso = $curso->id_docente_titular === $idDocente;
+        $esTitularCurso = $idDocente !== null && $curso->id_docente_titular === $idDocente;
 
-        // Componentes donde el docente está asignado
+        // Componentes que dicta; o, si no dicta ninguno y no es el titular,
+        // los que le abren sus permisos (ayudante, delegado).
         $misComponentes = $curso->componentes()
-            ->whereHas('docenteComponentes', fn ($q) => $q->where('id_docente', $idDocente))
+            ->whereIn('id_componente', app(\App\Services\Docente\AccesoPortalDocente::class)->idsComponentesPropios($user, $curso))
             ->with([
                 'tipoComponente',
                 'docenteComponentes' => fn ($q) => $q->orderBy('id_docente_componente'),
@@ -249,7 +248,8 @@ class DocenteCursoController extends Controller
         $misComponentesData = $misComponentes->map(fn ($c) => [
             'id_componente'   => $c->id_componente,
             'tipo_componente' => $c->tipoComponente->tipo ?? 'N/A',
-            'es_titular'      => (bool) ($c->docenteComponentes->firstWhere('id_docente', $idDocente)?->es_titular ?? false),
+            'es_titular'      => $idDocente !== null
+                && (bool) ($c->docenteComponentes->firstWhere('id_docente', $idDocente)?->es_titular ?? false),
             'total_docentes'  => $c->docenteComponentes->count(),
             'total_estudiantes' => $misEstudiantes->where('id_componente', $c->id_componente)->count(),
             'total_sesiones'  => (int) ($sesionesPorComponente[$c->id_componente] ?? 0),
@@ -359,7 +359,8 @@ class DocenteCursoController extends Controller
 
         /** @var Usuario $user */
         $user = Auth::user();
-        $idDocente = $user->docente->id_docente;
+        // manageTeam puede venir delegado a alguien sin ficha docente.
+        $idDocente = $user->docente?->id_docente;
 
         $curso->load([
             'asignacionPlan.asignatura',
@@ -703,13 +704,14 @@ class DocenteCursoController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
 
-        // Mismo alcance que la pestaña Estudiantes: sólo los componentes que dicta.
-        $idDocente = Auth::user()->docente?->id_docente;
-        $inscrito = $idDocente && \App\Models\Curso\InscripcionComponente::where('id_componente', $componente)
-            ->where('id_estudiante', $estudiante)
-            ->whereHas('componente', fn ($q) => $q->where('id_curso', $curso->id_curso)
-                ->whereHas('docenteComponentes', fn ($d) => $d->where('id_docente', $idDocente)))
-            ->exists();
+        // Mismo alcance que la pestaña Estudiantes: los componentes propios
+        // (los que dicta o, para el ayudante o delegado, los de sus permisos).
+        $propios = app(\App\Services\Docente\AccesoPortalDocente::class)
+            ->idsComponentesPropios(Auth::user(), $curso);
+        $inscrito = in_array($componente, $propios, true)
+            && \App\Models\Curso\InscripcionComponente::where('id_componente', $componente)
+                ->where('id_estudiante', $estudiante)
+                ->exists();
         abort_unless($inscrito, 404, 'El estudiante no está inscrito en un componente que dictes.');
 
         $filas = DB::table('agenda.integrante_grupo as ig')
