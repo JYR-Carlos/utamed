@@ -148,7 +148,7 @@
       </Link>
       {#if seccion}
         <div class="mt-0.5 mb-1.5 ml-4 flex flex-col gap-0.5 border-l-2 border-inst-linea">
-          {#each seccionesCurso(curso.id_curso) as s (s.id)}
+          {#each seccionesCurso(curso.id_curso, $page.props.secciones_curso as string[] | null | undefined) as s (s.id)}
             {@const activa = s.id === seccion}
             <Link
               href={s.href}
