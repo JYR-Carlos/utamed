@@ -40,6 +40,35 @@ class UsuarioRolAsignacion extends BaseUsuarioRolAsignacion
             }
         });
 
+        // Nadie gestiona un curso en el que es alumno: un rol con permisos de
+        // gestión (Ayudante, los docentes) no se asigna en ese curso, ni en sus
+        // componentes ni actividades. Los roles de lectura (Estudiante, Ayudante
+        // Visualizar Curso) sí. Por evento, para cubrir equipo del curso,
+        // asistente del admin y sincronizaciones sin repetirlo en cada una.
+        static::saving(function (self $asignacion) {
+            // esta_activo sin fijar = true (DEFAULT de la columna).
+            $inactiva = $asignacion->esta_activo !== null && !$asignacion->esta_activo;
+            if ($inactiva || $asignacion->fue_eliminado) {
+                return;
+            }
+            if (!$asignacion->isDirty(['id_rol', 'id_contexto', 'id_usuario', 'esta_activo', 'fue_eliminado'])) {
+                return;
+            }
+
+            $slugs = \Illuminate\Support\Facades\DB::connection('pgsql')
+                ->table('usuario.asignacion_rol_permiso as arp')
+                ->join('usuario.permiso as p', 'p.id_permiso', '=', 'arp.id_permiso')
+                ->where('arp.id_rol', $asignacion->id_rol)
+                ->pluck('p.slug')
+                ->all();
+
+            \App\Services\Docente\AccesoPortalDocente::asegurarQueNoEsAlumnoDelCurso(
+                (int) $asignacion->id_usuario,
+                $asignacion->id_contexto !== null ? (int) $asignacion->id_contexto : null,
+                $slugs,
+            );
+        });
+
         $olvidar = fn(self $asignacion) => app(PermissionCache::class)
             ->olvidarUsuario((int) $asignacion->id_usuario);
 
