@@ -2,6 +2,7 @@
 
 namespace App\Models\Curso;
 
+use App\Enums\Curso\SituacionActa;
 use App\Models\Base\Curso\BaseInscripcionCurso;
 use App\Services\Agenda\GrupoIndividualService;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,24 @@ use Illuminate\Support\Facades\DB;
  */
 class InscripcionCurso extends BaseInscripcionCurso
 {
+    protected function casts(): array
+    {
+        return [
+            'nota_presentacion'      => 'float',
+            'nota_examen'            => 'float',
+            'porcentaje_asistencia'  => 'float',
+            'promedio_final'         => 'float',
+            'notas_pendientes_count' => 'integer',
+            'fecha_calculo_preacta'  => 'datetime',
+        ];
+    }
+
+    public function situacionActaEnum(): ?SituacionActa
+    {
+        return $this->situacion_acta !== null
+            ? SituacionActa::tryFrom($this->situacion_acta)
+            : null;
+    }
     /**
      * Obtiene el código de inscripción Intranet (INS_ID) a través de la relación
      * del alumno con inscripcion_componente relacionada al curso consultado.

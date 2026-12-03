@@ -2,8 +2,22 @@
 
 namespace App\Models\Curso;
 
+use App\Enums\Curso\EstadoActa;
+use App\Enums\Curso\EstadoCurso;
+use App\Enums\Curso\OrigenHistorialNota;
+use App\Enums\Curso\SituacionActa;
+use App\Enums\DB\TipoActividad;
+use App\Models\Agenda\Actividad;
+use App\Models\Agenda\HistorialNota;
+use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Base\Curso\BaseCurso;
+use App\Models\Usuario\Usuario;
+use App\Services\Agenda\GrupoIndividualService;
+use App\Services\Curso\ExamenActividadService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Modelo Curso
@@ -38,6 +52,8 @@ class Curso extends BaseCurso
         'version_plantilla',
         'letra_grupo',
         'fecha_ultima_sincronizacion',
+        'fecha_cierre',
+        'cerrado_por',
     ];
 
     /**
@@ -52,6 +68,7 @@ class Curso extends BaseCurso
         'fecha_limite_entrega_basico' => 'datetime',
         'fecha_limite_entrega_syllabus' => 'datetime',
         'fecha_ultima_sincronizacion' => 'datetime',
+        'fecha_cierre' => 'datetime',
         'es_plantilla' => 'boolean',
         'es_colegiado' => 'boolean',
     ];
@@ -66,6 +83,347 @@ class Curso extends BaseCurso
     {
         return $this->hasOne(IntranetSincronizacionLog::class, 'id_curso', 'id_curso')
             ->latestOfMany('fecha_sincronizacion');
+    }
+
+    public function cerradoPor(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'cerrado_por', 'id_usuario');
+    }
+
+    public function actaEventos(): HasMany
+    {
+        return $this->hasMany(ActaEventoLog::class, 'id_curso', 'id_curso')
+            ->orderByDesc('fecha_evento')
+            ->orderByDesc('id_acta_evento_log');
+    }
+
+    public function estadoInternoEnum(): EstadoCurso
+    {
+        return EstadoCurso::fromRaw($this->estado_interno);
+    }
+
+    public function estadoActaEnum(): EstadoActa
+    {
+        return EstadoActa::fromRaw($this->estado_acta);
+    }
+
+    public function estaCerrado(): bool
+    {
+        return $this->estadoInternoEnum() === EstadoCurso::CERRADO;
+    }
+
+    /**
+     * Resuelve los `id_usuario` de todos los docentes titulares firmantes del curso
+     * (docente titular principal + docentes marcados `es_titular = true` en sus componentes).
+     *
+     * Soporta cursos con múltiples titulares/colegiados, retornando IDs únicos y ordenados.
+     *
+     * @return array<int, int>
+     */
+    public function titularesFirmantesIds(): array
+    {
+        $docenteIds = collect();
+
+        if ($this->id_docente_titular) {
+            $docenteIds->push((int) $this->id_docente_titular);
+        }
+
+        $titularesComponentes = DB::table('curso.docente_componente as dc')
+            ->join('curso.componente as c', 'c.id_componente', '=', 'dc.id_componente')
+            ->where('c.id_curso', $this->id_curso)
+            ->where('dc.es_titular', true)
+            ->pluck('dc.id_docente');
+
+        $docenteIds = $docenteIds
+            ->merge($titularesComponentes->map(fn ($id) => (int) $id))
+            ->unique()
+            ->filter()
+            ->values();
+
+        if ($docenteIds->isEmpty()) {
+            return [];
+        }
+
+        return DB::table('usuario.docente')
+            ->whereIn('id_docente', $docenteIds->all())
+            ->whereNotNull('id_usuario')
+            ->pluck('id_usuario')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Determina si el actor está operando en representación administrativa del titular
+     * (Admin/SuperAdmin que no figura entre los titulares firmantes del curso).
+     */
+    public function esEjecutadoPorAdmin(?Usuario $actor): bool
+    {
+        if (!$actor) {
+            return false;
+        }
+
+        if (in_array((int) $actor->id_usuario, $this->titularesFirmantesIds(), true)) {
+            return false;
+        }
+
+        return $actor->isSuperAdmin() || $actor->hasAnyRole(['SuperAdmin', 'Administrador']);
+    }
+
+    /**
+     * Registra un evento hito del ciclo de vida del curso/acta en `curso.acta_evento_log`.
+     */
+    public function registrarEventoActa(
+        string $tipoEvento,
+        ?Usuario $actor = null,
+        ?string $estadoAnterior = null,
+        ?string $estadoNuevo = null,
+        ?string $mensaje = null,
+        ?array $payload = null,
+        ?int $idActa = null,
+    ): ActaEventoLog {
+        $titularesIds = $this->titularesFirmantesIds();
+
+        return ActaEventoLog::create([
+            'id_curso'                => $this->id_curso,
+            'id_acta'                 => $idActa ?? $this->acta()->value('id_acta'),
+            'tipo_evento'             => $tipoEvento,
+            'estado_anterior'         => $estadoAnterior,
+            'estado_nuevo'            => $estadoNuevo,
+            'id_usuario_actor'        => $actor?->id_usuario,
+            'titulares_firmantes_ids' => $titularesIds,
+            'ejecutado_por_admin'     => $this->esEjecutadoPorAdmin($actor),
+            'mensaje'                 => $mensaje,
+            'payload'                 => $payload,
+            'fecha_evento'            => now(),
+        ]);
+    }
+
+    /**
+     * Registra un cambio individual de calificación/décimas en `agenda.historial_nota`.
+     *
+     * Es no-op (retorna null) si ni la nota ni las décimas cambiaron efectivamente.
+     */
+    public function registrarCambioNota(
+        Actividad $actividad,
+        IntegranteGrupo $integrante,
+        ?float $notaAnterior,
+        ?float $notaNueva,
+        ?float $decimasAnteriores = null,
+        ?float $decimasNuevas = null,
+        OrigenHistorialNota|string $origen = OrigenHistorialNota::EVALUACION_DOCENTE,
+        ?Usuario $actor = null,
+        ?string $motivo = null,
+    ): ?HistorialNota {
+        $normNotaAnt = $notaAnterior !== null ? round($notaAnterior, 2) : null;
+        $normNotaNva = $notaNueva !== null ? round($notaNueva, 2) : null;
+        $normDecAnt  = $decimasAnteriores !== null ? round($decimasAnteriores, 2) : null;
+        $normDecNva  = $decimasNuevas !== null ? round($decimasNuevas, 2) : null;
+
+        if ($normNotaAnt === $normNotaNva && $normDecAnt === $normDecNva) {
+            return null;
+        }
+
+        $tipoActividad = $actividad->tipo_actividad instanceof TipoActividad
+            ? $actividad->tipo_actividad->value
+            : (string) $actividad->tipo_actividad;
+
+        $origenStr = $origen instanceof OrigenHistorialNota ? $origen->value : $origen;
+
+        return HistorialNota::create([
+            'id_curso'                => $this->id_curso,
+            'id_actividad'            => $actividad->id_actividad,
+            'id_asignado_actividad'   => $integrante->id_asignado_actividad,
+            'id_estudiante'           => $integrante->id_estudiante,
+            'tipo_actividad'          => $tipoActividad,
+            'nota_anterior'           => $normNotaAnt,
+            'nota_nueva'              => $normNotaNva,
+            'decimas_anteriores'      => $normDecAnt,
+            'decimas_nuevas'          => $normDecNva,
+            'origen'                  => $origenStr,
+            'motivo'                  => $motivo,
+            'id_usuario_actor'        => $actor?->id_usuario,
+            'titulares_firmantes_ids' => $this->titularesFirmantesIds(),
+            'ejecutado_por_admin'     => $this->esEjecutadoPorAdmin($actor),
+            'fecha_cambio'            => now(),
+        ]);
+    }
+
+    /**
+     * Acción explícita e independiente: asigna nota mínima `1.0` (`nota_cierre_automatica = true`)
+     * únicamente a las evaluaciones sin calificar del curso, dejando trazabilidad completa:
+     *
+     * 1. Actividades `SUMATIVA` con `visible = true`: para todo alumno `INSCRITO` sin nota.
+     * 2. Actividad `EXAMEN`: solo para alumnos `INSCRITO` cuya `situacion_acta` sea `A_EXAMEN`
+     *    y no tengan nota de examen registrada.
+     *
+     * Nunca sobrescribe notas existentes y es idempotente.
+     *
+     * @return array{
+     *   sumativas_rellenadas: int,
+     *   examenes_rellenados: int,
+     *   total_rellenadas: int,
+     *   ejecutado_por_admin: bool,
+     *   titulares_firmantes_ids: array<int, int>
+     * }
+     */
+    public function rellenarNotasFaltantesConMinima(Usuario $actor, ?string $motivo = null): array
+    {
+        return DB::transaction(function () use ($actor, $motivo) {
+            $grupoIndividualService = app(GrupoIndividualService::class);
+            $examenActividadService = app(ExamenActividadService::class);
+
+            $titularesIds      = $this->titularesFirmantesIds();
+            $ejecutadoPorAdmin = $this->esEjecutadoPorAdmin($actor);
+
+            $inscritosIds = InscripcionCurso::where('id_curso', $this->id_curso)
+                ->where('estado_inscripcion', 'INSCRITO')
+                ->pluck('id_estudiante')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $sumativasRellenadas = 0;
+            $examenesRellenados  = 0;
+
+            if (!empty($inscritosIds)) {
+                // 1. Actividades SUMATIVA visibles del curso
+                $sumativasVisibles = Actividad::whereHas('componente', fn ($q) => $q->where('id_curso', $this->id_curso))
+                    ->where('tipo_actividad', TipoActividad::SUMATIVA->value)
+                    ->where('visible', true)
+                    ->orderBy('id_actividad')
+                    ->get();
+
+                foreach ($sumativasVisibles as $actividad) {
+                    if (!$actividad->es_grupal) {
+                        $grupoIndividualService->asegurarGruposDelCurso($this, $actividad);
+                    }
+
+                    $integrantes = IntegranteGrupo::whereIn('id_estudiante', $inscritosIds)
+                        ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $actividad->id_actividad))
+                        ->with('actividadAsignadaGrupo')
+                        ->get();
+
+                    foreach ($integrantes as $integrante) {
+                        $grupo = $integrante->actividadAsignadaGrupo;
+                        $notaActual = $integrante->nota_individual ?? $grupo?->nota;
+
+                        if ($notaActual !== null) {
+                            continue;
+                        }
+
+                        $decimas = $integrante->diferencia_decimas !== null
+                            ? (float) $integrante->diferencia_decimas
+                            : null;
+
+                        $integrante->nota_individual = 1.0;
+                        $integrante->nota_cierre_automatica = true;
+                        $integrante->save();
+
+                        if (!$actividad->es_grupal && $grupo && $grupo->nota === null) {
+                            $grupo->nota = 1.0;
+                            $grupo->save();
+                        }
+
+                        $this->registrarCambioNota(
+                            actividad: $actividad,
+                            integrante: $integrante,
+                            notaAnterior: null,
+                            notaNueva: 1.0,
+                            decimasAnteriores: $decimas,
+                            decimasNuevas: $decimas,
+                            origen: OrigenHistorialNota::RELLENO_MINIMA,
+                            actor: $actor,
+                            motivo: $motivo,
+                        );
+
+                        $sumativasRellenadas++;
+                    }
+                }
+
+                // 2. Actividad EXAMEN (solo para alumnos INSCRITO en situación A_EXAMEN sin nota)
+                $aExamenIds = InscripcionCurso::where('id_curso', $this->id_curso)
+                    ->where('estado_inscripcion', 'INSCRITO')
+                    ->where('situacion_acta', SituacionActa::A_EXAMEN->value)
+                    ->pluck('id_estudiante')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+
+                if (!empty($aExamenIds)) {
+                    $examen = $examenActividadService->obtenerExamenDeCurso($this);
+
+                    if ($examen) {
+                        foreach ($aExamenIds as $idEstudiante) {
+                            $grupo = $grupoIndividualService->asegurarGrupo($examen, $idEstudiante);
+
+                            $integrante = IntegranteGrupo::where('id_actividad_asignada_grupo', $grupo->id_actividad_asignada_grupo)
+                                ->where('id_estudiante', $idEstudiante)
+                                ->first();
+
+                            if (!$integrante) {
+                                continue;
+                            }
+
+                            $notaActual = $integrante->nota_individual ?? $grupo->nota;
+                            if ($notaActual !== null) {
+                                continue;
+                            }
+
+                            $decimas = $integrante->diferencia_decimas !== null
+                                ? (float) $integrante->diferencia_decimas
+                                : null;
+
+                            $integrante->nota_individual = 1.0;
+                            $integrante->nota_cierre_automatica = true;
+                            $integrante->save();
+
+                            if ($grupo->nota === null) {
+                                $grupo->nota = 1.0;
+                                $grupo->save();
+                            }
+
+                            $this->registrarCambioNota(
+                                actividad: $examen,
+                                integrante: $integrante,
+                                notaAnterior: null,
+                                notaNueva: 1.0,
+                                decimasAnteriores: $decimas,
+                                decimasNuevas: $decimas,
+                                origen: OrigenHistorialNota::RELLENO_MINIMA,
+                                actor: $actor,
+                                motivo: $motivo,
+                            );
+
+                            $examenesRellenados++;
+                        }
+                    }
+                }
+            }
+
+            $totalRellenadas = $sumativasRellenadas + $examenesRellenados;
+
+            if ($totalRellenadas > 0) {
+                $this->registrarEventoActa(
+                    tipoEvento: 'RELLENO_NOTAS_MINIMAS',
+                    actor: $actor,
+                    mensaje: $motivo ?? "Se rellenaron {$totalRellenadas} nota(s) faltante(s) con 1.0.",
+                    payload: [
+                        'sumativas_rellenadas' => $sumativasRellenadas,
+                        'examenes_rellenados'  => $examenesRellenados,
+                        'total_rellenadas'     => $totalRellenadas,
+                    ],
+                );
+            }
+
+            return [
+                'sumativas_rellenadas'    => $sumativasRellenadas,
+                'examenes_rellenados'     => $examenesRellenados,
+                'total_rellenadas'        => $totalRellenadas,
+                'ejecutado_por_admin'     => $ejecutadoPorAdmin,
+                'titulares_firmantes_ids' => $titularesIds,
+            ];
+        });
     }
 
     /**
@@ -107,10 +465,4 @@ class Curso extends BaseCurso
 
         return $esColegiado;
     }
-
-    // Agrega aquí tus métodos personalizados
-    // Scopes personalizados
-    // Relaciones adicionales
-    // Accessors/Mutators
-    // etc.
 }

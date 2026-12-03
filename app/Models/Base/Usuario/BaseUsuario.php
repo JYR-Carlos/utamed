@@ -67,6 +67,11 @@ abstract class BaseUsuario extends CustomBaseModel implements HasContext
         return $this->hasMany(\App\Models\Agenda\Evaluacion::class, 'id_usuario_evaluador', 'id_usuario');
     }
 
+    public function historialNotas()
+    {
+        return $this->hasMany(\App\Models\Agenda\HistorialNota::class, 'id_usuario_actor', 'id_usuario');
+    }
+
     public function lecturaAgendas()
     {
         return $this->hasMany(\App\Models\Agenda\LecturaAgenda::class, 'id_usuario_lector', 'id_usuario');
@@ -77,9 +82,24 @@ abstract class BaseUsuario extends CustomBaseModel implements HasContext
         return $this->hasMany(\App\Models\Auditoria\ProgramaHistorial::class, 'id_usuario', 'id_usuario');
     }
 
+    public function actaEnvios()
+    {
+        return $this->hasMany(\App\Models\Curso\ActaEnvio::class, 'id_usuario_actor', 'id_usuario');
+    }
+
+    public function actaEventoLoges()
+    {
+        return $this->hasMany(\App\Models\Curso\ActaEventoLog::class, 'id_usuario_actor', 'id_usuario');
+    }
+
     public function bibliografias()
     {
         return $this->hasMany(\App\Models\Curso\Bibliografia::class, 'agregado_por', 'id_usuario');
+    }
+
+    public function cursos()
+    {
+        return $this->hasMany(\App\Models\Curso\Curso::class, 'cerrado_por', 'id_usuario');
     }
 
     public function interaccionMensajes()

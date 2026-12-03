@@ -66,6 +66,11 @@ abstract class BaseComponente extends CustomBaseModel implements HasOwnedContext
         return $this->hasMany(\App\Models\Agenda\Actividad::class, 'id_componente', 'id_componente');
     }
 
+    public function actas()
+    {
+        return $this->hasMany(\App\Models\Curso\Acta::class, 'id_componente', 'id_componente');
+    }
+
     public function clases()
     {
         return $this->hasMany(\App\Models\Curso\Clase::class, 'id_componente', 'id_componente');

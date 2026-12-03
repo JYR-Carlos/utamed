@@ -53,6 +53,11 @@ abstract class BaseEstudiante extends CustomBaseModel implements HasContext
 
     // Relaciones inversas
 
+    public function historialNotas()
+    {
+        return $this->hasMany(\App\Models\Agenda\HistorialNota::class, 'id_estudiante', 'id_estudiante');
+    }
+
     public function integranteGrupos()
     {
         return $this->hasMany(\App\Models\Agenda\IntegranteGrupo::class, 'id_estudiante', 'id_estudiante');
@@ -89,7 +94,7 @@ abstract class BaseEstudiante extends CustomBaseModel implements HasContext
             'id_estudiante',
             'id_curso'
         )
-            ->withPivot('id_inscripcion_curso', 'cod_inscripcion_uta', 'num_intento', 'fecha_inscripcion', 'estado_inscripcion', 'promedio_parcial', 'id_curso', 'id_estudiante');
+            ->withPivot('id_inscripcion_curso', 'cod_inscripcion_uta', 'num_intento', 'fecha_inscripcion', 'estado_inscripcion', 'promedio_parcial', 'id_curso', 'id_estudiante', 'nota_presentacion', 'nota_examen', 'examen_anulado', 'motivo_anulacion_examen', 'porcentaje_asistencia', 'promedio_final', 'situacion_acta', 'tiene_rojo_sumativo', 'notas_pendientes_count', 'detalle_calculo_acta', 'fecha_calculo_preacta');
     }
 
 }

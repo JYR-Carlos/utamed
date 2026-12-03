@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Docente;
 
+use App\Enums\Curso\OrigenHistorialNota;
 use App\Enums\DB\EstadoActividadAsignada;
 use App\Enums\DB\EstadoRubrica;
 use App\Enums\DB\TipoActividad;
@@ -1617,12 +1618,32 @@ class DocenteActivityController extends Controller
             ->where('id_actividad', $actividad->id_actividad)
             ->firstOrFail();
 
-        $notaIndividual = $this->calcularNotaIndividual($grupoModel->nota, (float) $validated['diferencia_decimas']);
+        $notaAnterior      = $asignado->nota_individual !== null ? (float) $asignado->nota_individual : null;
+        $decimasAnteriores = $asignado->diferencia_decimas !== null ? (float) $asignado->diferencia_decimas : null;
+        $decimasNuevas     = (float) $validated['diferencia_decimas'];
+        $notaIndividual    = $this->calcularNotaIndividual($grupoModel->nota, $decimasNuevas);
 
-        $asignado->update([
-            'diferencia_decimas' => $validated['diferencia_decimas'],
-            'nota_individual' => $notaIndividual,
-        ]);
+        DB::transaction(function () use ($curso, $actividad, $asignado, $notaAnterior, $notaIndividual, $decimasAnteriores, $decimasNuevas) {
+            $datos = [
+                'diferencia_decimas' => $decimasNuevas,
+                'nota_individual'    => $notaIndividual,
+            ];
+            if ($notaIndividual !== null) {
+                $datos['nota_cierre_automatica'] = false;
+            }
+            $asignado->update($datos);
+
+            $curso->registrarCambioNota(
+                actividad: $actividad,
+                integrante: $asignado,
+                notaAnterior: $notaAnterior,
+                notaNueva: $notaIndividual,
+                decimasAnteriores: $decimasAnteriores,
+                decimasNuevas: $decimasNuevas,
+                origen: OrigenHistorialNota::AJUSTE_DECIMAS,
+                actor: Auth::user(),
+            );
+        });
 
         // La escala va de 1,0 a 7,0: un +0,1 sobre un 7,0 no cambia nada y antes
         // no se avisaba, así que parecía que el botón no había funcionado.
@@ -1653,11 +1674,28 @@ class DocenteActivityController extends Controller
             ->where('id_actividad', $actividad->id_actividad)
             ->firstOrFail();
 
-        DB::transaction(function () use ($grupoModel) {
+        DB::transaction(function () use ($curso, $actividad, $grupoModel) {
             foreach ($grupoModel->miembros as $miembro) {
-                $miembro->update([
-                    'nota_individual' => $this->calcularNotaIndividual($grupoModel->nota, (float) ($miembro->diferencia_decimas ?? 0)),
-                ]);
+                $notaAnterior = $miembro->nota_individual !== null ? (float) $miembro->nota_individual : null;
+                $decimas      = $miembro->diferencia_decimas !== null ? (float) $miembro->diferencia_decimas : null;
+                $notaNueva    = $this->calcularNotaIndividual($grupoModel->nota, (float) ($miembro->diferencia_decimas ?? 0));
+
+                $datos = ['nota_individual' => $notaNueva];
+                if ($notaNueva !== null) {
+                    $datos['nota_cierre_automatica'] = false;
+                }
+                $miembro->update($datos);
+
+                $curso->registrarCambioNota(
+                    actividad: $actividad,
+                    integrante: $miembro,
+                    notaAnterior: $notaAnterior,
+                    notaNueva: $notaNueva,
+                    decimasAnteriores: $decimas,
+                    decimasNuevas: $decimas,
+                    origen: OrigenHistorialNota::RECALCULO_INDIVIDUAL,
+                    actor: Auth::user(),
+                );
             }
         });
 
@@ -2377,7 +2415,7 @@ class DocenteActivityController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($validated, $grupo, $grupoModel, $uuidArchivoEvaluado, $esSumativa) {
+            return DB::transaction(function () use ($curso, $actividad, $validated, $grupo, $grupoModel, $uuidArchivoEvaluado, $esSumativa) {
 
                 // 1. Insertar mensaje de evaluación en agenda
                 // 1. Autor: Juan Y.
@@ -2410,12 +2448,28 @@ class DocenteActivityController extends Controller
                 ]);
 
                 // 3b. Sembrar/refrescar la nota individual de cada integrante a partir
-                //     de la nota grupal recién registrada si es sumativa.
+                //     de la nota grupal recién registrada si es evaluación numérica (SUMATIVA o EXAMEN).
                 if ($esSumativa && isset($validated['nota'])) {
                     foreach (IntegranteGrupo::where('id_actividad_asignada_grupo', $grupo)->get() as $miembro) {
+                        $notaAnterior = $miembro->nota_individual !== null ? (float) $miembro->nota_individual : null;
+                        $decimas      = $miembro->diferencia_decimas !== null ? (float) $miembro->diferencia_decimas : null;
+                        $notaNueva    = $this->calcularNotaIndividual($validated['nota'], (float) ($miembro->diferencia_decimas ?? 0));
+
                         $miembro->update([
-                            'nota_individual' => $this->calcularNotaIndividual($validated['nota'], (float) ($miembro->diferencia_decimas ?? 0)),
+                            'nota_individual'        => $notaNueva,
+                            'nota_cierre_automatica' => false,
                         ]);
+
+                        $curso->registrarCambioNota(
+                            actividad: $actividad,
+                            integrante: $miembro,
+                            notaAnterior: $notaAnterior,
+                            notaNueva: $notaNueva,
+                            decimasAnteriores: $decimas,
+                            decimasNuevas: $decimas,
+                            origen: OrigenHistorialNota::EVALUACION_DOCENTE,
+                            actor: Auth::user(),
+                        );
                     }
                 }
 

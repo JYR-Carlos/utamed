@@ -84,6 +84,11 @@ abstract class BaseActividad extends CustomBaseModel implements HasOwnedContext
         return $this->hasMany(\App\Models\Agenda\ActividadAsignadaGrupo::class, 'id_actividad', 'id_actividad');
     }
 
+    public function historialNotas()
+    {
+        return $this->hasMany(\App\Models\Agenda\HistorialNota::class, 'id_actividad', 'id_actividad');
+    }
+
     public function rubricas()
     {
         return $this->hasMany(\App\Models\Agenda\Rubrica::class, 'id_actividad', 'id_actividad');

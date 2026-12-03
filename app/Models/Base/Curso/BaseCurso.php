@@ -47,7 +47,9 @@ abstract class BaseCurso extends CustomBaseModel implements HasOwnedContext
         'id_curso_padre',
         'version_plantilla',
         'letra_grupo',
-        'fecha_ultima_sincronizacion'
+        'fecha_ultima_sincronizacion',
+        'fecha_cierre',
+        'cerrado_por'
     ];
 
     protected $casts = [
@@ -81,7 +83,33 @@ abstract class BaseCurso extends CustomBaseModel implements HasOwnedContext
         return new BelongsTo($instance->newQuery(), $this, 'id_curso_padre', 'id_curso', 'curso');
     }
 
+    public function usuario()
+    {
+        $instance = new \App\Models\Usuario\Usuario();
+        return new BelongsTo($instance->newQuery(), $this, 'cerrado_por', 'id_usuario', 'usuario');
+    }
+
     // Relaciones inversas
+
+    public function historialNotas()
+    {
+        return $this->hasMany(\App\Models\Agenda\HistorialNota::class, 'id_curso', 'id_curso');
+    }
+
+    public function acta()
+    {
+        return $this->hasOne(\App\Models\Curso\Acta::class, 'id_curso', 'id_curso');
+    }
+
+    public function actaEnvios()
+    {
+        return $this->hasMany(\App\Models\Curso\ActaEnvio::class, 'id_curso', 'id_curso');
+    }
+
+    public function actaEventoLoges()
+    {
+        return $this->hasMany(\App\Models\Curso\ActaEventoLog::class, 'id_curso', 'id_curso');
+    }
 
     public function componentes()
     {
@@ -123,7 +151,7 @@ abstract class BaseCurso extends CustomBaseModel implements HasOwnedContext
             'id_curso',
             'id_estudiante'
         )
-            ->withPivot('id_inscripcion_curso', 'cod_inscripcion_uta', 'num_intento', 'fecha_inscripcion', 'estado_inscripcion', 'promedio_parcial', 'id_curso', 'id_estudiante');
+            ->withPivot('id_inscripcion_curso', 'cod_inscripcion_uta', 'num_intento', 'fecha_inscripcion', 'estado_inscripcion', 'promedio_parcial', 'id_curso', 'id_estudiante', 'nota_presentacion', 'nota_examen', 'examen_anulado', 'motivo_anulacion_examen', 'porcentaje_asistencia', 'promedio_final', 'situacion_acta', 'tiene_rojo_sumativo', 'notas_pendientes_count', 'detalle_calculo_acta', 'fecha_calculo_preacta');
     }
 
 }

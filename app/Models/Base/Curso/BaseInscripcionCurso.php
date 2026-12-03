@@ -31,7 +31,24 @@ abstract class BaseInscripcionCurso extends CustomBaseModel implements HasOwnedC
         'estado_inscripcion',
         'promedio_parcial',
         'id_curso',
-        'id_estudiante'
+        'id_estudiante',
+        'nota_presentacion',
+        'nota_examen',
+        'examen_anulado',
+        'motivo_anulacion_examen',
+        'porcentaje_asistencia',
+        'promedio_final',
+        'situacion_acta',
+        'tiene_rojo_sumativo',
+        'notas_pendientes_count',
+        'detalle_calculo_acta',
+        'fecha_calculo_preacta'
+    ];
+
+    protected $casts = [
+        'examen_anulado' => 'boolean',
+        'tiene_rojo_sumativo' => 'boolean',
+        'detalle_calculo_acta' => 'array'
     ];
 
     // Relaciones

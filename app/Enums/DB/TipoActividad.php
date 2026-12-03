@@ -13,13 +13,4 @@ enum TipoActividad: string
   case SUMATIVA = 'SUMATIVA';
   case FORMATIVA = 'FORMATIVA';
   case EXAMEN = 'EXAMEN';
-
-  /**
-   * Indica si la actividad se evalúa con calificación numérica (1.0–7.0)
-   * y admite rúbrica cuantitativa. Las actividades FORMATIVA son cualitativas.
-   */
-  public function esEvaluacionNumerica(): bool
-  {
-    return $this === self::SUMATIVA || $this === self::EXAMEN;
-  }
 }

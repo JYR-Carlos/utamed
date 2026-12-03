@@ -103,8 +103,7 @@ class Actividad extends BaseActividad
      */
     public function esEvaluacionNumerica(): bool
     {
-        return $this->tipo_actividad instanceof TipoActividad
-            && $this->tipo_actividad->esEvaluacionNumerica();
+        return in_array($this->tipo_actividad, [TipoActividad::SUMATIVA, TipoActividad::EXAMEN], true);
     }
 
     /**

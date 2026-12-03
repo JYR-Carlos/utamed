@@ -28,7 +28,12 @@ abstract class BaseIntegranteGrupo extends CustomBaseModel implements HasOwnedCo
         'nota_individual',
         'diferencia_decimas',
         'id_actividad_asignada_grupo',
-        'id_estudiante'
+        'id_estudiante',
+        'nota_cierre_automatica'
+    ];
+
+    protected $casts = [
+        'nota_cierre_automatica' => 'boolean'
     ];
 
     // Relaciones
@@ -43,6 +48,13 @@ abstract class BaseIntegranteGrupo extends CustomBaseModel implements HasOwnedCo
     {
         $instance = new \App\Models\Agenda\ActividadAsignadaGrupo();
         return new BelongsTo($instance->newQuery(), $this, 'id_actividad_asignada_grupo', 'id_actividad_asignada_grupo', 'actividadAsignadaGrupo');
+    }
+
+    // Relaciones inversas
+
+    public function historialNotas()
+    {
+        return $this->hasMany(\App\Models\Agenda\HistorialNota::class, 'id_asignado_actividad', 'id_asignado_actividad');
     }
 
     /**
