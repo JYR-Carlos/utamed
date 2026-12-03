@@ -78,7 +78,7 @@ flowchart TD
 ### Bloque 1 — [`FEAT-05.1`](https://trello.com/c/SuESgPyd) (`5 pts`)
 Base de datos, actividad `EXAMEN`, invariante `visible` ↔ grupos, auditoría de notas, función separada de relleno con `1.0` y candado por cierre externo:
 
-1. **Migración PostgreSQL idempotente `database/migrations/24_add_motor_actas_examen_y_auditoria.php`**:
+1. **Migración PostgreSQL idempotente `database/migrations/26_add_motor_actas_examen_y_auditoria.php`** *(las `24` y `25` ya existen en `main`)*:
    - `ALTER TYPE agenda.en_tipo_actividad ADD VALUE IF NOT EXISTS 'EXAMEN'`.
    - `curso.curso`: `fecha_cierre timestamp null`, `cerrado_por integer null`.
    - `curso.inscripcion_curso`: `nota_presentacion numeric(2,1) null`, `nota_examen numeric(2,1) null`, `examen_anulado boolean not null default false`, `motivo_anulacion_examen varchar(120) null`, `porcentaje_asistencia numeric(5,2) null`, `promedio_final numeric(2,1) null`, `situacion_acta varchar(40) null`, `tiene_rojo_sumativo boolean not null default false`, `notas_pendientes_count smallint not null default 0`, `detalle_calculo_acta jsonb null`, `fecha_calculo_preacta timestamp null`.
@@ -97,7 +97,7 @@ Base de datos, actividad `EXAMEN`, invariante `visible` ↔ grupos, auditoría d
    - Ajustar bifurcaciones `SUMATIVA vs FORMATIVA` en controladores/servicios para que `EXAMEN` evalúe numéricamente sin contaminar `PP` (`RendimientoCursoEstudiante`).
 4. **Auditoría de Notas y Función Separada de Relleno con `1.0`**:
    - `App\Services\Curso\HistorialNotaService`: hook en `storeEvaluacion`, `updateIntegrante`, `recalcularNotasIndividuales` que persiste en `agenda.historial_nota` y emite `NotaCursoModificada`.
-   - `App\Services\Curso\RellenoNotasMinimasService`: función explícita separada que rellena con `1.0` (`nota_cierre_automatica = true`) las sumativas `visible = true` sin nota (y opcionalmente alumnos `A_EXAMEN` sin nota si el `EXAMEN` está visible), invocada por docente titular o por Admin en su representación (`ejecutado_por_admin = true`, `titulares_firmantes_ids`, `id_usuario_actor`), registrando cada cambio en `agenda.historial_nota` + `curso.acta_evento_log` y disparando recálculo.
+   - `App\Services\Curso\RellenoNotasMinimasService`: función explícita separada que rellena con `1.0` (`nota_cierre_automatica = true`) tanto las sumativas `visible = true` sin nota como la actividad `EXAMEN` para alumnos en situación `A_EXAMEN` ausentes sin nota puesta manualmente, invocada por docente titular o por Admin en su representación (`ejecutado_por_admin = true`, `titulares_firmantes_ids`, `id_usuario_actor`), registrando cada cambio en `agenda.historial_nota` + `curso.acta_evento_log` y disparando recálculo (tras el cual los ausentes a examen se calculan igual que cualquier nota `1.0`: `REPROBADO_EXAMEN`, `80/20`).
 5. **Candado Definitivo por Cierre Externo**:
    - `CursoCerradoException` (`423 Locked`), `CursoLockGuard`, middleware `EnsureCursoAbierto` (`'curso.abierto'`) en `bootstrap/app.php` y `routes/web.php`.
    - Solo bloquea cuando `curso.estado_interno === CERRADO` / `FIRMADO_INTRANET` (incluyendo bypass de SuperAdmin en `HasBasePolicyMethods::before()`), bloqueando evaluaciones, actividades/`EXAMEN`, grupos, asistencia, entregas/agenda, mensajería, inscripciones, componentes, equipo y syllabus destino; permitiendo `GET` y copias como origen sin grupos.
@@ -108,9 +108,9 @@ Base de datos, actividad `EXAMEN`, invariante `visible` ↔ grupos, auditoría d
 Motor reactivo de pre-actas, anulación/rehabilitación no destructiva del examen, verificación externa Oracle e historial versionado de actas enviadas:
 
 1. **`App\Services\Curso\CalculoActaCursoService`**:
-   - Calcula sobre sumativas `visible = true` + asistencia por componente (`porcentaje_asistencia_obligatoria ?? 70`) + actividad `EXAMEN`:
+   - Calcula sobre sumativas `visible = true` + asistencia por componente (fallback **`0%` Cátedra / `70%` Taller y Laboratorio** cuando `porcentaje_asistencia_obligatoria` sea `null`) + actividad `EXAMEN`:
      - Si faltan sumativas visibles sin nota para un estudiante, cuenta `notas_pendientes_count` y reporta `INCOMPLETO` (sin inventar `1.0` destructivamente).
-     - Con sumativas completas: `PP` (1 decimal), regla del rojo (`< 4.0` → `NP = min(PP, 3.9)`), asistencia por componente (`REPROBADO_INASISTENCIA`, `PF = min(PP, 3.9)`), nota insuficiente bajo `3.2` (`REPROBADO_NOTA`, `PF = NP`, sin derecho a examen bajo `80/20`), eximición (`EXIMIDO`, `PF = NP`) y examen `80/20` umbral `4.2` (`EX < 4.2` → `0.8*NP + 0.2*EX`; `EX >= 4.2` → `0.8*PP + 0.2*EX`).
+     - Con sumativas completas: `PP` (redondeo doble paso Art. 25: 2 decimales → 1 decimal), regla del rojo interna de la carrera (`< 4.0` → `NP = min(PP, 3.9)`), asistencia por componente (`REPROBADO_INASISTENCIA`, `PF = min(PP, 3.9)`), nota insuficiente bajo `3.2` (`REPROBADO_NOTA`, `PF = NP`, sin derecho a examen bajo `80/20`), eximición (`EXIMIDO`, `PF = NP`) y examen `80/20` umbral `4.2` (`EX < 4.2` → `redondearNota(0.8*NP + 0.2*EX)`; `EX >= 4.2` → `redondearNota(0.8*PP + 0.2*EX)`).
    - **Invalidación / rehabilitación no destructiva del examen**: si el alumno tiene nota registrada en `EXAMEN` pero ahora es `EXIMIDO`, `REPROBADO_NOTA` (`< 3.2`) o `REPROBADO_INASISTENCIA`, conserva intacta `nota_examen` en BD/historial, marca `examen_anulado = true` + `motivo_anulacion_examen`, no la usa en `PF` y registra `EXAMEN_ANULADO` en `acta_evento_log`. Si vuelve a cumplir condición de examen, marca `examen_anulado = false` y registra `EXAMEN_REHABILITADO`.
    - Compara `hash_preacta_actual` contra `hash_ultimo_envio`: si difieren habiendo envío previo, marca `DESACTUALIZADO` (y registra `ACTA_DESACTUALIZADA`); si vuelven a coincidir, restaura `ENVIADO` (ver §6.2).
 2. **Pipeline Event-Based (`ShouldQueueAfterCommit`)**:
@@ -140,9 +140,10 @@ php artisan test --filter=CierreExternoActa
 1. **Actividad `EXAMEN` + Invariante `visible` ↔ Grupos**: auto-generación oculta y sin grupos al crear/copiar curso; exclusión de `PP` y de validación `100%`; bloqueo de grupos en invisibles y de ocultar actividades con grupos; creación automática de grupos individuales al hacer visible.
 2. **Función separada de relleno con `1.0` + representación Admin**:
    - Envío de acta falla si existen sumativas `visible = true` sin nota o alumnos `A_EXAMEN` sin nota.
-   - `RellenoNotasMinimasService` pone `1.0` (`nota_cierre_automatica = true`), sigue permitiendo edición posterior del docente, graba `agenda.historial_nota` con `titulares_firmantes_ids` (incluyendo cursos con múltiples titulares), `id_usuario_actor` y `ejecutado_por_admin = true` cuando lo ejecuta un Admin.
+   - `RellenoNotasMinimasService` pone `1.0` (`nota_cierre_automatica = true`) tanto en sumativas visibles sin nota como en la actividad `EXAMEN` de alumnos `A_EXAMEN` ausentes sin nota manual, sigue permitiendo edición posterior del docente, graba `agenda.historial_nota` con `titulares_firmantes_ids` (incluyendo cursos con múltiples titulares), `id_usuario_actor` y `ejecutado_por_admin = true` cuando lo ejecuta un Admin.
 3. **Libertad de docencia + recálculo reactivo + anulación/rehabilitación no destructiva**:
    - Editar sumativas antes y después del examen o tras enviar acta v1 está permitido, registra `historial_nota`, marca `estado_acta = DESACTUALIZADO` cuando cambia el hash SHA-256 (y vuelve a `ENVIADO` si se revierte al valor original) y ejecuta `RecalcularPreActaCursoListener` (`ShouldQueueAfterCommit`).
+   - Redondeo doble paso Art. 25 (`4.346 → 4.35 → 4.4`, `3.946 → 3.95 → 4.0`) y fallback de asistencia (`0%` en Cátedra vs `70%` en Taller/Laboratorio cuando `porcentaje_asistencia_obligatoria` es `null`).
    - Alumno con `PP < 3.2` (ej. `3.1`) queda `REPROBADO_NOTA` sin derecho a examen (`PF = 3.1`); alumno con `3.2` sí tiene derecho a examen (`A_EXAMEN`).
    - Alumno con examen `5.0` cuya sumativa sube y queda `EXIMIDO`, o baja dejándolo `REPROBADO_NOTA` (`< 3.2`), o baja asistencia dejándolo `REPROBADO_INASISTENCIA`: mantiene `nota_examen = 5.0` intacta, marca `examen_anulado = true`, no la incluye en `PF` y registra `EXAMEN_ANULADO`. Si luego vuelve a requerir examen, se rehabilita (`examen_anulado = false`) y aplica `80/20`.
 4. **Reenvío idempotente + snapshots + representación Admin**:
@@ -159,15 +160,18 @@ php artisan test --filter=CierreExternoActa
 #### Parámetros centralizados (vigentes para la carrera, extensibles a configuración por curso)
 Mientras no exista configuración por curso al crearlo, `CalculoActaCursoService` centraliza en un solo lugar las constantes reglamentarias:
 - `PESO_PRESENTACION = 0.80` y `PESO_EXAMEN = 0.20`
-- `NOTA_APROBACION = 4.0` y `TOPE_NP_CON_ROJO = 3.9`
+- `NOTA_APROBACION = 4.0` y `TOPE_NP_CON_ROJO = 3.9` *(regla interna de la carrera)*
 - **`UMBRAL_DERECHO_EXAMEN = 3.2`**: bajo ponderación `80/20` con escala `1.0–7.0`, $0.8 \times 3.1 + 0.2 \times 7.0 = 3.88 \approx 3.9 < 4.0$ (matemáticamente imposible aprobar), mientras $0.8 \times 3.2 + 0.2 \times 7.0 = 3.96 \approx 4.0$.
 - **`UMBRAL_APROBACION_EXAMEN = 4.2`**: con $NP = 3.9$, $0.8 \times 3.9 + 0.2 \times 4.2 = 3.96 \approx 4.0$.
-- `ASISTENCIA_FALLBACK = 70.0` (solo si `componente.porcentaje_asistencia_obligatoria` es `null`).
+- **Redondeo doble paso (Art. 25)**: `redondearNota(float $x): float => round(round($x, 2, PHP_ROUND_HALF_UP), 1, PHP_ROUND_HALF_UP)` (primero a 2 decimales y luego sube la décima si la centésima es $\ge 5$; ej. `4.346 → 4.35 → 4.4`, `3.946 → 3.95 → 4.0`).
+- **Fallback de asistencia por tipo de componente** *(alineado con `docs/Business_Logic/actas/actas.md` cuando `componente.porcentaje_asistencia_obligatoria` es `null`)*:
+  - **Cátedra**: `0.0%` (libre salvo que el componente fije porcentaje explícito).
+  - **Taller / Laboratorio**: `70.0%`.
 
 #### Recolección de entradas por estudiante (`estado_inscripcion = 'INSCRITO'`)
 1. **Componentes y pesos**: lee `SeccionIXContenido` del programa vigente del curso (peso $w_c$ por componente). Si aún no existe syllabus con pesos completos, aplica pesos normalizados entre componentes con sumativas visibles y deja advertencia en `detalle_calculo_acta`.
 2. **Actividades sumativas**: filtra únicamente `tipo_actividad = 'SUMATIVA'` y `visible = true`. Para cada una obtiene la nota efectiva `COALESCE(integrante_grupo.nota_individual, actividad_asignada_grupo.nota)` **sin inventar `1.0`s**. Cuenta cuántas resultan `null` en `notas_pendientes_count`.
-3. **Asistencia por componente**: sobre `curso.clase` y `curso.asistencia`, calcula para cada componente con clases registradas $\text{asist}_c = \frac{\text{presentes}_c}{\text{total\_clases}_c} \times 100$ y la compara contra $\text{umbral}_c = \text{componente.porcentaje\_asistencia\_obligatoria} \ ?? \ 70$. Guarda el desglose por componente en `detalle_calculo_acta` y el menor porcentaje en `porcentaje_asistencia`.
+3. **Asistencia por componente**: sobre `curso.clase` y `curso.asistencia`, calcula para cada componente con clases registradas $\text{asist}_c = \frac{\text{presentes}_c}{\text{total\_clases}_c} \times 100$ y la compara contra $\text{umbral}_c = \text{componente.porcentaje\_asistencia\_obligatoria} \ ?? \ (\text{esCatedra} ? 0.0 : 70.0)$. Guarda el desglose por componente en `detalle_calculo_acta` y el menor porcentaje entre componentes con exigencia $> 0$ en `porcentaje_asistencia`.
 4. **Actividad `EXAMEN`**: busca la nota registrada `COALESCE(ig.nota_individual, aag.nota)` en la actividad `tipo_actividad = 'EXAMEN'` del curso (puede existir incluso si el estudiante dejó de cumplir condición de examen).
 
 #### Árbol de decisión determinístico (orden estricto de precedencia)
@@ -177,11 +181,11 @@ Para cada estudiante inscrito:
    - Si `notas_pendientes_count > 0` → `situacion_acta = INCOMPLETO`, `nota_presentacion = null`, `promedio_final = null`. Se guarda el detalle de actividades faltantes en `detalle_calculo_acta`. El curso **no** puede enviar acta mientras algún alumno esté `INCOMPLETO`.
 2. **Paso 1 — Promedio Parcial (`PP`), Rojo Sumativo y Nota de Presentación (`NP`)**:
    - Por componente $c$: $\text{prom}_c = \frac{\sum_{a \in c} \text{nota}_a \cdot \text{pond}_a}{\sum_{a \in c} \text{pond}_a}$.
-   - Promedio parcial del curso: $PP = \text{round}\left(\frac{\sum_c \text{prom}_c \cdot w_c}{\sum_c w_c},\ 1\right)$.
-   - Rojo sumativo: `tiene_rojo_sumativo = true` si **cualquier** sumativa individual visible tiene $\text{nota}_a < 4.0$ (aunque $\text{prom}_c \ge 4.0$).
+   - Promedio parcial del curso: $PP = \text{redondearNota}\left(\frac{\sum_c \text{prom}_c \cdot w_c}{\sum_c w_c}\right)$.
+   - Rojo sumativo *(regla interna de la carrera)*: `tiene_rojo_sumativo = true` si **cualquier** sumativa individual visible tiene $\text{nota}_a < 4.0$ (aunque $\text{prom}_c \ge 4.0$).
    - Nota de presentación: $NP = \text{tiene\_rojo\_sumativo} \ ? \ \min(PP, 3.9) : PP$.
 3. **Paso 2 — Corte por Inasistencia** *(máxima precedencia reprobatoria)*:
-   - Si falla al menos un componente ($\text{asist}_c < \text{umbral}_c$):
+   - Si falla al menos un componente con $\text{umbral}_c > 0$ ($\text{asist}_c < \text{umbral}_c$):
      - `situacion_acta = REPROBADO_INASISTENCIA`, `promedio_final = min(PP, 3.9)`.
      - Si `nota_examen !== null`: **`examen_anulado = true`**, `motivo_anulacion_examen = 'REPROBADO_POR_INASISTENCIA'` (no cuenta).
 4. **Paso 3 — Corte por Nota Mínima (`REPROBADO_NOTA`, `< 3.2`)**:
@@ -193,10 +197,10 @@ Para cada estudiante inscrito:
      - `situacion_acta = EXIMIDO`, `promedio_final = NP`.
      - Si `nota_examen !== null`: **`examen_anulado = true`**, `motivo_anulacion_examen = 'EXIMIDO_SIN_EXAMEN'` (no cuenta).
 6. **Paso 5 — Derecho a Examen (`80% / 20%`, umbral `4.2`)** *(cumple asistencia, $NP \ge 3.2$, y además `tiene_rojo_sumativo` o $NP < 4.0$)*:
-   - Si `nota_examen === null`: `situacion_acta = A_EXAMEN`, `promedio_final = null`, `examen_anulado = false`.
+   - Si `nota_examen === null`: `situacion_acta = A_EXAMEN`, `promedio_final = null`, `examen_anulado = false`. *(Si el alumno se ausenta y el docente no carga nota manual, al ejecutar `RellenoNotasMinimasService` se le rellena `1.0` y pasa a evaluarse con las reglas siguientes.)*
    - Si `nota_examen !== null`: `examen_anulado = false`, `motivo_anulacion_examen = null` *(si antes estaba `true`, registra `EXAMEN_REHABILITADO`)*:
-     - $EX < 4.2$ → `situacion_acta = REPROBADO_EXAMEN`, $PF = \text{round}(0.8 \cdot NP + 0.2 \cdot EX,\ 1)$.
-     - $EX \ge 4.2$ → `situacion_acta = APROBADO_EXAMEN`, $PF = \text{round}(0.8 \cdot PP + 0.2 \cdot EX,\ 1)$.
+     - $EX < 4.2$ → `situacion_acta = REPROBADO_EXAMEN`, $PF = \text{redondearNota}(0.8 \cdot NP + 0.2 \cdot EX)$.
+     - $EX \ge 4.2$ → `situacion_acta = APROBADO_EXAMEN`, $PF = \text{redondearNota}(0.8 \cdot PP + 0.2 \cdot EX)$.
 
 ---
 
