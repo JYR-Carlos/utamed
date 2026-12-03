@@ -26,11 +26,14 @@ interface AuthAmbientes {
 
 /** Ambientes disponibles en orden de prioridad, según perfiles y permisos (no nombres de rol, salvo jefe). */
 export function ambientesDisponibles(auth: AuthAmbientes | undefined, can: (permiso: string) => boolean): Ambiente[] {
-    // Ficha docente y algún curso que dicte (titular o de componente). Los
-    // permisos de un docente viven en el contexto de cada curso o componente:
-    // exigir `cursos:ver` global dejaba sin ambiente a casi todos.
+    // Algún curso del portal docente: los que dicta (titular o de componente)
+    // y los que le abren permisos otorgados, con o sin ficha docente (un
+    // ayudante del equipo, un delegado). Sin cursos, la ficha con `cursos:ver`
+    // sigue abriéndolo (entre semestres). Los permisos de un docente viven en
+    // el contexto de cada curso o componente: exigir `cursos:ver` global
+    // dejaba sin ambiente a casi todos.
     const esDocente =
-        (auth?.docente ?? null) !== null && ((auth?.docente_courses ?? []).length > 0 || can('cursos:ver'));
+        (auth?.docente_courses ?? []).length > 0 || ((auth?.docente ?? null) !== null && can('cursos:ver'));
     const esJefe = (auth?.roles ?? []).includes('Jefe de Carrera');
     const esEstudiante = (auth?.estudiante ?? null) !== null;
     const esAyudante = (auth?.ayudante_courses ?? []).length > 0;

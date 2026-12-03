@@ -72,6 +72,16 @@
     titular_nombre?: string | null;
   }
 
+  /** Curso que trabaja sólo por permisos otorgados (ayudante, delegado). */
+  interface CursoDelegado {
+    id_curso: number;
+    nombre: string;
+    cod_curso: string;
+    letra_grupo?: string | null;
+    titular_nombre?: string | null;
+    proxima_entrega?: string | null;
+  }
+
   interface ActividadDelDia {
     id_actividad: number;
     id_curso: number;
@@ -106,10 +116,19 @@
   }
 
   interface Props {
-    stats: { nombre_completo: string; total_cursos: number; total_titular?: number; total_componente?: number };
+    /** Null para quien entra sólo con permisos otorgados (sin ficha docente). */
+    docente?: { id_docente: number } | null;
+    stats: {
+      nombre_completo: string;
+      total_cursos: number;
+      total_titular?: number;
+      total_componente?: number;
+      total_delegado?: number;
+    };
     periodo?: { ano: number; sem: number; fecha_inicio: string | null } | null;
     cursosTitular: CursoTitular[];
     componentes: ComponenteCurso[];
+    cursosDelegados?: CursoDelegado[];
     alertasSyllabus: AlertaSyllabus[];
     mensajeria: { no_leidos: number; cursos: Array<{ id_curso: number; nombre: string; cod_curso: string; no_leidos: number }> };
     agendaPendiente: { items: AgendaItem[]; total: number };
@@ -120,10 +139,12 @@
   }
 
   let {
+    docente = null,
     stats,
     periodo,
     cursosTitular,
     componentes,
+    cursosDelegados = [],
     alertasSyllabus,
     mensajeria,
     agendaPendiente,
@@ -389,6 +410,40 @@
             </section>
           {/if}
 
+          {#if cursosDelegados.length > 0}
+            <section aria-labelledby="t-delegado" class="flex flex-col gap-3.5">
+              <div class={seccionTitulo}>
+                <BookOpen size={20} aria-hidden="true" />
+                <h2 id="t-delegado" class="{titulo} m-0 text-[19px] leading-6">Cursos donde colaboro</h2>
+              </div>
+              <p class="m-0 text-[15px] text-inst-ink-2">
+                Te otorgaron permisos en estos cursos. Lo que puedes hacer en cada uno depende de esos permisos.
+              </p>
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-4">
+                {#each cursosDelegados as curso (curso.id_curso)}
+                  <Link
+                    href="/docente/cursos/{curso.id_curso}"
+                    class="{tarjeta} flex flex-col gap-3 border-t-4 border-t-inst-linea px-5 py-4.5 text-inst-ink no-underline transition-shadow hover:text-inst-ink hover:shadow-md"
+                  >
+                    <span class="flex flex-col gap-1">
+                      <span class={codigo}>{codigoCurso(curso.id_curso, curso.cod_curso, curso.letra_grupo)}</span>
+                      <span class={tituloTarjeta}>{curso.nombre}</span>
+                    </span>
+                    <span class="flex flex-wrap items-center justify-between gap-2 border-t border-inst-linea pt-3">
+                      <span class="flex flex-col">
+                        <span class={etiqueta}>Próxima entrega</span>
+                        <span class="font-bold">
+                          {curso.proxima_entrega ? fechaLarga(curso.proxima_entrega) : 'Sin entregas próximas'}
+                        </span>
+                      </span>
+                      <span class="text-[13px] text-inst-ink-2">Titular: {curso.titular_nombre ?? '—'}</span>
+                    </span>
+                  </Link>
+                {/each}
+              </div>
+            </section>
+          {/if}
+
           <section aria-labelledby="t-evaluar" class="flex flex-col gap-3.5">
             <div class={seccionTitulo}>
               <ClipboardCheck size={20} aria-hidden="true" />
@@ -486,6 +541,8 @@
             </ul>
           </section>
 
+          <!-- La mensajería es del equipo docente: sin ficha no hay bandeja. -->
+          {#if docente}
           <section aria-labelledby="t-mensajeria" class="{tarjeta} overflow-hidden">
             <div class="{tarjetaCabecera} flex-nowrap">
               <span class="{titulo} text-[30px] leading-8 text-inst-accion-t">{mensajeria.no_leidos}</span>
@@ -521,6 +578,7 @@
               Abrir bandeja
             </Link>
           </section>
+          {/if}
 
           <section aria-labelledby="t-agenda" class="{tarjeta} overflow-hidden">
             <div class={tarjetaCabecera}>

@@ -30,14 +30,20 @@
 
   const { can } = usePermissions();
 
-  const destinos = [
+  // El buzón es del equipo docente (ficha usuario.docente): quien entra sólo
+  // con permisos delegados (un ayudante, un alumno de otro curso) no lo tiene.
+  const tieneFicha = $derived(($page.props.auth?.docente ?? null) !== null);
+
+  type Destino = { href: string; label: string; icon: typeof House; buzon?: boolean };
+
+  const destinos = $derived<Destino[]>([
     { href: '/docente/dashboard', label: 'Inicio', icon: House },
     { href: '/docente/calendario', label: 'Calendario', icon: Calendar },
     // Buzón: la mensajería de los cursos y la agenda de las actividades, como el del alumno.
-    { href: '/docente/mensajes', label: 'Mensajes', icon: MessageSquare, buzon: true },
+    ...(tieneFicha ? [{ href: '/docente/mensajes', label: 'Mensajes', icon: MessageSquare, buzon: true }] : []),
     { href: '/docente/calificaciones', label: 'Calificaciones', icon: ClipboardCheck },
     { href: '/docente/asistencia', label: 'Asistencia', icon: UserCheck },
-  ];
+  ]);
 
   const cursos = $derived(($page.props.auth?.docente_courses as SidebarCourse[]) ?? []);
   const sinLeerBuzon = $derived(Number($page.props.auth?.docente_buzon_no_leidos ?? 0));

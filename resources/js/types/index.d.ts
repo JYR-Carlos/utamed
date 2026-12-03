@@ -50,6 +50,8 @@ export interface SidebarCourse {
     agno_real: number;
     semestre_real: number;
     tiene_programa?: boolean;
+    /** Curso del portal docente que tiene sólo por permisos otorgados (ayudante, delegado). */
+    es_delegado?: boolean;
     permisos: Permission[];
 }
 
