@@ -14,12 +14,14 @@
    * falso para quien repitió o congeló. El subtítulo se queda con la carrera.
    */
   import AyudanteLayout from '@/layouts/AyudanteLayout.svelte';
-  import type { BreadcrumbItem } from '@/types';
+  import type { BreadcrumbItem, SidebarCourse } from '@/types';
+  import { page } from '@inertiajs/svelte';
   import { BookOpen, Calendar } from 'lucide-svelte';
   import { formatFechaCorta } from '@/utils/formatters';
   import AyudantiaCard from '@/components/ayudante/AyudantiaCard.svelte';
   import MensajesSinLeerCard from '@/components/ayudante/MensajesSinLeerCard.svelte';
   import TambienEresEstudianteCard from '@/components/ayudante/TambienEresEstudianteCard.svelte';
+  import TambienColaborasCard from '@/components/ayudante/TambienColaborasCard.svelte';
 
   interface CursoAyudantia {
     id_curso: number;
@@ -63,6 +65,11 @@
     carreraEstudiante = null,
     nombramiento = null,
   }: Props = $props();
+
+  /** Cursos del portal docente que tiene sólo por permisos (su rol Ayudante, un permiso delegado). */
+  const cursosDelegados = $derived(
+    (($page.props.auth?.docente_courses as SidebarCourse[] | undefined) ?? []).filter((c) => c.es_delegado),
+  );
 
   const fechaNombramiento = $derived(nombramiento ? formatFechaCorta(nombramiento) : '');
 
@@ -133,6 +140,9 @@
 
       <div class="flex flex-col gap-4 lg:col-span-4">
         <MensajesSinLeerCard total={mensajeria.no_leidos} cursos={mensajeria.cursos} />
+        {#if cursosDelegados.length > 0}
+          <TambienColaborasCard total={cursosDelegados.length} />
+        {/if}
         {#if esEstudiante}
           <TambienEresEstudianteCard carrera={carreraEstudiante} primary={cursos.length === 0} />
         {/if}

@@ -2,7 +2,7 @@
   import StudentLayout from '@/layouts/StudentLayout.svelte';
   import type { BreadcrumbItem, SidebarCourse } from '@/types';
   import { page, Link } from '@inertiajs/svelte';
-  import { ArrowUpRight, BookOpen, ChevronRight, CircleAlert, LifeBuoy } from 'lucide-svelte';
+  import { ArrowUpRight, BookOpen, ChevronRight, CircleAlert, ClipboardCheck, LifeBuoy } from 'lucide-svelte';
   import Reticula from '@/components/student/dm/Reticula.svelte';
   import EstadoVacio from '@/components/student/dm/EstadoVacio.svelte';
   import SemanaAlumno from '@/components/student/inicio/SemanaAlumno.svelte';
@@ -145,6 +145,15 @@
 
   const vencidasDelCurso = (idCurso: number) => vencidas.filter((a) => a.id_curso === idCurso).length;
 
+  /**
+   * Cursos de OTRAS asignaturas en los que le otorgaron permisos (ayudante del
+   * equipo, un permiso delegado): se trabajan en el portal docente. Los de sus
+   * propios cursos nunca llegan aquí: nadie gestiona un curso que cursa.
+   */
+  const cursosDelegados = $derived(
+    (($page.props.auth?.docente_courses as SidebarCourse[] | undefined) ?? []).filter((c) => c.es_delegado),
+  );
+
   // El calendario general junta todos los cursos (OBS-23); antes llevaba al del primer curso.
   const hrefCalendario = $derived(cursosPeriodoActual.length > 0 ? '/estudiante/calendario' : null);
 </script>
@@ -225,6 +234,23 @@
           </span>
           <Link href="/ayudante/dashboard" class="{btnSecundario} ml-auto">
             Ir a mi área de ayudante <ArrowUpRight size={16} aria-hidden="true" />
+          </Link>
+        </section>
+      {/if}
+
+      {#if cursosDelegados.length > 0}
+        <section class="flex flex-wrap items-center gap-3.5 rounded-xl border border-dm-linea bg-dm-tarjeta p-4">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-dm-accion-suave text-dm-accion-texto">
+            <ClipboardCheck size={18} aria-hidden="true" />
+          </span>
+          <span class="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
+            <span class="text-sm font-semibold">También colaboras en {cursosDelegados.length === 1 ? 'un curso' : `${cursosDelegados.length} cursos`}</span>
+            <span class="text-[13px] leading-[18px] text-dm-ink-2">
+              Te otorgaron permisos para trabajar en {cursosDelegados.length === 1 ? 'él' : 'ellos'}: se hace desde el portal docente.
+            </span>
+          </span>
+          <Link href="/docente/dashboard" class="{btnSecundario} ml-auto">
+            Ir al portal docente <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </section>
       {/if}

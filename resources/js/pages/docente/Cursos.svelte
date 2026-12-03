@@ -34,6 +34,8 @@
     agno_real?: number | null;
     total_estudiantes: number;
     es_titular_curso: boolean;
+    /** Sólo por permisos otorgados: ni titular ni docente de un componente. */
+    es_delegado?: boolean;
   }
 
   interface Props {
@@ -82,6 +84,13 @@
 
   function codigoConGrupo(c: CursoDocente): string {
     return c.letra_grupo ? `${codigoAsignatura(c)} · Grupo ${c.letra_grupo}` : codigoAsignatura(c);
+  }
+
+  /** Cómo participa en el curso: titular, docente de componente o colaborador por permisos. */
+  function rolCurso(c: CursoDocente): { texto: string; chip: string } {
+    if (c.es_titular_curso) return { texto: 'Titular', chip: tono.accion };
+    if (c.es_delegado) return { texto: 'Colaboración', chip: tono.off };
+    return { texto: 'Componente', chip: tono.oro };
   }
 
   function carrera(c: CursoDocente): string {
@@ -249,12 +258,14 @@
                   ? ''
                   : curso.es_titular_curso
                     ? 'border-t-4 border-t-inst-celeste'
-                    : 'border-t-4 border-t-inst-oro'}"
+                    : curso.es_delegado
+                      ? 'border-t-4 border-t-inst-linea'
+                      : 'border-t-4 border-t-inst-oro'}"
               >
                 <span class="flex flex-wrap items-center justify-between gap-2">
                   <span class={codigo}>{codigoConGrupo(curso)}</span>
-                  <span class="{chip} {curso.es_titular_curso ? tono.accion : tono.oro}">
-                    {curso.es_titular_curso ? 'Titular' : 'Componente'}
+                  <span class="{chip} {rolCurso(curso).chip}">
+                    {rolCurso(curso).texto}
                   </span>
                 </span>
                 <span class="flex flex-col gap-1">
@@ -309,8 +320,8 @@
                     </td>
                     <td data-l="Carrera" class="text-inst-ink-2">{carrera(curso)}</td>
                     <td data-l="Rol">
-                      <span class="{chip} {curso.es_titular_curso ? tono.accion : tono.oro}">
-                        {curso.es_titular_curso ? 'Titular' : 'Componente'}
+                      <span class="{chip} {rolCurso(curso).chip}">
+                        {rolCurso(curso).texto}
                       </span>
                     </td>
                     <td data-l="Estudiantes" class="text-right">{curso.total_estudiantes}</td>
@@ -367,8 +378,8 @@
                           {carrera(curso)}<br />{estudiantes(curso.total_estudiantes)}
                         </span>
                         <span class="flex w-24 shrink-0 justify-end">
-                          <span class="{chip} {curso.es_titular_curso ? tono.accion : tono.oro}">
-                            {curso.es_titular_curso ? 'Titular' : 'Componente'}
+                          <span class="{chip} {rolCurso(curso).chip}">
+                            {rolCurso(curso).texto}
                           </span>
                         </span>
                         <ChevronRight size={16} aria-hidden="true" class="shrink-0 text-inst-ink-3 max-sm:hidden" />
