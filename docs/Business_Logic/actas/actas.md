@@ -17,5 +17,8 @@ En la vida real los profesores corrigen pruebas atrasadas, revisan reclamos de n
       • Cada curso tiene una única acta en Intranet.
       • El docente puede enviarla "en borrador oficial" (abierta, sin fecha de cierre) y reenviarla las veces que necesite si luego corrigió una nota o asistencia; cada envío y reenvío sobreescribe esa misma acta en Oracle.
       • En algún momento, fuera de UTAMED, el acta se firma oficialmente en Intranet (y pasa a Registraduría). En ese instante el curso se considera definitivamente cerrado y nadie —ni siquiera un SuperAdmin— puede volver a tocar nada de ese curso (solo leerlo o usarlo como plantilla limpia para copiarlo a otro semestre).
-      • A veces el docente titular no puede hacer el trámite y un Administrador rellena notas faltantes o envía el acta por él: legalmente ante la UTA el responsable sigue siendo el docente titular, pero internamente UTAMED debe dejar constancia de que el botón lo apretó un Admin en su representación. 
-  
+      • A veces el docente titular no puede hacer el trámite y un Administrador rellena notas faltantes o envía el acta por él: legalmente ante la UTA el responsable sigue siendo el docente titular, pero internamente UTAMED debe dejar constancia de que el botón lo apretó un Admin en su representación.
+
+**2. Alcance actual y extensibilidad a otras carreras (Trabajo futuro):**
+  • Las reglas descritas arriba (1 único componente oficial `genera_acta = true` en orden `C > T > L`, 1 examen obligatorio por componente que genera acta, ponderación fija `80% / 20%`, regla del rojo con tope `3.9` y corte `< 3.2`) corresponden al reglamento vigente de la carrera actual.
+  • El diseño de base de datos y servicios se mantiene desacoplado por componente (`genera_acta`) y con parámetros centralizados para soportar en el futuro otras carreras con reglas distintas (asignaturas sin examen obligatorio, múltiples componentes que generen actas independientes, otras ponderaciones de examen o exigencias diferenciadas de asistencia).

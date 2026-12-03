@@ -96,12 +96,13 @@ function adminParaCopiarCurso(): Usuario
 
 function cantidadActividadesDeCurso(int $idCurso): int
 {
-    return (int) DB::selectOne('
+    return (int) DB::selectOne("
         SELECT COUNT(*) AS n
         FROM agenda.actividad a
         JOIN curso.componente co ON co.id_componente = a.id_componente
         WHERE co.id_curso = ?
-    ', [$idCurso])->n;
+          AND a.tipo_actividad <> 'EXAMEN'
+    ", [$idCurso])->n;
 }
 
 beforeEach(function () {
@@ -153,13 +154,14 @@ test('el curso copiado tiene las mismas unidades que el padre, propias del curso
 test('todas las actividades copiadas apuntan a unidades del curso nuevo', function () {
     $nuevo = copiarCursoDeFixture($this->padre);
 
-    $actividades = DB::select('
+    $actividades = DB::select("
         SELECT a.id_actividad, a.id_unidad, un.id_curso AS id_curso_unidad
         FROM agenda.actividad a
         JOIN curso.componente co ON co.id_componente = a.id_componente
         LEFT JOIN curso.unidad un ON un.id_unidad = a.id_unidad
         WHERE co.id_curso = ?
-    ', [$nuevo->id_curso]);
+          AND a.tipo_actividad <> 'EXAMEN'
+    ", [$nuevo->id_curso]);
 
     expect(count($actividades))->toBe(cantidadActividadesDeCurso($this->padre->id_curso));
 

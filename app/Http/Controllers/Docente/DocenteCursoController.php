@@ -750,7 +750,10 @@ class DocenteCursoController extends Controller
         $calificacion = $avance->calificaciones($idsGrupo);
 
         return response()->json($filas->map(function ($f) use ($conEntrega, $evaluados, $calificacion) {
-            $esSumativa = $f->tipo_actividad === \App\Enums\DB\TipoActividad::SUMATIVA->value;
+            $esSumativa = in_array($f->tipo_actividad, [
+                \App\Enums\DB\TipoActividad::SUMATIVA->value,
+                \App\Enums\DB\TipoActividad::EXAMEN->value,
+            ], true);
             $nota = $f->nota_individual ?? $f->nota;
             $listo = $esSumativa ? $nota !== null : $evaluados->has($f->grupo);
             $estado = $listo ? 'ok' : ($conEntrega->has($f->grupo) || $f->tipo_entrega === 'presencial' ? 'pend' : 'no');
@@ -888,7 +891,7 @@ class DocenteCursoController extends Controller
             $celda = &$resultado[$f->id_componente][$f->id_estudiante];
             $celda ??= ['por_revisar' => 0, 'no_entrego' => 0];
             if ($conEntrega->has($f->id_actividad_asignada_grupo)) {
-                $evaluada = $f->tipo_actividad === 'SUMATIVA'
+                $evaluada = in_array($f->tipo_actividad, ['SUMATIVA', 'EXAMEN'], true)
                     ? $f->nota !== null
                     : $evaluados->has($f->id_actividad_asignada_grupo);
                 if (! $evaluada) {

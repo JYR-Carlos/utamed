@@ -198,6 +198,7 @@ class CursoService
             }
 
             $curso->recalcularColegiado();
+            app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenesParaCurso($curso);
             $curso->intranet_estado = $intranetEstado;
             $curso->intranet_error = $intranetError;
 
@@ -373,6 +374,10 @@ class CursoService
                 }
 
                 foreach ($comp->actividades as $act) {
+                    if ($act->esExamen()) {
+                        continue;
+                    }
+
                     $nuevaAct = Actividad::create([
                         'nombre'          => $act->nombre,
                         'fecha_limite'    => $copiarFechas ? $act->fecha_limite : null,
@@ -405,6 +410,9 @@ class CursoService
             if ($cursoPadre->programas()->exists()) {
                 $this->copiarSyllabus($cursoPadre, $nuevoCurso, $usuario);
             }
+
+            // Generar examen limpio (oculto, sin grupos ni notas) para el/los componente(s) que generan acta
+            app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenesParaCurso($nuevoCurso);
 
             Log::info('[CursoService@copiar] Curso copiado', [
                 'id_curso_padre' => $cursoPadre->id_curso,
@@ -1269,6 +1277,10 @@ class CursoService
             }
 
             foreach ($compOrigen->actividades as $actOrigen) {
+                if ($actOrigen->esExamen()) {
+                    continue;
+                }
+
                 $nombreNorm = mb_strtolower(trim((string) $actOrigen->nombre));
                 if ($actividadesDestinoNombres->has($nombreNorm)) {
                     continue; // Ya existe en el curso destino

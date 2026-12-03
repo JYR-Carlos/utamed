@@ -55,7 +55,15 @@ class ComponenteController extends Controller
      */
     private function motivoParaNoEliminar(Componente $componente): ?string
     {
-        $actividades = $componente->actividades()->count();
+        // El EXAMEN auto-generado oculto y sin uso (sin grupos ni rúbricas) no
+        // representa historia académica y no debe impedir borrar un componente vacío.
+        $actividades = $componente->actividades()
+            ->where(fn ($q) => $q
+                ->where('tipo_actividad', '!=', \App\Enums\DB\TipoActividad::EXAMEN->value)
+                ->orWhere('visible', true)
+                ->orWhereHas('actividadAsignadaGrupos')
+                ->orWhereHas('rubricas'))
+            ->count();
         if ($actividades > 0) {
             return "tiene {$actividades} " . ($actividades === 1 ? 'actividad' : 'actividades');
         }
@@ -311,12 +319,31 @@ class ComponenteController extends Controller
             $idContextoComponente = $componente->id_contexto;
 
             DB::transaction(function () use ($componente, $curso, $idsDocentes, $idContextoCurso, $idContextoComponente) {
+                // Limpiar examen auto-generado sin uso antes de borrar el componente (FK RESTRICT).
+                $examenesSinUso = $componente->actividades()
+                    ->where('tipo_actividad', \App\Enums\DB\TipoActividad::EXAMEN->value)
+                    ->get();
+                foreach ($examenesSinUso as $ex) {
+                    $idCtxEx = $ex->id_contexto;
+                    $ex->delete();
+                    if ($idCtxEx) {
+                        \Illuminate\Support\Facades\DB::delete(
+                            'DELETE FROM usuario.contexto c WHERE c.id_contexto = ?
+                               AND NOT EXISTS (SELECT 1 FROM usuario.usuario_rol_asignacion WHERE id_contexto = c.id_contexto)
+                               AND NOT EXISTS (SELECT 1 FROM usuario.usuario_permiso_especial WHERE id_contexto = c.id_contexto)
+                               AND NOT EXISTS (SELECT 1 FROM usuario.contexto h WHERE h.id_contexto_padre = c.id_contexto)',
+                            [$idCtxEx]
+                        );
+                    }
+                }
+
                 // Sin historia, lo que queda colgando son asignaciones: los docentes del
                 // componente y las inscripciones que el trigger creó al inscribir al curso.
                 $componente->docenteComponentes()->delete();
                 $componente->inscripcionComponentes()->delete();
                 $componente->delete();
                 $curso->recalcularColegiado();
+                app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenesParaCurso($curso);
 
                 if ($idContextoComponente) {
                     foreach ($idsDocentes as $idDocente) {
@@ -578,6 +605,10 @@ class ComponenteController extends Controller
         }
 
         $componente->update(['genera_acta' => $validated['genera_acta']]);
+
+        if ($validated['genera_acta']) {
+            app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenParaComponente($componente);
+        }
 
         return response()->json([
             'message' => 'Configuración de acta actualizada.',

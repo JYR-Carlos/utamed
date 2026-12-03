@@ -3,6 +3,7 @@
 namespace App\Models\Agenda;
 
 use App\Enums\DB\EstadoRubrica;
+use App\Enums\DB\TipoActividad;
 use App\Models\Agenda\Evaluacion;
 use App\Models\Base\Agenda\BaseActividad;
 use DateTimeInterface;
@@ -87,6 +88,23 @@ class Actividad extends BaseActividad
     public function estaCerrada(): bool
     {
         return $this->calcularEstadoBase() === 'CERRADA';
+    }
+
+    /**
+     * Indica si esta actividad es el Examen especial del componente/curso.
+     */
+    public function esExamen(): bool
+    {
+        return $this->tipo_actividad === TipoActividad::EXAMEN;
+    }
+
+    /**
+     * Indica si esta actividad se evalúa con calificación numérica (SUMATIVA o EXAMEN).
+     */
+    public function esEvaluacionNumerica(): bool
+    {
+        return $this->tipo_actividad instanceof TipoActividad
+            && $this->tipo_actividad->esEvaluacionNumerica();
     }
 
     /**

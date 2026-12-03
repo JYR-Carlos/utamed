@@ -101,7 +101,8 @@ class ResumenActividadesEstudiante
                     'id_curso'     => (int) $curso->id_curso,
                     'curso'        => $curso->cod_asignatura ?: $curso->cod_curso,
                     'nombre'       => $actividad->nombre,
-                    'es_sumativa'  => $actividad->tipo_actividad === TipoActividad::SUMATIVA,
+                    'es_sumativa'  => $actividad->esEvaluacionNumerica(),
+                    'es_examen'    => $actividad->esExamen(),
                     'es_grupal'    => (bool) $actividad->es_grupal,
                     'fecha_limite' => $actividad->fecha_limite->format('Y-m-d'),
                     'plazo_hasta'  => $holgura > 0 ? $plazo->format('Y-m-d') : null,
@@ -245,9 +246,10 @@ class ResumenActividadesEstudiante
                 return [
                     'id_actividad'    => $actividad->id_actividad,
                     'nombre'          => $actividad->nombre,
-                    'es_sumativa'     => $actividad->tipo_actividad === TipoActividad::SUMATIVA,
+                    'es_sumativa'     => $actividad->esEvaluacionNumerica(),
+                    'es_examen'       => $actividad->esExamen(),
                     // Enciende el ícono que abre la rúbrica desde la lista.
-                    'con_rubrica'     => $actividad->tipo_actividad === TipoActividad::SUMATIVA
+                    'con_rubrica'     => $actividad->esEvaluacionNumerica()
                         && $conRubrica->has($actividad->id_actividad),
                     'id_componente'   => $actividad->id_componente,
                     // «Cómo se evalúa» cuenta las actividades de cada componente.

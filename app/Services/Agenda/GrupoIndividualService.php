@@ -52,7 +52,7 @@ class GrupoIndividualService
      */
     public function asegurarGruposDelCurso(Curso $curso, Actividad $actividad): void
     {
-        if ($actividad->es_grupal) {
+        if ($actividad->es_grupal || !$actividad->visible) {
             return;
         }
 
@@ -80,6 +80,7 @@ class GrupoIndividualService
     {
         $actividades = Actividad::whereHas('componente', fn ($q) => $q->where('id_curso', $idCurso))
             ->where('es_grupal', false)
+            ->where('visible', true)
             ->pluck('id_actividad');
 
         if ($actividades->isEmpty()) {

@@ -427,11 +427,10 @@ class DocenteActivityController extends Controller
         try {
             $actividad = Actividad::create($validated);
 
-            // Las actividades individuales no pasan por el flujo manual de
-            // creación de grupos: cada estudiante inscrito necesita su propio
-            // grupo de 1 integrante para que agenda/evaluación tengan dónde
-            // colgarse (ver GrupoIndividualService).
-            if (!$actividad->es_grupal) {
+            // Las actividades individuales visibles crean su grupo de 1 por
+            // estudiante inscrito; si nace oculta, los grupos se generan cuando
+            // el docente la marque visible (regla visible <-> grupos).
+            if (!$actividad->es_grupal && $actividad->visible) {
                 (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
             }
 
@@ -463,32 +462,76 @@ class DocenteActivityController extends Controller
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPermisoEnActividad($curso, $actividad, [Permissions::ACTIVIDADES_EDITAR], 'EDICION_ACTIVIDAD_SIN_PERMISO');
 
-        // tipo_entrega NO se valida al editar: el formulario lo muestra
-        // deshabilitado —no es editable— y lo reenvía tal como está guardado. Los
-        // datos existentes traen valores fuera de este vocabulario ('archivo'),
-        // así que exigir in:online,presencial,hibrido tumbaba con un 422
-        // *cualquier* edición, incluido el cambio SUMATIVA/FORMATIVA, y la
-        // actividad seguía mostrando su tipo anterior. Al no validarlo tampoco
-        // llega a $validated, de modo que la columna conserva su valor.
-        $validated = $request->validate([
-            'nombre' => 'required|string|max:255',
-            'fecha_limite' => 'required|date',
-            'tipo_actividad' => 'required|string|in:SUMATIVA,FORMATIVA',
-            'es_grupal' => 'boolean',
-            'max_integrantes' => 'integer|min:1|max:100',
-            'visible' => 'boolean',
-            'nro_dias_adicionales_para_bloqueo' => 'nullable|integer|min:0',
-            'ponderacion' => 'required|integer|min:0|max:100',
-            'exigencia' => 'required|integer|min:0|max:100',
-            'id_componente' => 'required|integer|min:1',
-            'id_unidad' => 'required|integer|min:1',
-        ]);
+        $esExamen = $actividad->esExamen();
+
+        if ($esExamen) {
+            $validated = $request->validate([
+                'nombre' => 'required|string|max:255',
+                'fecha_limite' => 'nullable|date',
+                'tipo_actividad' => 'sometimes|string|in:EXAMEN',
+                'tipo_entrega' => 'sometimes|string|in:online,presencial,hibrido',
+                'es_grupal' => 'sometimes|boolean',
+                'max_integrantes' => 'sometimes|integer|min:1|max:1',
+                'visible' => 'boolean',
+                'nro_dias_adicionales_para_bloqueo' => 'nullable|integer|min:0',
+                'ponderacion' => 'sometimes|integer|min:0|max:100',
+                'exigencia' => 'required|integer|min:0|max:100',
+                'id_componente' => 'sometimes|integer|min:1',
+                'id_unidad' => 'nullable|integer|min:1',
+            ]);
+
+            if (array_key_exists('es_grupal', $validated) && (bool) $validated['es_grupal']) {
+                throw ValidationException::withMessages([
+                    'es_grupal' => 'El examen siempre es individual y no puede cambiarse a grupal.',
+                ]);
+            }
+
+            if (array_key_exists('ponderacion', $validated) && (int) $validated['ponderacion'] !== 0) {
+                throw ValidationException::withMessages([
+                    'ponderacion' => 'El examen no lleva ponderación en el promedio parcial (siempre 0 %).',
+                ]);
+            }
+
+            if (array_key_exists('id_componente', $validated) && (int) $validated['id_componente'] !== (int) $actividad->id_componente) {
+                throw ValidationException::withMessages([
+                    'id_componente' => 'El examen pertenece al componente que genera acta y no puede moverse.',
+                ]);
+            }
+
+            $validated['tipo_actividad'] = TipoActividad::EXAMEN->value;
+            $validated['es_grupal'] = false;
+            $validated['max_integrantes'] = 1;
+            $validated['ponderacion'] = 0;
+            $validated['id_componente'] = $actividad->id_componente;
+        } else {
+            // tipo_entrega NO se valida al editar: el formulario lo muestra
+            // deshabilitado —no es editable— y lo reenvía tal como está guardado. Los
+            // datos existentes traen valores fuera de este vocabulario ('archivo'),
+            // así que exigir in:online,presencial,hibrido tumbaba con un 422
+            // *cualquier* edición, incluido el cambio SUMATIVA/FORMATIVA, y la
+            // actividad seguía mostrando su tipo anterior. Al no validarlo tampoco
+            // llega a $validated, de modo que la columna conserva su valor.
+            $validated = $request->validate([
+                'nombre' => 'required|string|max:255',
+                'fecha_limite' => 'required|date',
+                'tipo_actividad' => 'required|string|in:SUMATIVA,FORMATIVA',
+                'es_grupal' => 'boolean',
+                'max_integrantes' => 'integer|min:1|max:100',
+                'visible' => 'boolean',
+                'nro_dias_adicionales_para_bloqueo' => 'nullable|integer|min:0',
+                'ponderacion' => 'required|integer|min:0|max:100',
+                'exigencia' => 'required|integer|min:0|max:100',
+                'id_componente' => 'required|integer|min:1',
+                'id_unidad' => 'required|integer|min:1',
+            ]);
+        }
 
         // Pasar de individual a grupal (o al revés) cambia la forma de los grupos:
         // una individual tiene un «grupo» de 1 por inscrito, que sólo emula su
         // registro individual. Se valida antes del try: un ValidationException
         // dentro lo atraparía el catch y llegaría como un aviso genérico.
-        $cambiaModalidad = array_key_exists('es_grupal', $validated)
+        $cambiaModalidad = !$esExamen
+            && array_key_exists('es_grupal', $validated)
             && (bool) $validated['es_grupal'] !== (bool) $actividad->es_grupal;
 
         if ($cambiaModalidad && $this->gruposTienenTrabajo($actividad)) {
@@ -497,18 +540,32 @@ class DocenteActivityController extends Controller
             ]);
         }
 
+        $pasaAOculta = array_key_exists('visible', $validated)
+            && !(bool) $validated['visible']
+            && (bool) $actividad->visible;
+
+        if ($pasaAOculta && $actividad->actividadAsignadaGrupos()->exists()) {
+            throw ValidationException::withMessages([
+                'visible' => 'No se puede ocultar una actividad que ya tiene grupos creados.',
+            ]);
+        }
+
+        $pasaAVisible = array_key_exists('visible', $validated)
+            && (bool) $validated['visible']
+            && !(bool) $actividad->visible;
+
         try {
-            DB::transaction(function () use ($actividad, $validated, $curso, $cambiaModalidad) {
+            DB::transaction(function () use ($actividad, $validated, $curso, $cambiaModalidad, $pasaAVisible) {
                 if ($cambiaModalidad) {
                     $this->descartarGrupos($actividad);
                 }
 
                 $actividad->update($validated);
 
-                // Hacia individual hay que rehacer el grupo de 1 de cada inscrito;
-                // hacia grupal los estudiantes quedan «sin asignar» para que el
-                // docente arme los grupos.
-                if ($cambiaModalidad && !$actividad->es_grupal) {
+                // Hacia individual visible (o al publicar una individual oculta)
+                // se generan los grupos de 1 de cada inscrito; hacia grupal los
+                // estudiantes quedan «sin asignar» para que el docente arme los grupos.
+                if (!$actividad->es_grupal && $actividad->visible && ($cambiaModalidad || $pasaAVisible)) {
                     (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
                 }
             });
@@ -562,8 +619,24 @@ class DocenteActivityController extends Controller
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPermisoEnActividad($curso, $actividad, [Permissions::ACTIVIDADES_EDITAR], 'EDICION_VISIBILIDAD_SIN_PERMISO');
 
+        $nuevaVisibilidad = !$actividad->visible;
+
+        if (!$nuevaVisibilidad && $actividad->actividadAsignadaGrupos()->exists()) {
+            return redirect()->back()->withErrors([
+                'visible' => 'No se puede ocultar una actividad que ya tiene grupos creados.',
+            ]);
+        }
+
         try {
-            $actividad->update(['visible' => !$actividad->visible]);
+            DB::transaction(function () use ($curso, $actividad, $nuevaVisibilidad) {
+                $actividad->update(['visible' => $nuevaVisibilidad]);
+
+                if ($nuevaVisibilidad && !$actividad->es_grupal) {
+                    (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
+                }
+            });
+
+            $actividad->unsetRelation('actividadAsignadaGrupos');
             $this->sincronizarEstadosDeGrupos($actividad);
 
             $mensaje = $actividad->visible
@@ -636,6 +709,12 @@ class DocenteActivityController extends Controller
     {
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPermisoEnActividad($curso, $actividad, [Permissions::ACTIVIDADES_ELIMINAR], 'ELIMINACION_ACTIVIDAD_SIN_PERMISO');
+
+        if ($actividad->esExamen()) {
+            return redirect()->back()->withErrors([
+                'error' => 'El examen del curso no se puede eliminar.',
+            ]);
+        }
 
         try {
             $nombreActividad = $actividad->nombre;
@@ -1027,7 +1106,7 @@ class DocenteActivityController extends Controller
      */
     private function datosActividad(Actividad $actividad, bool $esTitular): array
     {
-        $esSumativa = $actividad->tipo_actividad === TipoActividad::SUMATIVA;
+        $esSumativa = $actividad->esEvaluacionNumerica();
         $traeArchivo = $actividad->tipo_entrega !== 'presencial';
 
         return [
@@ -1036,6 +1115,8 @@ class DocenteActivityController extends Controller
             'descripcion' => $actividad->descripcion ?? '',
             'fecha_limite' => $actividad->fecha_limite?->format('Y-m-d'),
             'es_sumativa' => $esSumativa,
+            'es_examen' => $actividad->esExamen(),
+            'tipo_actividad' => $actividad->tipo_actividad?->value,
             'trae_archivo' => $traeArchivo,
             'es_grupal' => (bool) $actividad->es_grupal,
             'max_integrantes' => $actividad->max_integrantes,
@@ -1088,7 +1169,7 @@ class DocenteActivityController extends Controller
         $idsGrupo = $gruposActividad->pluck('id_actividad_asignada_grupo');
         $avance = new AvanceEvaluacionService;
         $evaluados = $avance->gruposEvaluados($idsGrupo);
-        $calificaciones = $actividad->tipo_actividad === TipoActividad::SUMATIVA ? collect() : $avance->calificaciones($idsGrupo);
+        $calificaciones = $actividad->esEvaluacionNumerica() ? collect() : $avance->calificaciones($idsGrupo);
 
         $fotoIntranet = app(FotoIntranetService::class);
 
@@ -1264,7 +1345,7 @@ class DocenteActivityController extends Controller
             $rules['rubrica.columnas'] = ['array', $this->reglaPuntajesMonotonos()];
         }
 
-        if ($actividad->tipo_actividad !== TipoActividad::SUMATIVA && !empty($rubricaInput['detalles_evaluacion']['escala_evaluacion'])) {
+        if (!$actividad->esEvaluacionNumerica() && !empty($rubricaInput['detalles_evaluacion']['escala_evaluacion'])) {
             $rules['rubrica.detalles_evaluacion.escala_evaluacion'] = ['array', $this->reglaEscalaFormativaAlcanzable($puntajeTotal)];
         }
 
@@ -1622,6 +1703,10 @@ class DocenteActivityController extends Controller
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_CREAR, Permissions::ACTIVIDADES_EVALUAR);
 
+        if (!$actividad->visible) {
+            return redirect()->back()->withErrors(['error' => 'No se pueden crear grupos en una actividad oculta.']);
+        }
+
         // Verificar que la actividad es grupal
         if (!$actividad->es_grupal) {
             return redirect()->back()->withErrors(['error' => 'Esta actividad no es grupal.']);
@@ -1853,6 +1938,10 @@ class DocenteActivityController extends Controller
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad);
 
+        if (!$actividad->visible) {
+            return redirect()->back()->withErrors(['error' => 'No se pueden copiar grupos a una actividad oculta.']);
+        }
+
         // Verificar que la actividad es grupal
         if (!$actividad->es_grupal) {
             return redirect()->back()->withErrors(['error' => 'Esta actividad no es grupal.']);
@@ -1914,6 +2003,7 @@ class DocenteActivityController extends Controller
         foreach ($destinos as $destino) {
             $this->assertActividadDeCurso($curso, $destino);
             $this->assertPuedeEditarEvaluacion($curso, $destino);
+            abort_unless($destino->visible, 422, "«{$destino->nombre}» está oculta y no admite grupos.");
             abort_unless($destino->es_grupal, 422, "«{$destino->nombre}» no es una actividad grupal.");
         }
 
@@ -2223,16 +2313,14 @@ class DocenteActivityController extends Controller
             ->firstOrFail();
 
         // El resultado que se espera depende del tipo de actividad, y el tipo lo
-        // sabe el servidor: una sumativa cierra con una nota de 1,0 a 7,0 y una
-        // formativa con una apreciación cualitativa. Antes ambos campos eran
-        // opcionales, así que una sumativa se podía cerrar sin nota —dejando la
-        // del grupo y las individuales en NULL sin que nadie se enterara— y una
-        // formativa podía terminar con un número que su escala no define.
-        $esSumativa = $actividad->tipo_actividad === TipoActividad::SUMATIVA;
+        // sabe el servidor: SUMATIVA y EXAMEN cierran con nota de 1,0 a 7,0
+        // (en EXAMEN la rúbrica es opcional) y FORMATIVA con apreciación cualitativa.
+        $esSumativa = $actividad->esEvaluacionNumerica();
+        $esExamen = $actividad->esExamen();
 
         $validated = $request->validate([
             'id_agenda_entrega' => 'nullable|integer|exists:agenda,id_agenda',
-            'id_rubrica' => $esSumativa
+            'id_rubrica' => ($esSumativa && !$esExamen)
                 ? 'required|integer|exists:rubrica,id_rubrica'
                 : 'nullable|integer|exists:rubrica,id_rubrica',
             'resultado' => 'nullable|array',

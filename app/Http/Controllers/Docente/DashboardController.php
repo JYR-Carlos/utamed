@@ -604,7 +604,7 @@ class DashboardController extends Controller
                     'nombre' => $a->nombre,
                     'cod_curso' => $a->componente->curso->cod_curso,
                     'letra_grupo' => $a->componente->curso->letra_grupo,
-                    'es_sumativa' => $a->tipo_actividad === TipoActividad::SUMATIVA,
+                    'es_sumativa' => $a->esEvaluacionNumerica(),
                     'fecha_limite' => $a->fecha_limite->format('Y-m-d'),
                 ])
                 ->values()
@@ -646,7 +646,7 @@ class DashboardController extends Controller
             ->map(function (Actividad $a) use ($avance) {
                 $curso = $a->componente?->curso;
                 $av = $avance->get($a->id_actividad);
-                $esSumativa = $a->tipo_actividad === TipoActividad::SUMATIVA;
+                $esSumativa = $a->esEvaluacionNumerica();
                 $pendientes = $av ? ($esSumativa ? $av['por_calificar'] : $av['por_revisar']) : 0;
 
                 return $curso && $pendientes > 0 ? [

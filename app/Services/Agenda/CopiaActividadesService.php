@@ -193,6 +193,10 @@ class CopiaActividadesService
 
     private function motivoNoCopiable(Actividad $a, Collection $componentes, Collection $unidades): ?string
     {
+        if ($a->esExamen()) {
+            return 'El examen se gestiona automáticamente en cada curso.';
+        }
+
         $tipo = $a->componente?->id_tipo_componente;
         if ($tipo === null || !$componentes->has($tipo)) {
             $nombre = $a->componente?->tipoComponente?->tipo ?? 'de la actividad';
