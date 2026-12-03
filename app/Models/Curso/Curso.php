@@ -7,6 +7,7 @@ use App\Enums\Curso\EstadoCurso;
 use App\Enums\Curso\OrigenHistorialNota;
 use App\Enums\Curso\SituacionActa;
 use App\Enums\DB\TipoActividad;
+use App\Exceptions\CursoCerradoException;
 use App\Models\Agenda\Actividad;
 use App\Models\Agenda\HistorialNota;
 use App\Models\Agenda\IntegranteGrupo;
@@ -109,7 +110,67 @@ class Curso extends BaseCurso
 
     public function estaCerrado(): bool
     {
-        return $this->estadoInternoEnum() === EstadoCurso::CERRADO;
+        return $this->estadoInternoEnum() === EstadoCurso::CERRADO
+            || $this->estadoActaEnum() === EstadoActa::FIRMADO_INTRANET;
+    }
+
+    /**
+     * Lanza CursoCerradoException (HTTP 423) si el curso está cerrado o su acta
+     * ya fue firmada oficialmente en Intranet/Oracle.
+     */
+    public function asegurarAbierto(?string $mensaje = null): void
+    {
+        if ($this->estaCerrado()) {
+            throw new CursoCerradoException($this, $mensaje);
+        }
+    }
+
+    /**
+     * Cierra el curso localmente tras confirmar firma/cierre oficial del acta en
+     * Intranet/Oracle, registrando el evento hito de forma idempotente.
+     */
+    public function cerrarPorFirmaExterna(
+        ?Usuario $actor = null,
+        ?string $mensaje = null,
+        ?array $payload = null,
+        ?int $idActa = null,
+    ): bool {
+        if ($this->estadoInternoEnum() === EstadoCurso::CERRADO
+            && $this->estadoActaEnum() === EstadoActa::FIRMADO_INTRANET) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($actor, $mensaje, $payload, $idActa) {
+            $estadoAnterior = $this->estado_acta;
+            $ahora = now();
+            $datosCierre = [
+                'estado_interno' => EstadoCurso::CERRADO->value,
+                'estado_acta'    => EstadoActa::FIRMADO_INTRANET->value,
+                'fecha_cierre'   => $this->fecha_cierre ?? $ahora,
+            ];
+            if ($actor && $this->cerrado_por === null) {
+                $datosCierre['cerrado_por'] = $actor->id_usuario;
+            }
+
+            // Update explícito por PK para no intentar persistir atributos
+            // transitorios en memoria (ej. intranet_estado en CursoService::create).
+            static::whereKey($this->id_curso)->update($datosCierre + [
+                static::UPDATED_AT => $ahora,
+            ]);
+            $this->forceFill($datosCierre)->syncOriginalAttributes(array_keys($datosCierre));
+
+            $this->registrarEventoActa(
+                tipoEvento: 'ACTA_FIRMADA_INTRANET',
+                actor: $actor,
+                estadoAnterior: $estadoAnterior,
+                estadoNuevo: EstadoActa::FIRMADO_INTRANET->value,
+                mensaje: $mensaje ?? 'Curso cerrado automáticamente por firma/cierre oficial del acta en Intranet.',
+                payload: $payload,
+                idActa: $idActa,
+            );
+
+            return true;
+        });
     }
 
     /**
@@ -271,6 +332,8 @@ class Curso extends BaseCurso
      */
     public function rellenarNotasFaltantesConMinima(Usuario $actor, ?string $motivo = null): array
     {
+        $this->asegurarAbierto();
+
         return DB::transaction(function () use ($actor, $motivo) {
             $grupoIndividualService = app(GrupoIndividualService::class);
             $examenActividadService = app(ExamenActividadService::class);

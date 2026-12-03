@@ -101,7 +101,7 @@ Route::get('sso/sgeq', [SgeqSsoController::class, 'redirigir'])
     ->name('sso.sgeq');
 
 // Admin Routes
-Route::prefix('admin')->middleware(['auth', 'is_admin'])->name('admin.')->group(function () {
+Route::prefix('admin')->middleware(['auth', 'is_admin', 'curso.abierto'])->name('admin.')->group(function () {
     Route::get('dashboard', function () {
         /** @var Usuario $user */
         $user = Auth::user();
@@ -379,7 +379,7 @@ Route::get('docente/perfil-incompleto', [DashboardController::class, 'perfilInco
     ->name('docente.perfil-incompleto');
 
 // Docente Routes
-Route::prefix('docente')->middleware(['auth', 'is_docente'])->name('docente.')->group(function () {
+Route::prefix('docente')->middleware(['auth', 'is_docente', 'curso.abierto'])->name('docente.')->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('perfil', [DocentePerfilController::class, 'show'])->name('perfil');
     Route::prefix('jefe-carrera')->name('jefe-carrera.')->group(function () {
@@ -608,7 +608,7 @@ Route::prefix('docente')->middleware(['auth', 'is_docente'])->name('docente.')->
 
 // Student Routes
 Route::prefix('estudiante')
-    ->middleware(['auth', 'is_estudiante'])
+    ->middleware(['auth', 'is_estudiante', 'curso.abierto'])
     ->name('estudiante.')
     ->group(function () {
         // rutas generales
@@ -679,7 +679,7 @@ Route::prefix('estudiante')
     });
 
 // Ayudante Routes
-Route::prefix('ayudante')->middleware(['auth', 'is_ayudante'])->name('ayudante.')->group(function () {
+Route::prefix('ayudante')->middleware(['auth', 'is_ayudante', 'curso.abierto'])->name('ayudante.')->group(function () {
     Route::get('dashboard', [App\Http\Controllers\Ayudante\DashboardController::class, 'index'])->name('dashboard');
     Route::get('cursos', [App\Http\Controllers\Ayudante\CourseController::class, 'index'])->name('cursos.index');
 

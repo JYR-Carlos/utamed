@@ -57,6 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'is_docente' => \App\Http\Middleware\IsDocente::class,
             'is_estudiante' => \App\Http\Middleware\IsStudent::class,
             'is_ayudante' => \App\Http\Middleware\IsAyudante::class,
+            'curso.abierto' => \App\Http\Middleware\EnsureCursoAbierto::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
@@ -113,6 +114,24 @@ return Application::configure(basePath: dirname(__DIR__))
                 \App\Enums\LoginErrorCode::RATE_LIMIT_EXCEEDED,
                 (int) ($e->getHeaders()['Retry-After'] ?? 60),
             ), $request);
+        });
+
+        // Intento de escritura sobre un curso cerrado (acta firmada en Intranet):
+        // en Inertia devuelve flash error sin romper la vista; en JSON/HTTP responde 423 Locked.
+        $exceptions->render(function (\App\Exceptions\CursoCerradoException $e, $request) {
+            if ($request->header('X-Inertia')) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message'  => $e->getMessage(),
+                    'code'     => 'CURSO_CERRADO',
+                    'id_curso' => $e->curso->id_curso,
+                ], 423);
+            }
+
+            return response($e->getMessage(), 423);
         });
 
         // Un formulario enviado después de que la sesión venció por inactividad

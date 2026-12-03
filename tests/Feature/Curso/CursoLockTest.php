@@ -1,0 +1,295 @@
+<?php
+
+use App\Enums\Curso\EstadoActa;
+use App\Enums\Curso\EstadoCurso;
+use App\Enums\DB\TipoActividad;
+use App\Exceptions\CursoCerradoException;
+use App\Models\Administrativo\AsignacionPlan;
+use App\Models\Administrativo\Asignatura;
+use App\Models\Administrativo\Carrera;
+use App\Models\Administrativo\Departamento;
+use App\Models\Administrativo\Facultad;
+use App\Models\Administrativo\Plan;
+use App\Models\Agenda\Actividad;
+use App\Models\Agenda\IntegranteGrupo;
+use App\Models\Curso\ActaEventoLog;
+use App\Models\Curso\Curso;
+use App\Models\Curso\InscripcionCurso;
+use App\Models\Curso\TipoComponente;
+use App\Models\Curso\Unidad;
+use App\Models\Usuario\Docente;
+use App\Models\Usuario\Estudiante;
+use App\Models\Usuario\Rol;
+use App\Models\Usuario\Usuario;
+use App\Models\Usuario\UsuarioRolAsignacion;
+use App\Services\Agenda\GrupoIndividualService;
+use App\Services\Curso\ExamenActividadService;
+use App\Services\CursoService;
+use App\Services\IntranetService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+
+uses(DatabaseTransactions::class);
+
+function lockUsuario(string $rut, string $username): Usuario
+{
+    $usuario = Usuario::firstOrCreate(
+        ['rut' => $rut],
+        [
+            'username'    => $username,
+            'passhash'    => bcrypt('password'),
+            'nombre1'     => 'Lock',
+            'apellido1'   => $username,
+            'esta_activo' => true,
+        ]
+    );
+    $usuario->forceFill(['fecha_cambio_passhash' => now()])->save();
+
+    return $usuario;
+}
+
+function lockCrearCurso($test): Curso
+{
+    return app(CursoService::class)->create([
+        'id_asignatura'                => $test->asignatura->id_asignatura,
+        'id_plan'                      => $test->plan->id_plan,
+        'agno_real'                    => 2026,
+        'semestre_real'                => 1,
+        'fecha_inicio'                 => '2026-03-02',
+        'id_docente_sugerido'          => $test->docente->id_docente,
+        'id_tipo_componente_principal' => $test->tipoCatedra->id_tipo_componente,
+        'tipos_componente_ids'         => [],
+    ]);
+}
+
+beforeEach(function () {
+    $intranetMock = Mockery::mock(IntranetService::class);
+    $intranetMock->shouldReceive('resolverComponentesDesdeParametros')->andReturn(collect());
+    app()->instance(IntranetService::class, $intranetMock);
+
+    $facultad = Facultad::firstOrCreate(['nombre' => 'LOCK Test Facultad'], ['id_contexto' => 1]);
+    $departamento = Departamento::firstOrCreate(
+        ['nombre' => 'LOCK Test Departamento'],
+        ['id_facultad' => $facultad->id_facultad, 'id_contexto' => 1]
+    );
+    $this->carrera = Carrera::firstOrCreate(
+        ['nombre' => 'LOCK Test Carrera'],
+        ['id_departamento' => $departamento->id_departamento, 'id_contexto' => 1]
+    );
+    $this->plan = Plan::firstOrCreate(
+        ['id_carrera' => $this->carrera->id_carrera, 'agno_plan' => 2026, 'version_plan' => 1],
+        ['id_contexto' => 1]
+    );
+    $this->asignatura = Asignatura::firstOrCreate(
+        ['cod_asignatura' => 'LCK-301'],
+        [
+            'nombre'            => 'Asignatura Lock Test',
+            'creditos_sct'      => 4,
+            'horas_catedra'     => 3,
+            'horas_taller'      => 0,
+            'horas_laboratorio' => 0,
+            'horas_dirigidas'   => 0,
+            'horas_autonomas'   => 0,
+        ]
+    );
+    AsignacionPlan::firstOrCreate(
+        ['id_plan' => $this->plan->id_plan, 'id_asignatura' => $this->asignatura->id_asignatura],
+        ['tipo_ramo' => 1, 'agno_planificado' => 1, 'semestre_planificado' => 1]
+    );
+
+    $this->tipoCatedra = TipoComponente::firstOrCreate(['tipo' => 'Cátedra']);
+
+    $this->adminUser = lockUsuario('19222001-1', 'lock_admin');
+    $rolSuperAdmin = Rol::firstOrCreate(['nombre' => 'SuperAdmin'], ['creado_por' => $this->adminUser->id_usuario]);
+    UsuarioRolAsignacion::firstOrCreate(
+        ['id_usuario' => $this->adminUser->id_usuario, 'id_rol' => $rolSuperAdmin->id_rol, 'id_contexto' => 1],
+        [
+            'asignado_por'             => $this->adminUser->id_usuario,
+            'fecha_inicio_planificada' => now()->subMinute(),
+            'fecha_fin_planificada'    => now()->addYears(100),
+            'esta_activo'              => true,
+            'fue_eliminado'            => false,
+            'creado_por'               => $this->adminUser->id_usuario,
+        ]
+    );
+    Docente::firstOrCreate(
+        ['id_usuario' => $this->adminUser->id_usuario],
+        ['grado' => 'Doctor', 'titulo' => 'Admin', 'cargo' => 'Admin']
+    );
+
+    $this->docenteUser = lockUsuario('18222002-2', 'lock_docente');
+    $this->docente = Docente::firstOrCreate(
+        ['id_usuario' => $this->docenteUser->id_usuario],
+        ['grado' => 'Magister', 'titulo' => 'Profesor', 'cargo' => 'Titular']
+    );
+
+    $this->estUser = lockUsuario('21222003-3', 'lock_est');
+    $this->estudiante = Estudiante::firstOrCreate(
+        ['id_usuario' => $this->estUser->id_usuario],
+        ['id_carrera' => $this->carrera->id_carrera, 'agno_ingreso' => 2025]
+    );
+    $rolEst = Rol::firstOrCreate(['nombre' => 'Estudiante'], ['creado_por' => $this->adminUser->id_usuario]);
+    UsuarioRolAsignacion::firstOrCreate(
+        ['id_usuario' => $this->estUser->id_usuario, 'id_rol' => $rolEst->id_rol, 'id_contexto' => 1],
+        [
+            'asignado_por'             => $this->adminUser->id_usuario,
+            'fecha_inicio_planificada' => now()->subMinute(),
+            'fecha_fin_planificada'    => now()->addYears(100),
+            'esta_activo'              => true,
+            'fue_eliminado'            => false,
+            'creado_por'               => $this->adminUser->id_usuario,
+        ]
+    );
+});
+
+it('cierra el curso de forma idempotente y bloquea asegurarAbierto y rellenarNotasFaltantesConMinima', function () {
+    $curso = lockCrearCurso($this);
+
+    expect($curso->estaCerrado())->toBeFalse();
+
+    $cerroPrimera = $curso->cerrarPorFirmaExterna($this->adminUser, 'Firma detectada en Oracle');
+    $cerroSegunda = $curso->cerrarPorFirmaExterna($this->adminUser, 'Reintento');
+
+    $curso->refresh();
+
+    expect($cerroPrimera)->toBeTrue()
+        ->and($cerroSegunda)->toBeFalse()
+        ->and($curso->estaCerrado())->toBeTrue()
+        ->and($curso->estadoInternoEnum())->toBe(EstadoCurso::CERRADO)
+        ->and($curso->estadoActaEnum())->toBe(EstadoActa::FIRMADO_INTRANET)
+        ->and($curso->fecha_cierre)->not->toBeNull()
+        ->and($curso->cerrado_por)->toBe($this->adminUser->id_usuario)
+        ->and(ActaEventoLog::where('id_curso', $curso->id_curso)->where('tipo_evento', 'ACTA_FIRMADA_INTRANET')->count())->toBe(1);
+
+    expect(fn () => $curso->asegurarAbierto())->toThrow(CursoCerradoException::class);
+    expect(fn () => $curso->rellenarNotasFaltantesConMinima($this->adminUser))->toThrow(CursoCerradoException::class);
+});
+
+it('bloquea escrituras de docente, admin y estudiante sobre un curso cerrado (423 JSON/HTTP y flash en Inertia)', function () {
+    $curso = lockCrearCurso($this);
+    $comp = $curso->componentes()->firstOrFail();
+    $unidad = Unidad::create([
+        'id_curso'   => $curso->id_curso,
+        'num_unidad' => 1,
+        'nombre'     => 'Unidad 1',
+    ]);
+    $inscripcion = InscripcionCurso::create([
+        'id_curso'           => $curso->id_curso,
+        'id_estudiante'      => $this->estudiante->id_estudiante,
+        'cod_inscripcion_uta' => 'LOCK-INS-1',
+        'num_intento'        => 1,
+        'fecha_inscripcion'  => now()->toDateString(),
+        'estado_inscripcion' => 'INSCRITO',
+    ]);
+
+    $examen = app(ExamenActividadService::class)->obtenerExamenDeCurso($curso);
+    $grupo = app(GrupoIndividualService::class)->asegurarGrupo($examen, $this->estudiante->id_estudiante);
+
+    // Cerrar el curso por firma externa
+    $curso->cerrarPorFirmaExterna($this->adminUser);
+
+    // 1. Docente: evaluar actividad -> 423 HTTP, 423 JSON y flash error en Inertia
+    $urlEval = route('docente.cursos.actividades.grupos.evaluacion', [
+        'curso'     => $curso->id_curso,
+        'actividad' => $examen->id_actividad,
+        'grupo'     => $grupo->id_actividad_asignada_grupo,
+    ]);
+
+    $this->actingAs($this->adminUser)
+        ->post($urlEval, ['nota' => 5.5])
+        ->assertStatus(423);
+
+    $this->actingAs($this->adminUser)
+        ->postJson($urlEval, ['nota' => 5.5])
+        ->assertStatus(423)
+        ->assertJson([
+            'code'     => 'CURSO_CERRADO',
+            'id_curso' => $curso->id_curso,
+        ]);
+
+    $this->actingAs($this->adminUser)
+        ->post($urlEval, ['nota' => 5.5], ['X-Inertia' => 'true'])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    // 2. Docente: crear actividad y registrar asistencia -> 423
+    $this->actingAs($this->adminUser)
+        ->post(route('docente.cursos.actividades.store', ['curso' => $curso->id_curso]), [
+            'nombre' => 'Actividad tardía',
+        ])
+        ->assertStatus(423);
+
+    $this->actingAs($this->adminUser)
+        ->post(route('docente.cursos.componentes.asistencia.store', [
+            'curso'      => $curso->id_curso,
+            'componente' => $comp->id_componente,
+        ]), [])
+        ->assertStatus(423);
+
+    // 3. Admin: editar curso, agregar componente, cambiar estado inscripción y crear inscripción por body id_curso -> 423
+    $this->actingAs($this->adminUser)
+        ->put(route('admin.cursos.update', ['curso' => $curso->id_curso]), ['nombre' => 'Editado'])
+        ->assertStatus(423);
+
+    $this->actingAs($this->adminUser)
+        ->post(route('admin.cursos.componentes.store', ['curso' => $curso->id_curso]), [])
+        ->assertStatus(423);
+
+    $this->actingAs($this->adminUser)
+        ->patch(route('admin.inscripciones_cursos.estado', ['inscripcionCurso' => $inscripcion->id_inscripcion_curso]), [
+            'estado_inscripcion' => 'RETIRADO',
+        ])
+        ->assertStatus(423);
+
+    $this->actingAs($this->adminUser)
+        ->post(route('admin.inscripciones_cursos.store'), [
+            'id_curso'      => $curso->id_curso,
+            'id_estudiante' => $this->estudiante->id_estudiante,
+        ])
+        ->assertStatus(423);
+
+    // 4. Estudiante: escribir en agenda de un grupo del curso cerrado -> 423
+    $this->actingAs($this->estUser)
+        ->post(route('estudiante.actividades.agenda.store', [
+            'actividadAsignadaGrupo' => $grupo->id_actividad_asignada_grupo,
+        ]), [
+            'mensaje' => 'Intento tardío',
+        ])
+        ->assertStatus(423);
+});
+
+it('permite lecturas y rutas exentas (copiar curso cerrado y marcar agenda leída) en un curso cerrado', function () {
+    $curso = lockCrearCurso($this);
+    InscripcionCurso::create([
+        'id_curso'           => $curso->id_curso,
+        'id_estudiante'      => $this->estudiante->id_estudiante,
+        'cod_inscripcion_uta' => 'LOCK-INS-2',
+        'num_intento'        => 1,
+        'fecha_inscripcion'  => now()->toDateString(),
+        'estado_inscripcion' => 'INSCRITO',
+    ]);
+    $examen = app(ExamenActividadService::class)->obtenerExamenDeCurso($curso);
+    $grupo = app(GrupoIndividualService::class)->asegurarGrupo($examen, $this->estudiante->id_estudiante);
+
+    $curso->cerrarPorFirmaExterna($this->adminUser);
+
+    // GET de lectura sigue operativo
+    $this->actingAs($this->adminUser)
+        ->getJson(route('docente.cursos.actividades.json', ['curso' => $curso->id_curso]))
+        ->assertOk();
+
+    // Copiar un curso histórico cerrado a un curso nuevo NO se bloquea con 423
+    $respCopia = $this->actingAs($this->adminUser)
+        ->post(route('admin.cursos.copiar', ['curso' => $curso->id_curso]), [
+            'agno_real'     => 2027,
+            'semestre_real' => 1,
+            'fecha_inicio'  => '2027-03-01',
+        ]);
+    expect($respCopia->getStatusCode())->not->toBe(423);
+
+    // Marcar agenda leída por estudiante NO se bloquea con 423
+    $respLeida = $this->actingAs($this->estUser)
+        ->post(route('estudiante.actividades.agenda.marcarLeida', [
+            'actividadAsignadaGrupo' => $grupo->id_actividad_asignada_grupo,
+        ]));
+    expect($respLeida->getStatusCode())->not->toBe(423);
+});
