@@ -37,6 +37,8 @@ class AsistenciaController extends Controller
      * - Si es titular del curso: TODOS los componentes (supervisión).
      * - En cualquier curso: además, los componentes que imparte
      *   (`docente_componente`), sea o no titular del componente.
+     * - Sin ficha docente: los cursos donde le otorgaron permisos. En todos los
+     *   casos manda `componentes/asistencia:ver` sobre cada componente.
      *
      * GET docente/asistencia
      */
@@ -44,22 +46,21 @@ class AsistenciaController extends Controller
     {
         /** @var \App\Models\Usuario\Usuario $user */
         $user = Auth::user();
-        $docente = $user->docente;
-        if (!$docente && !$user->isSuperAdmin()) {
-            return redirect()->route('dashboard')->with('error', 'No tienes un perfil docente asociado.');
-        }
+        // Null para quien toma asistencia sólo por permisos (delegado).
+        $idDocente = $user->docente?->id_docente;
 
-        $idDocente = $docente?->id_docente;
+        // Los cursos del portal: ficha y permisos, sin los que cursa como
+        // alumno. El SuperAdmin, todos.
+        $idsCursos = $user->isSuperAdmin()
+            ? null
+            : app(\App\Services\Docente\AccesoPortalDocente::class)->idsCursos($user);
 
-        $cursos = Curso::when($idDocente !== null && !$user->isSuperAdmin(), function ($q) use ($idDocente) {
-                $q->where('id_docente_titular', $idDocente)
-                    ->orWhereHas('componentes.docenteComponentes', fn ($dq) => $dq->where('id_docente', $idDocente));
-            })
+        $cursos = Curso::when($idsCursos !== null, fn ($q) => $q->whereIn('id_curso', $idsCursos))
             ->whereNull('fecha_eliminacion')
             ->with(['asignacionPlan.asignatura', 'componentes' => function ($q) use ($idDocente) {
-                $q->with('tipoComponente')
-                    ->withCount('inscripcionComponentes')
-                    ->when($idDocente !== null, fn ($cq) => $cq->with(['docenteComponentes' => fn ($dq) => $dq->where('id_docente', $idDocente)]));
+                // Sólo su propia fila de docente_componente (ninguna si no tiene ficha).
+                $q->with(['tipoComponente', 'docenteComponentes' => fn ($dq) => $dq->where('id_docente', $idDocente ?? -1)])
+                    ->withCount('inscripcionComponentes');
             }])
             ->orderByDesc('agno_real')
             ->orderByDesc('semestre_real')
@@ -353,10 +354,9 @@ class AsistenciaController extends Controller
     ): void {
         /** @var \App\Models\Usuario\Usuario $user */
         $user = Auth::user();
-        if (!$user->docente && !$user->isSuperAdmin()) {
-            abort(403, 'No tienes un perfil docente asociado.');
-        }
 
+        // Sin exigir ficha docente: decide el permiso sobre el componente
+        // (quien lo recibió delegado toma asistencia igual que un docente).
         if ($componente->id_curso !== $curso->id_curso) {
             abort(404, 'El componente no pertenece a este curso.');
         }

@@ -161,7 +161,7 @@ class TraspasoPermisosFrontendTest extends TestCase
         $this->crearUpe($this->titular->id_usuario, Permissions::CURSOS_EDITAR, $this->curso->id_contexto, false);
         app(PermissionCache::class)->olvidarUsuario($this->titular->id_usuario);
 
-        $cursos = app(UserCoursesService::class)->getDocenteCourses($this->docenteTitular);
+        $cursos = app(UserCoursesService::class)->getDocenteCourses($this->titular);
         $cursoItem = collect($cursos)->firstWhere('id_curso', $this->curso->id_curso);
 
         $this->assertNotNull($cursoItem);

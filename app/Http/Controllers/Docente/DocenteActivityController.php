@@ -164,13 +164,13 @@ class DocenteActivityController extends Controller
             ->orderBy('fecha_limite', 'asc')
             ->get();
 
-        // Componentes en los que ESTE docente dicta. El titular manda sobre todo
-        // el curso; el docente de componente sólo debe ver lo suyo, y el filtro
-        // de la barra le viene puesto y bloqueado (lámina f).
-        $misComponentesIds = Componente::where('id_curso', $curso->id_curso)
-            ->whereHas('docenteComponentes', fn ($q) => $q->where('id_docente', $idDocente))
-            ->pluck('id_componente')
-            ->all();
+        // Componentes en los que ESTE docente dicta (o, para el ayudante o el
+        // delegado sin componente propio, los que le abren sus permisos). El
+        // titular manda sobre todo el curso; el docente de componente sólo debe
+        // ver lo suyo, y el filtro de la barra le viene puesto y bloqueado
+        // (lámina f).
+        $misComponentesIds = app(\App\Services\Docente\AccesoPortalDocente::class)
+            ->idsComponentesPropios($user, $curso);
 
         // Get componentes for dropdown.
         //
@@ -885,21 +885,20 @@ class DocenteActivityController extends Controller
     {
         /** @var Usuario $user */
         $user = Auth::user();
-        $docente = $user->docente;
-        if (!$docente && !$user->isSuperAdmin()) {
-            return redirect()->route('dashboard')->with('error', 'No tienes un perfil docente asociado.');
-        }
+        // Null para quien califica sólo por permisos (ayudante, delegado).
+        $idDocente = $user->docente?->id_docente;
 
-        $idDocente = $docente?->id_docente;
+        // Los cursos del portal: ficha y permisos, sin los que cursa como
+        // alumno. El SuperAdmin, todos.
+        $idsCursos = $user->isSuperAdmin()
+            ? null
+            : app(\App\Services\Docente\AccesoPortalDocente::class)->idsCursos($user);
 
-        $cursos = Curso::when($idDocente !== null && !$user->isSuperAdmin(), function ($q) use ($idDocente) {
-            $q->where('id_docente_titular', $idDocente)
-                ->orWhereHas('componentes.docenteComponentes', fn ($dq) => $dq->where('id_docente', $idDocente));
-        })
+        $cursos = Curso::when($idsCursos !== null, fn ($q) => $q->whereIn('id_curso', $idsCursos))
             ->whereNull('fecha_eliminacion')
             ->with(['asignacionPlan.asignatura', 'componentes' => function ($q) use ($idDocente) {
-                $q->with(['tipoComponente'])
-                    ->when($idDocente !== null, fn ($cq) => $cq->with(['docenteComponentes' => fn ($dq) => $dq->where('id_docente', $idDocente)]));
+                // Sólo su propia fila de docente_componente (ninguna si no tiene ficha).
+                $q->with(['tipoComponente', 'docenteComponentes' => fn ($dq) => $dq->where('id_docente', $idDocente ?? -1)]);
             }])
             ->orderByDesc('agno_real')
             ->orderByDesc('semestre_real')

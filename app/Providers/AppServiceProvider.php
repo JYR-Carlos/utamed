@@ -39,6 +39,26 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(PermissionCache::class)
             );
         });
+
+        // Una instancia por petición HTTP: la puerta del portal, el menú
+        // lateral y el controlador piden los mismos cursos y la consulta se
+        // hace una vez. Se cuelga de la Request y no de `scoped()` porque
+        // Laravel sólo vacía los scoped entre trabajos de cola, no entre
+        // peticiones (en los tests, varias peticiones comparten la app).
+        $this->app->bind(\App\Services\Docente\AccesoPortalDocente::class, function ($app) {
+            $nueva = fn () => new \App\Services\Docente\AccesoPortalDocente($app->make(PermissionValidator::class));
+
+            if (!$app->bound('request')) {
+                return $nueva();
+            }
+
+            $atributos = $app['request']->attributes;
+            if (!$atributos->has(\App\Services\Docente\AccesoPortalDocente::class)) {
+                $atributos->set(\App\Services\Docente\AccesoPortalDocente::class, $nueva());
+            }
+
+            return $atributos->get(\App\Services\Docente\AccesoPortalDocente::class);
+        });
     }
 
     /**

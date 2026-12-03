@@ -46,7 +46,10 @@ class UserCoursesService
     }
 
     /**
-     * Cursos asignados a un docente (a través de sus secciones).
+     * Cursos del portal docente para la barra lateral: titular, docente de
+     * alguno de sus componentes o con permisos de gestión otorgados (ayudante,
+     * delegado), sin los que cursa como alumno. No exige ficha docente: el
+     * criterio es el de {@see \App\Services\Docente\AccesoPortalDocente}.
      *
      * @return array<
      *  int,
@@ -61,26 +64,28 @@ class UserCoursesService
      *   agno_real: int,
      *   semestre_real: int,
      *   tiene_programa: bool,
+     *   es_delegado: bool,
      *   permisos: array
      *  }
      * >
      */
-    public function getDocenteCourses(Docente $docente): array
+    public function getDocenteCourses(Usuario $user): array
     {
-        // Titular del curso o docente de alguno de sus componentes (mismo
-        // criterio que la lista de cursos del docente). Antes sólo el titular:
-        // al docente de componente la barra lateral no le mostraba sus cursos.
-        $cursos = Curso::where(function ($q) use ($docente) {
-                $q->where('id_docente_titular', $docente->id_docente)
-                    ->orWhereHas('componentes.docenteComponentes', fn ($dq) => $dq->where('id_docente', $docente->id_docente));
-            })
+        $acceso = app(\App\Services\Docente\AccesoPortalDocente::class);
+        $idsCursos = $acceso->idsCursos($user);
+        if ($idsCursos === []) {
+            return [];
+        }
+        $delegados = $acceso->idsCursosDelegados($user);
+
+        $cursos = Curso::whereIn('id_curso', $idsCursos)
             ->where('es_plantilla', false)
             ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
             ->with(['asignacionPlan.plan.carrera', 'asignacionPlan.asignatura'])
             ->get();
 
         $conPrograma = $this->cursosConPrograma($cursos);
-        $permisosPorCurso = $this->permisosPorCursos($docente->usuario, $cursos);
+        $permisosPorCurso = $this->permisosPorCursos($user, $cursos);
 
         return $cursos
             ->map(fn($curso) => [
@@ -94,6 +99,8 @@ class UserCoursesService
                 'semestre_real'  => $curso->semestre_real,
                 'carrera_nombre' => $curso->asignacionPlan?->plan?->carrera?->nombre ?? 'N/A',
                 'tiene_programa' => $conPrograma->contains($curso->id_curso),
+                // Lo tiene sólo por permisos: ni titular ni docente de un componente.
+                'es_delegado'    => in_array((int) $curso->id_curso, $delegados, true),
                 'permisos'       => $permisosPorCurso[$curso->id_curso] ?? [],
             ])
             ->values()

@@ -248,8 +248,10 @@ class HandleInertiaRequests extends Middleware
                 //     tiene_programa?: boolean;
                 //     permisos: Permission[];
                 // }
-                'docente_courses'    => $isNavigationRequest && $docente
-                    ? fn() => $this->userCourses->getDocenteCourses($docente)  // Cursos donde dicta
+                // Cursos del portal docente: los que dicta y los que le abren
+                // sus permisos, con o sin ficha docente (Fase 2 de permisos).
+                'docente_courses'    => $isNavigationRequest && $user
+                    ? fn() => $this->userCourses->getDocenteCourses($user)
                     : [],
 
                 'estudiante_courses' => $isNavigationRequest && $estudiante
