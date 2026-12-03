@@ -10,6 +10,10 @@
    *
    * Muestra las primeras `inicial` filas; el pie dice cuántas se ven y abre
    * el resto.
+   *
+   * Promedio y Pendiente piden ver las notas del componente; Asistencia, ver
+   * su asistencia. Sin ese permiso la columna no se dibuja (y el servidor
+   * tampoco manda el dato).
    */
   import AvatarAlumno from '@/components/docente/AvatarAlumno.svelte';
   import { btnSecundario, chico, chip, tono } from '@/lib/inst';
@@ -17,7 +21,7 @@
 
   interface EstudianteItem {
     id_inscripcion_componente: number;
-    nota_componente: number | null;
+    nota_componente?: number | null;
     estudiante: { nombre: string; username: string; url_foto?: string | null };
     asistencia?: { presentes: number; total: number };
     pendientes?: { por_revisar: number; no_entrego: number };
@@ -30,9 +34,13 @@
     onDetalle?: (item: EstudianteItem) => void;
     /** Filas visibles antes de «Ver los N estudiantes»; null = todas. */
     inicial?: number | null;
+    /** Columnas Promedio y Pendiente. */
+    verNotas?: boolean;
+    /** Columna Asistencia. */
+    verAsistencia?: boolean;
   }
 
-  let { estudiantes, minAsistencia = null, onDetalle, inicial = 8 }: Props = $props();
+  let { estudiantes, minAsistencia = null, onDetalle, inicial = 8, verNotas = true, verAsistencia = true }: Props = $props();
 
   let verTodos = $state(false);
 
@@ -59,9 +67,11 @@
   <thead>
     <tr>
       <th scope="col">Estudiante</th>
-      <th scope="col" class="w-[110px]">Promedio</th>
-      <th scope="col" class="w-[200px]">Asistencia{minAsistencia ? ` (mín. ${minAsistencia} %)` : ''}</th>
-      <th scope="col" class="w-[220px]">Pendiente</th>
+      {#if verNotas}<th scope="col" class="w-[110px]">Promedio</th>{/if}
+      {#if verAsistencia}
+        <th scope="col" class="w-[200px]">Asistencia{minAsistencia ? ` (mín. ${minAsistencia} %)` : ''}</th>
+      {/if}
+      {#if verNotas}<th scope="col" class="w-[220px]">Pendiente</th>{/if}
       {#if onDetalle}<th scope="col" class="w-[120px]"><span class="sr-only">Ficha</span></th>{/if}
     </tr>
   </thead>
@@ -80,11 +90,14 @@
             <span class="font-bold">{item.estudiante.nombre}</span>
           </span>
         </td>
-        <td data-l="Promedio">
-          <span class="font-inst-titulo text-base font-bold">
-            {item.nota_componente !== null ? formatNota(item.nota_componente) : '—'}
-          </span>
-        </td>
+        {#if verNotas}
+          <td data-l="Promedio">
+            <span class="font-inst-titulo text-base font-bold">
+              {item.nota_componente != null ? formatNota(item.nota_componente) : '—'}
+            </span>
+          </td>
+        {/if}
+        {#if verAsistencia}
         <td data-l="Asistencia">
           {#if p === null}
             <span class="text-[13px] text-inst-ink-3">Sin sesiones</span>
@@ -97,6 +110,8 @@
             </span>
           {/if}
         </td>
+        {/if}
+        {#if verNotas}
         <td data-l="Pendiente">
           <span class="flex flex-wrap gap-1.5">
             {#if pend.por_revisar > 0}
@@ -110,6 +125,7 @@
             {/if}
           </span>
         </td>
+        {/if}
         {#if onDetalle}
           <td>
             <button type="button" class="{btnSecundario} {chico}" onclick={() => onDetalle(item)}>Ver ficha</button>

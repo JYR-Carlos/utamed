@@ -3,8 +3,9 @@
    * Pestaña «Gestión» del curso — /docente/cursos/{curso}/gestion.
    *
    * Reúne lo que gobierna el curso y antes vivía como botones sueltos en su
-   * ficha: el equipo docente, la delegación de permisos (sólo el titular), los
-   * grupos de trabajo y el syllabus, con su estado a la vista.
+   * ficha: el equipo docente, la delegación de permisos, los grupos de
+   * trabajo y el syllabus, con su estado a la vista. Cada tarjeta sale sólo
+   * con su permiso (`puede_*`, PERM-10).
    */
   import { Link } from '@inertiajs/svelte';
   import { BookOpen, ChevronRight, FileCheck2, Shield, UserPlus, Users } from 'lucide-svelte';
@@ -20,6 +21,10 @@
       es_titular_curso: boolean;
       puede_gestionar_equipo: boolean;
       puede_delegar: boolean;
+      /** Algún permiso de grupos (o evaluar) en el curso o un componente. */
+      puede_grupos: boolean;
+      /** Escribir el programa: agregar, eliminar o modificar algún módulo. */
+      puede_syllabus: boolean;
     };
     programa: { estado: string; razon_rechazo?: string | null } | null;
     acta?: { estado_acta: string; version_actual: number; esta_cerrado: boolean } | null;
@@ -69,13 +74,13 @@
         texto: 'Qué puede hacer cada integrante del equipo en este curso.',
         href: `${base}/delegacion-permisos`,
       },
-      {
+      curso.puede_grupos && {
         icono: UserPlus,
         titulo: 'Gestión de grupos',
         texto: 'Crea y modifica los grupos de trabajo de las actividades grupales.',
         href: `${base}/gestion/grupos`,
       },
-      {
+      curso.puede_syllabus && {
         icono: BookOpen,
         titulo: 'Syllabus',
         texto: 'Redacta el programa, envíalo a revisión y revisa sus versiones.',

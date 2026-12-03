@@ -10,6 +10,10 @@
    *    agenda encima de la ficha.
    *
    * «Enviar mensaje» lleva a su conversación en la mensajería del curso.
+   *
+   * Cada parte sale sólo con su permiso (PERM-10): promedio y Evaluación con
+   * el de notas del componente, asistencia con el de asistencia, y «Enviar
+   * mensaje» si la mensajería del curso es suya.
    */
   import { Link } from '@inertiajs/svelte';
   import { MessageSquare } from 'lucide-svelte';
@@ -24,7 +28,7 @@
     id_inscripcion_componente: number;
     id_componente: number;
     tipo_componente: string;
-    nota_componente: number | null;
+    nota_componente?: number | null;
     asistencia?: { presentes: number; total: number };
     estudiante: {
       id_estudiante: number;
@@ -49,9 +53,23 @@
     /** «DM069 · Grupo A», para el subtítulo. */
     cursoEtiqueta?: string;
     onCerrar: () => void;
+    /** Promedio y pestaña Evaluación. */
+    verNotas?: boolean;
+    verAsistencia?: boolean;
+    /** «Enviar mensaje»: la mensajería del curso es de quien dicta o es titular. */
+    puedeMensajear?: boolean;
   }
 
-  let { abierto, estudiante, idCurso, cursoEtiqueta, onCerrar }: Props = $props();
+  let {
+    abierto,
+    estudiante,
+    idCurso,
+    cursoEtiqueta,
+    onCerrar,
+    verNotas = true,
+    verAsistencia = true,
+    puedeMensajear = true,
+  }: Props = $props();
 
   type Pestana = 'general' | 'contacto' | 'evaluacion';
   let pestana = $state<Pestana>('general');
@@ -90,9 +108,9 @@
   $effect(() => {
     if (abierto && cargadaPara !== estudiante.id_inscripcion_componente) {
       cargadaPara = estudiante.id_inscripcion_componente;
-      pestana = 'general';
+      pestana = PESTANAS[0][0];
       filas = null;
-      cargar();
+      if (verNotas) cargar();
     }
   });
 
@@ -116,11 +134,14 @@
   ] as const);
 
 
-  const PESTANAS: Array<[Pestana, string]> = [
-    ['general', 'General'],
-    ['contacto', 'Contacto'],
-    ['evaluacion', 'Evaluación'],
-  ];
+  // «General» es promedio y asistencia: sin ninguno de los dos no hay pestaña.
+  const PESTANAS = $derived(
+    [
+      (verNotas || verAsistencia) && (['general', 'General'] as [Pestana, string]),
+      ['contacto', 'Contacto'] as [Pestana, string],
+      verNotas && (['evaluacion', 'Evaluación'] as [Pestana, string]),
+    ].filter(Boolean) as Array<[Pestana, string]>,
+  );
   const fila = 'grid grid-cols-1 gap-1 border-b border-inst-linea py-3 last:border-b-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-4';
 </script>
 
@@ -143,11 +164,12 @@
     </div>
 
     {#if pestana === 'general'}
-      <div class="{tarjeta} grid grid-cols-1 sm:grid-cols-2">
-        <div class="flex flex-col gap-1 border-inst-linea px-5 py-4 max-sm:border-b sm:border-r">
+      <div class="{tarjeta} grid grid-cols-1 {verNotas && verAsistencia ? 'sm:grid-cols-2' : ''}">
+        {#if verNotas}
+        <div class="flex flex-col gap-1 border-inst-linea px-5 py-4 {verAsistencia ? 'max-sm:border-b sm:border-r' : ''}">
           <span class={etiqueta}>Promedio</span>
           <span class="font-inst-titulo text-[28px] leading-8 font-bold">
-            {estudiante.nota_componente !== null ? formatNota(estudiante.nota_componente) : '—'}
+            {estudiante.nota_componente != null ? formatNota(estudiante.nota_componente) : '—'}
           </span>
           {#if filas !== null}
             <span class="text-[13px] text-inst-ink-2">
@@ -156,6 +178,8 @@
             </span>
           {/if}
         </div>
+        {/if}
+        {#if verAsistencia}
         <div class="flex flex-col gap-1 px-5 py-4">
           <span class={etiqueta}>Asistencia</span>
           <span class="font-inst-titulo text-[28px] leading-8 font-bold">{asistencia !== null ? `${asistencia} %` : '—'}</span>
@@ -165,6 +189,7 @@
               : 'Sin sesiones registradas'}
           </span>
         </div>
+        {/if}
       </div>
     {:else if pestana === 'contacto'}
       <p class="m-0 text-[13px] text-inst-ink-2">Datos que el estudiante ingresó en su perfil.</p>
@@ -230,7 +255,7 @@
     {/if}
 
     {#snippet pie()}
-      {#if e.id_usuario}
+      {#if e.id_usuario && puedeMensajear}
         <Link
           href="/docente/cursos/{idCurso}/mensajeria?componente_id={estudiante.id_componente}&alumno_id={e.id_usuario}"
           class={btnSecundario}
