@@ -305,7 +305,11 @@ class EscenarioProduccionPermisosTest extends TestCase
         $this->assertContains($this->cursoB->id_curso, array_column($cursos, 'id_curso'));
         $this->assertNotContains($this->cursoA->id_curso, array_column($cursos, 'id_curso'));
 
-        $this->actingAs($this->colegiadoPuro)->get(route('docente.cursos.show', $this->cursoB))->assertOk();
+        // Con el piso mínimo no ve la nómina (PERM-10): el curso lo lleva a lo
+        // que sí abre como profesor del curso, el programa.
+        $this->actingAs($this->colegiadoPuro)->get(route('docente.cursos.show', $this->cursoB))
+            ->assertRedirect("/docente/cursos/{$this->cursoB->id_curso}/programa");
+        $this->actingAs($this->colegiadoPuro)->get(route('docente.cursos.programa.show', $this->cursoB))->assertOk();
         $this->actingAs($this->colegiadoPuro)->get(route('docente.cursos.show', $this->cursoA))->assertForbidden();
     }
 

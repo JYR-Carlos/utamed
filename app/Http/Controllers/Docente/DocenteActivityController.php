@@ -36,6 +36,7 @@ use App\Services\Agenda\LecturaAgendaService;
 use App\Services\Archive\Handlers\ActivityArchiveHandler;
 use App\Services\Docente\ConversacionDocenteService;
 use App\Services\Docente\NombreUsuario;
+use App\Services\Docente\SeccionesCurso;
 use App\Services\FotoIntranetService;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
@@ -137,7 +138,7 @@ class DocenteActivityController extends Controller
      */
     public function show(Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         return Inertia::render('docente/Actividades', $this->propsListaActividades($curso));
     }
@@ -816,7 +817,7 @@ class DocenteActivityController extends Controller
     public function descargarEnunciado(Curso $curso, Actividad $actividad)
     {
         $actividad->load('componente');
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
         $this->assertActividadDeCurso($curso, $actividad);
 
         Log::info('[DocenteActivity::descargarEnunciado] Solicitud', [
@@ -859,7 +860,7 @@ class DocenteActivityController extends Controller
      */
     public function actividadesJson(Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         $actividades = Actividad::whereHas('componente', fn($q) => $q->where('id_curso', $curso->id_curso))
             ->orderBy('fecha_limite', 'asc')
@@ -991,7 +992,7 @@ class DocenteActivityController extends Controller
      */
     public function showEvaluacion(Curso $curso, Actividad $actividad)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
         $this->assertActividadDeCurso($curso, $actividad);
         // La hoja de la actividad la abre quien tenga cualquier tarea sobre ella:
         // evaluar, gestionar grupos, dar feedback o descargar entregas. Antes sólo
@@ -1224,7 +1225,7 @@ class DocenteActivityController extends Controller
      */
     public function agendaGrupo(Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
         $this->assertActividadDeCurso($curso, $actividad);
 
         $actividad->load(['componente', 'unidad']);
@@ -1262,7 +1263,7 @@ class DocenteActivityController extends Controller
      */
     public function storeRubrica(Request $request, Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         $actividad = Actividad::findOrFail($request->integer('id_actividad'));
         $this->assertActividadDeCurso($curso, $actividad);
@@ -1463,7 +1464,7 @@ class DocenteActivityController extends Controller
      */
     public function eliminarGrupo(Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
 
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_ELIMINAR, Permissions::ACTIVIDADES_EVALUAR);
@@ -1506,7 +1507,7 @@ class DocenteActivityController extends Controller
      */
     public function quitarEstudianteDeGrupo(Curso $curso, Actividad $actividad, int $grupo, int $estudiante)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
 
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_EDITAR, Permissions::ACTIVIDADES_EVALUAR);
@@ -1551,7 +1552,7 @@ class DocenteActivityController extends Controller
      */
     public function updateIntegrante(Request $request, Curso $curso, Actividad $actividad, int $grupo, IntegranteGrupo $asignado)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
         // Las décimas cambian la nota individual: es calificar, no gestionar
         // grupos (antes bastaba `actividades/grupos:editar`).
@@ -1617,7 +1618,7 @@ class DocenteActivityController extends Controller
      */
     public function recalcularNotasIndividuales(Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad);
 
@@ -1662,7 +1663,7 @@ class DocenteActivityController extends Controller
      */
     public function updateGrupo(Request $request, Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_EDITAR, Permissions::ACTIVIDADES_EVALUAR);
 
@@ -1686,7 +1687,7 @@ class DocenteActivityController extends Controller
      */
     public function crearGrupo(Request $request, Curso $curso, Actividad $actividad)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
 
         // Verificar que la actividad pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
@@ -1777,7 +1778,7 @@ class DocenteActivityController extends Controller
      */
     public function agregarEstudianteAGrupo(Request $request, Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
 
         // Verificar que la actividad pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
@@ -1841,7 +1842,7 @@ class DocenteActivityController extends Controller
      */
     public function gruposPorActividad(Curso $curso, Actividad $actividad)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
 
         // Verificar que la actividad pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
@@ -1881,7 +1882,7 @@ class DocenteActivityController extends Controller
      */
     public function gruposDeActividadOrigen(Curso $curso, Actividad $actividad, Actividad $origen)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_CREAR, Permissions::ACTIVIDADES_EVALUAR);
 
@@ -1933,7 +1934,7 @@ class DocenteActivityController extends Controller
      */
     public function copiarGruposDeActividad(Request $request, Curso $curso, Actividad $actividad, CopiaGruposService $copia)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
 
         // Verificar que la actividad actual pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
@@ -1993,7 +1994,7 @@ class DocenteActivityController extends Controller
      */
     public function copiarGruposAOtras(Request $request, Curso $curso, Actividad $actividad, CopiaGruposService $copia)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('entrar', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPermisoEnActividad($curso, $actividad, [
             Permissions::ACTIVIDADES_GRUPOS_VER,
@@ -2048,7 +2049,7 @@ class DocenteActivityController extends Controller
      */
     public function entregasPorActividad(Curso $curso, Actividad $actividad)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         // Verificar que la actividad pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
@@ -2069,7 +2070,7 @@ class DocenteActivityController extends Controller
      */
     public function entregasPorGrupo(Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         // Verificar que la actividad pertenece a este curso
         $this->assertActividadDeCurso($curso, $actividad);
@@ -2142,7 +2143,7 @@ class DocenteActivityController extends Controller
      */
     public function descargarEntrega(Request $request, Curso $curso, Actividad $actividad, int $grupo, Agenda $agenda)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS, Permissions::ACTIVIDADES_EVALUAR);
 
@@ -2188,7 +2189,7 @@ class DocenteActivityController extends Controller
      */
     public function showMensajesCurso(Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         // Estudiantes inscritos en el curso (vía inscripcion_componente)
         $estudiantes = DB::table('curso.inscripcion_componente as ic')
@@ -2304,7 +2305,7 @@ class DocenteActivityController extends Controller
      */
     public function mensajesEstudiante(Curso $curso, int $idEstudiante)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         // Verificar que el estudiante esté inscrito en el curso
         $inscrito = InscripcionCurso::where('id_curso', $curso->id_curso)
@@ -2347,7 +2348,7 @@ class DocenteActivityController extends Controller
      */
     public function storeEvaluacion(Request $request, Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad);
@@ -2509,7 +2510,7 @@ class DocenteActivityController extends Controller
      */
     public function enviarFeedback(Request $request, Curso $curso, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         $validated = $request->validate([
             'mensaje' => 'required|string|max:2000',
@@ -2551,7 +2552,7 @@ class DocenteActivityController extends Controller
      */
     public function mensajesGrupo(Curso $curso, Actividad $actividad, int $grupo)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         // Verificar que la actividad pertenece al curso
         $this->assertActividadDeCurso($curso, $actividad);

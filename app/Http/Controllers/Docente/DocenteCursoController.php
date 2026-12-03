@@ -15,6 +15,7 @@ use App\Models\Usuario\Permiso;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Models\Usuario\UsuarioPermisoEspecial;
 use App\Services\Authorization\PermissionValidator;
+use App\Services\Docente\SeccionesCurso;
 use App\Services\FotoIntranetService;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
@@ -136,11 +137,26 @@ class DocenteCursoController extends Controller
      */
     public function show(Curso $curso)
     {
-        // Verificar que el docente tenga acceso al curso usando la Policy
-        $this->authorize('viewPrograma', $curso);
+        // Entra quien tenga alguna sección del curso abierta.
+        $this->authorize('entrar', $curso);
 
         /** @var Usuario $user */
         $user = Auth::user();
+        $secciones = app(SeccionesCurso::class);
+
+        // Esta página es la nómina y, como vista suya, el pase de lista. Quien
+        // no tiene ninguno de los dos va a la primera sección que sí tiene
+        // (el delegado de «calificar», a Actividades).
+        if (!$secciones->permite($user, $curso, SeccionesCurso::ESTUDIANTES)
+            && !$secciones->permite($user, $curso, SeccionesCurso::ASISTENCIA)) {
+            return redirect($secciones->primera($user, $curso));
+        }
+
+        // Qué se ve de cada componente: nómina, notas y pendientes, asistencia.
+        // Lo que no se ve tampoco viaja a la página.
+        $vista = $secciones->porComponente($user, $curso);
+        $ve = fn ($idComponente, string $que): bool => $vista[(int) $idComponente][$que] ?? false;
+
         // Null para quien trabaja aquí sólo por permisos (ayudante, delegado).
         $idDocente = $user->docente?->id_docente;
 
@@ -162,9 +178,14 @@ class DocenteCursoController extends Controller
         $esTitularCurso = $idDocente !== null && $curso->id_docente_titular === $idDocente;
 
         // Componentes que dicta; o, si no dicta ninguno y no es el titular,
-        // los que le abren sus permisos (ayudante, delegado).
+        // los que le abren sus permisos (ayudante, delegado). De ellos, los
+        // que puede ver aquí: su nómina o su asistencia.
+        $idsPropios = array_filter(
+            app(\App\Services\Docente\AccesoPortalDocente::class)->idsComponentesPropios($user, $curso),
+            fn ($id) => $ve($id, 'nomina') || $ve($id, 'asistencia'),
+        );
         $misComponentes = $curso->componentes()
-            ->whereIn('id_componente', app(\App\Services\Docente\AccesoPortalDocente::class)->idsComponentesPropios($user, $curso))
+            ->whereIn('id_componente', $idsPropios)
             ->with([
                 'tipoComponente',
                 'docenteComponentes' => fn ($q) => $q->orderBy('id_docente_componente'),
@@ -175,10 +196,10 @@ class DocenteCursoController extends Controller
 
         $fotoIntranet = app(FotoIntranetService::class);
 
-        // Estudiantes inscritos en esos componentes
+        // Estudiantes inscritos en los componentes cuya nómina ve.
         $misEstudiantes = \App\Models\Curso\InscripcionComponente::whereIn(
                 'id_componente',
-                $misComponentes->pluck('id_componente')
+                $misComponentes->pluck('id_componente')->filter(fn ($id) => $ve($id, 'nomina'))
             )
             ->with(['estudiante.usuario', 'componente.tipoComponente'])
             ->get()
@@ -209,7 +230,10 @@ class DocenteCursoController extends Controller
         // `curso.asistencia` = un estudiante en una sesión implícita
         // (dia + hora_inicio + hora_fin), así que basta contar filas para
         // saber cuántas sesiones tuvo y en cuántas estuvo presente.
-        $inscripcionIds = $misEstudiantes->pluck('id_inscripcion_componente')->all();
+        $inscripcionIds = $misEstudiantes
+            ->filter(fn ($e) => $ve($e['id_componente'], 'asistencia'))
+            ->pluck('id_inscripcion_componente')
+            ->all();
 
         $asistenciaPorInscripcion = empty($inscripcionIds)
             ? collect()
@@ -222,25 +246,36 @@ class DocenteCursoController extends Controller
                 ->get()
                 ->keyBy('id_inscripcion_componente');
 
-        $pendientes = $this->pendientesPorEstudiante($misComponentes->pluck('id_componente'));
+        $pendientes = $this->pendientesPorEstudiante(
+            $misComponentes->pluck('id_componente')->filter(fn ($id) => $ve($id, 'notas'))->values()
+        );
 
-        $misEstudiantes = $misEstudiantes->map(function ($e) use ($asistenciaPorInscripcion, $pendientes) {
-            $fila = $asistenciaPorInscripcion->get($e['id_inscripcion_componente']);
-            $e['asistencia'] = [
-                'presentes' => (int) ($fila->presentes ?? 0),
-                'total'     => (int) ($fila->total ?? 0),
-            ];
-            $e['pendientes'] = $pendientes[$e['id_componente']][$e['estudiante']['id_estudiante']]
-                ?? ['por_revisar' => 0, 'no_entrego' => 0];
+        // Sin permiso de notas no viajan la nota ni los pendientes; sin el de
+        // asistencia, tampoco la asistencia.
+        $misEstudiantes = $misEstudiantes->map(function ($e) use ($asistenciaPorInscripcion, $pendientes, $ve) {
+            if ($ve($e['id_componente'], 'asistencia')) {
+                $fila = $asistenciaPorInscripcion->get($e['id_inscripcion_componente']);
+                $e['asistencia'] = [
+                    'presentes' => (int) ($fila->presentes ?? 0),
+                    'total'     => (int) ($fila->total ?? 0),
+                ];
+            }
+            if ($ve($e['id_componente'], 'notas')) {
+                $e['pendientes'] = $pendientes[$e['id_componente']][$e['estudiante']['id_estudiante']]
+                    ?? ['por_revisar' => 0, 'no_entrego' => 0];
+            } else {
+                unset($e['nota_componente']);
+            }
 
             return $e;
         });
 
         // Nº de sesiones registradas por componente (conteo directo sobre curso.clase).
-        $sesionesPorComponente = $misComponentes->isEmpty()
+        $idsConAsistencia = $misComponentes->pluck('id_componente')->filter(fn ($id) => $ve($id, 'asistencia'));
+        $sesionesPorComponente = $idsConAsistencia->isEmpty()
             ? collect()
             : DB::table('curso.clase')
-                ->whereIn('id_componente', $misComponentes->pluck('id_componente'))
+                ->whereIn('id_componente', $idsConAsistencia)
                 ->groupBy('id_componente')
                 ->selectRaw('id_componente, COUNT(*) AS sesiones')
                 ->pluck('sesiones', 'id_componente');
@@ -254,9 +289,15 @@ class DocenteCursoController extends Controller
             'total_estudiantes' => $misEstudiantes->where('id_componente', $c->id_componente)->count(),
             'total_sesiones'  => (int) ($sesionesPorComponente[$c->id_componente] ?? 0),
             // Mínimo de asistencia (0–100): la ficha marca a quien queda bajo él.
-            'porcentaje_asistencia_obligatoria' => $c->porcentaje_asistencia_obligatoria !== null
+            'porcentaje_asistencia_obligatoria' => $ve($c->id_componente, 'asistencia') && $c->porcentaje_asistencia_obligatoria !== null
                 ? (float) $c->porcentaje_asistencia_obligatoria
                 : null,
+            // Qué partes de la página se dibujan para este componente.
+            'puede' => [
+                'nomina'     => $ve($c->id_componente, 'nomina'),
+                'notas'      => $ve($c->id_componente, 'notas'),
+                'asistencia' => $ve($c->id_componente, 'asistencia'),
+            ],
         ]);
 
         // --- Datos adicionales para el titular ---
@@ -336,10 +377,12 @@ class DocenteCursoController extends Controller
                 'total_estudiantes' => $totalEstudiantes,
                 // «Mensajería · N sin leer» en la cabecera: mismo criterio que el
                 // dashboard (difusiones y sus propias conversaciones de curso.mensaje).
-                'mensajes_sin_leer' => array_sum(app(\App\Services\MensajeriaService::class)->noLeidosPorComponente(
-                    $misComponentes->pluck('id_componente')->map(fn ($id) => (int) $id)->all(),
-                    $user->id_usuario,
-                )),
+                'mensajes_sin_leer' => $secciones->permite($user, $curso, SeccionesCurso::MENSAJES)
+                    ? array_sum(app(\App\Services\MensajeriaService::class)->noLeidosPorComponente(
+                        $misComponentes->pluck('id_componente')->map(fn ($id) => (int) $id)->all(),
+                        $user->id_usuario,
+                    ))
+                    : 0,
             ],
             'mis_componentes' => $misComponentesData->values(),
             'mis_estudiantes' => $misEstudiantes->values(),
@@ -463,7 +506,7 @@ class DocenteCursoController extends Controller
      */
     public function biblioteca(Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::BIBLIOTECA]);
 
         $programa = Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
@@ -660,14 +703,19 @@ class DocenteCursoController extends Controller
      */
     public function gestion(Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::GESTION]);
 
         /** @var Usuario $user */
         $user = Auth::user();
         $idDocente = $user->docente?->id_docente;
-        $programa = \App\Models\Curso\Programa::where('id_curso', $curso->id_curso)
-            ->where('es_actual', true)
-            ->first();
+        // Cada tarjeta, con la misma pregunta que hace la pantalla a la que
+        // lleva: docentes() pide manageTeam; la delegación, algún permiso de la
+        // matriz delegable; los grupos, alguno de grupos (o evaluar); el
+        // syllabus, escribir el programa.
+        $tarjetas = app(SeccionesCurso::class)->gestion($user, $curso);
+        $programa = $tarjetas['syllabus']
+            ? \App\Models\Curso\Programa::where('id_curso', $curso->id_curso)->where('es_actual', true)->first()
+            : null;
 
         return Inertia::render('docente/Gestion', [
             'curso' => [
@@ -675,16 +723,10 @@ class DocenteCursoController extends Controller
                 'nombre' => $curso->nombre,
                 'etiqueta' => $curso->etiqueta(),
                 'es_titular_curso' => $idDocente !== null && $curso->id_docente_titular === $idDocente,
-                // Las mismas preguntas que hacen las pantallas a las que llevan
-                // (docentes() pide manageTeam; la delegación, algún permiso de la
-                // matriz delegable en el curso o en un componente). Antes ambas
-                // tarjetas se mostraban sólo al titular.
-                'puede_gestionar_equipo' => $user->can('manageTeam', $curso),
-                'puede_delegar' => app(PermissionValidator::class)->hasAnyDelegableInCourse(
-                    $user,
-                    $curso,
-                    \App\Support\CoursePermissionGraph::delegableSlugs()
-                ),
+                'puede_gestionar_equipo' => $tarjetas['equipo'],
+                'puede_delegar' => $tarjetas['delegacion'],
+                'puede_grupos' => $tarjetas['grupos'],
+                'puede_syllabus' => $tarjetas['syllabus'],
             ],
             'programa' => $programa ? array_merge(
                 ['estado' => $programa->estado],
@@ -702,7 +744,12 @@ class DocenteCursoController extends Controller
      */
     public function evaluacionEstudiante(Curso $curso, int $componente, int $estudiante)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::ESTUDIANTES]);
+
+        // La pestaña «Evaluación» de la ficha son notas: pide ver la nómina
+        // y las notas de ese componente, igual que la columna Promedio.
+        $vista = app(SeccionesCurso::class)->porComponente(Auth::user(), $curso)[$componente] ?? [];
+        abort_unless(($vista['nomina'] ?? false) && ($vista['notas'] ?? false), 403, 'No tienes acceso a las notas de este componente.');
 
         // Mismo alcance que la pestaña Estudiantes: los componentes propios
         // (los que dicta o, para el ayudante o delegado, los de sus permisos).
@@ -768,14 +815,22 @@ class DocenteCursoController extends Controller
      */
     public function gestionGrupos(Request $request, Curso $curso)
     {
-        $this->authorize('viewPrograma', $curso);
+        $this->authorize('verSeccion', [$curso, SeccionesCurso::GESTION]);
+        abort_unless(
+            app(SeccionesCurso::class)->gestion($request->user(), $curso)['grupos'],
+            403,
+            'No tienes acceso a los grupos de este curso.'
+        );
 
+        // Sólo las actividades donde puede ver o armar grupos.
         $actividades = \App\Models\Agenda\Actividad::whereHas('componente', fn ($q) => $q->where('id_curso', $curso->id_curso))
             ->where('es_grupal', true)
             ->withCount('actividadAsignadaGrupos')
             ->with('componente')
             ->orderBy('fecha_limite')
-            ->get(['id_actividad', 'id_componente', 'nombre', 'fecha_limite', 'max_integrantes']);
+            ->get(['id_actividad', 'id_componente', 'nombre', 'fecha_limite', 'max_integrantes', 'id_contexto'])
+            ->filter(fn ($a) => $this->puedeEnActividad($request->user(), $curso, $a, SeccionesCurso::GRUPOS))
+            ->values();
 
         $elegida = $actividades->firstWhere('id_actividad', $request->integer('actividad')) ?? $actividades->first();
 
