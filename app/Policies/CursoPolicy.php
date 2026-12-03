@@ -6,6 +6,7 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseCursoPolicy;
+use App\Services\Docente\SeccionesCurso;
 use App\Services\SyllabusWizardPresenter;
 use App\Support\Permissions;
 use Illuminate\Support\Facades\Log;
@@ -96,6 +97,26 @@ class CursoPolicy extends BaseCursoPolicy
     }
 
     /**
+     * Abrir una sección del curso en el portal docente ({@see SeccionesCurso}).
+     * El alumno inscrito no llega aquí: lo corta el middleware
+     * `curso_no_inscrito` de las rutas docentes.
+     */
+    public function verSeccion(Usuario $user, Curso $curso, string $seccion): bool
+    {
+        return app(SeccionesCurso::class)->permite($user, $curso, $seccion);
+    }
+
+    /**
+     * Entrar al curso: tener al menos una sección abierta. Lo piden los
+     * endpoints que comparten varias secciones y ya revisan su propio
+     * permiso sobre la actividad (los de grupos, por ejemplo).
+     */
+    public function entrar(Usuario $user, Curso $curso): bool
+    {
+        return app(SeccionesCurso::class)->de($user, $curso) !== [];
+    }
+
+    /**
      * Abrir y descargar los archivos subidos a la Biblioteca del curso.
      *
      * Los abre el alumno inscrito en el curso, con la misma regla que le abre
@@ -126,37 +147,18 @@ class CursoPolicy extends BaseCursoPolicy
     }
 
     /**
-     * Determina si el usuario puede acceder a la vista y recursos de lectura del curso.
+     * Leer el programa (syllabus) del curso y su bibliografía: algún permiso
+     * del programa o `cursos:ver` ({@see SeccionesCurso::LEER_PROGRAMA}), o
+     * ser profesor del curso.
      *
-     * Valida permisos efectivos sobre el curso (`CURSOS_VER`, `CURSOS_PROGRAMAS_VER_TODOS`,
-     * `CURSOS_PROGRAMAS_VER_ULTIMO`, `ACTIVIDADES_VER`) o sobre al menos un componente
-     * del curso (`COMPONENTES_VER`, `ACTIVIDADES_VER`).
+     * Antes era la llave de todo el curso docente y abría también con
+     * `actividades:ver` o `componentes:ver`; ahora cada sección del curso pide
+     * la suya ({@see verSeccion()}) y ésta es sólo la del programa.
      */
     public function viewPrograma(Usuario $user, Curso $curso): bool
     {
-        $validator = $this->validator();
-
-        if ($validator->isSuperAdmin($user)) {
+        if (app(SeccionesCurso::class)->permite($user, $curso, SeccionesCurso::PROGRAMA)) {
             return true;
-        }
-
-        foreach ([
-            Permissions::CURSOS_VER,
-            Permissions::CURSOS_PROGRAMAS_VER_TODOS,
-            Permissions::CURSOS_PROGRAMAS_VER_ULTIMO,
-            Permissions::ACTIVIDADES_VER,
-        ] as $permisoCurso) {
-            if ($validator->validate($user, $permisoCurso, $curso)) {
-                return true;
-            }
-        }
-
-        $curso->loadMissing('componentes');
-        foreach ($curso->componentes as $componente) {
-            if ($validator->validate($user, Permissions::COMPONENTES_VER, $componente)
-                || $validator->validate($user, Permissions::ACTIVIDADES_VER, $componente)) {
-                return true;
-            }
         }
 
         if ($user->docente) {

@@ -11,6 +11,8 @@ use App\Services\Authorization\GlobalContextService;
 use App\Services\Authorization\PermissionCache;
 use App\Services\Authorization\PermissionValidator;
 use App\Services\ContextResolver;
+use App\Services\Docente\AccesoPortalDocente;
+use App\Services\Docente\SeccionesCurso;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -41,24 +43,27 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Una instancia por petición HTTP: la puerta del portal, el menú
-        // lateral y el controlador piden los mismos cursos y la consulta se
-        // hace una vez. Se cuelga de la Request y no de `scoped()` porque
-        // Laravel sólo vacía los scoped entre trabajos de cola, no entre
-        // peticiones (en los tests, varias peticiones comparten la app).
-        $this->app->bind(\App\Services\Docente\AccesoPortalDocente::class, function ($app) {
-            $nueva = fn () => new \App\Services\Docente\AccesoPortalDocente($app->make(PermissionValidator::class));
+        // lateral, la policy y el controlador piden los mismos cursos y
+        // secciones, y la consulta se hace una vez. Se cuelga de la Request y
+        // no de `scoped()` porque Laravel sólo vacía los scoped entre trabajos
+        // de cola, no entre peticiones (en los tests, varias peticiones
+        // comparten la app).
+        foreach ([AccesoPortalDocente::class, SeccionesCurso::class] as $clase) {
+            $this->app->bind($clase, function ($app) use ($clase) {
+                $nueva = fn () => new $clase($app->make(PermissionValidator::class));
 
-            if (!$app->bound('request')) {
-                return $nueva();
-            }
+                if (!$app->bound('request')) {
+                    return $nueva();
+                }
 
-            $atributos = $app['request']->attributes;
-            if (!$atributos->has(\App\Services\Docente\AccesoPortalDocente::class)) {
-                $atributos->set(\App\Services\Docente\AccesoPortalDocente::class, $nueva());
-            }
+                $atributos = $app['request']->attributes;
+                if (!$atributos->has($clase)) {
+                    $atributos->set($clase, $nueva());
+                }
 
-            return $atributos->get(\App\Services\Docente\AccesoPortalDocente::class);
-        });
+                return $atributos->get($clase);
+            });
+        }
     }
 
     /**

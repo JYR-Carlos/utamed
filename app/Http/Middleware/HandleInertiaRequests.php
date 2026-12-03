@@ -273,6 +273,15 @@ class HandleInertiaRequests extends Middleware
                     : [],
             ],
 
+            // SECCIONES DEL CURSO abierto en el portal docente (PERM-10): las
+            // pestañas de la cabecera del curso y las del menú lateral dibujan
+            // sólo éstas. Null fuera de una página docente de un curso.
+            'secciones_curso' => $isNavigationRequest && $user
+                ? fn () => $request->routeIs('docente.*') && $request->route('curso') instanceof \App\Models\Curso\Curso
+                    ? app(\App\Services\Docente\SeccionesCurso::class)->de($user, $request->route('curso'))
+                    : null
+                : null,
+
             // STATE: Estado persistente de UI (ej: sidebar abierto/cerrado)
             // Solo en GET requests (navegación)
             'sidebarOpen' => $isNavigationRequest

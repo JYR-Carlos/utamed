@@ -132,8 +132,13 @@ class TraspasoPermisosFrontendTest extends TestCase
             ]);
         }
 
-        // Dar cursos:ver al colegiado en el curso para poder abrir el detalle del curso
+        // Dar cursos:ver al colegiado en el curso y la nómina de sus dos
+        // componentes: desde PERM-10 la ficha del curso (Estudiantes) pide
+        // componentes/inscripciones:ver, no basta con ver el curso.
         $this->crearUpe($this->colegiado->id_usuario, Permissions::CURSOS_VER, $this->curso->id_contexto, true);
+        foreach ([$this->comp1, $this->comp2] as $comp) {
+            $this->crearUpe($this->colegiado->id_usuario, Permissions::COMPONENTES_INSCRIPCIONES_VER, $comp->id_contexto, true);
+        }
         app(PermissionCache::class)->olvidarUsuario($this->colegiado->id_usuario);
     }
 
