@@ -380,7 +380,7 @@ Route::get('docente/perfil-incompleto', [DashboardController::class, 'perfilInco
     ->name('docente.perfil-incompleto');
 
 // Docente Routes
-Route::prefix('docente')->middleware(['auth', 'is_docente', 'curso.abierto'])->name('docente.')->group(function () {
+Route::prefix('docente')->middleware(['auth', 'is_docente', 'curso_no_inscrito', 'curso.abierto'])->name('docente.')->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('perfil', [DocentePerfilController::class, 'show'])->name('perfil');
     Route::prefix('jefe-carrera')->name('jefe-carrera.')->group(function () {
@@ -680,7 +680,7 @@ Route::prefix('estudiante')
     });
 
 // Ayudante Routes
-Route::prefix('ayudante')->middleware(['auth', 'is_ayudante', 'curso.abierto'])->name('ayudante.')->group(function () {
+Route::prefix('ayudante')->middleware(['auth', 'is_ayudante', 'curso_no_inscrito', 'curso.abierto'])->name('ayudante.')->group(function () {
     Route::get('dashboard', [App\Http\Controllers\Ayudante\DashboardController::class, 'index'])->name('dashboard');
     Route::get('cursos', [App\Http\Controllers\Ayudante\CourseController::class, 'index'])->name('cursos.index');
 

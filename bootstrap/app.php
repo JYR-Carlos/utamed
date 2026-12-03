@@ -58,6 +58,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'is_estudiante' => \App\Http\Middleware\IsStudent::class,
             'is_ayudante' => \App\Http\Middleware\IsAyudante::class,
             'curso.abierto' => \App\Http\Middleware\EnsureCursoAbierto::class,
+            'curso_no_inscrito' => \App\Http\Middleware\NoGestionaCursoInscrito::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
