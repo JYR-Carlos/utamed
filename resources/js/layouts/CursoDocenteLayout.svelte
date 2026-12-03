@@ -2,8 +2,8 @@
     /**
      * Carcasa de las páginas de un curso del docente: la misma de DocenteLayout
      * con la cabecera del curso fija arriba (código, grupo y semestre; nombre
-     * de la asignatura) y las seis pestañas Programa · Estudiantes ·
-     * Actividades · Mensajes · Biblioteca · Gestión.
+     * de la asignatura) y las pestañas Programa · Estudiantes · Actividades ·
+     * Mensajes · Biblioteca · Gestión que quien mira puede abrir.
      *
      * Los textos de la cabecera salen de los cursos del docente que ya viajan
      * en cada página (auth.docente_courses), así cada página sólo dice qué
@@ -50,7 +50,8 @@
             : undefined,
     );
 
-    const secciones = $derived(seccionesCurso(idCurso));
+    // Sólo las secciones que el servidor abre a quien mira (PERM-10).
+    const secciones = $derived(seccionesCurso(idCurso, $page.props.secciones_curso as string[] | null | undefined));
 
     const breadcrumbs = $derived([
         { title: 'Mis cursos', href: '/docente/cursos' },

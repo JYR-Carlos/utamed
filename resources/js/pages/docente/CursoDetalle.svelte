@@ -10,12 +10,16 @@
    *
    * El gobierno del curso (equipo, permisos, componentes) vive en la pestaña
    * Gestión; las actividades, en la suya.
+   *
+   * Cada componente trae qué se puede ver de él (`puede`, PERM-10): la
+   * nómina, las notas y pendientes, la asistencia. Sin nómina pero con
+   * asistencia, la página es sólo el pase de lista.
    */
   import { page, router } from '@inertiajs/svelte';
   import { ArrowLeft, Search, UserCheck } from 'lucide-svelte';
   import CursoDocenteLayout from '@/layouts/CursoDocenteLayout.svelte';
   import { btnSecundario, campo, chip, cuerpo, tarjeta, tarjetaCabecera, titulo, tono } from '@/lib/inst';
-  import { hasPermissionInContext, type PermissionItem } from '@/services/permissionValidator';
+  import type { PermissionItem } from '@/services/permissionValidator';
   import type { SidebarCourse } from '@/types';
   import EstudianteDetalleModal from './components/EstudianteDetalleModal.svelte';
   import AsistenciaPanel from './components/AsistenciaPanel.svelte';
@@ -30,13 +34,15 @@
     total_estudiantes: number;
     total_sesiones: number;
     porcentaje_asistencia_obligatoria?: number | null;
+    /** Qué se dibuja de este componente; lo decide el servidor por permiso. */
+    puede?: { nomina: boolean; notas: boolean; asistencia: boolean };
   }
 
   interface EstudianteComponente {
     id_inscripcion_componente: number;
     id_componente: number;
     tipo_componente: string;
-    nota_componente: number | null;
+    nota_componente?: number | null;
     asistencia?: { presentes: number; total: number };
     pendientes?: { por_revisar: number; no_entrego: number };
     estudiante: {
@@ -104,10 +110,14 @@
   });
 
   const componenteActual = $derived(mis_componentes.find((c) => c.id_componente === componenteActivo) ?? null);
+  const puede = $derived(componenteActual?.puede ?? { nomina: true, notas: true, asistencia: true });
   // El pase de lista exige `componentes/asistencia:ver` en el componente (lo
   // mismo que pide el servidor); estar asignado al componente no basta.
-  const puedeVerAsistencia = $derived(
-    hasPermissionInContext(curso.userPermissionsByComponent, componenteActivo, 'componentes/asistencia:ver'),
+  const puedeVerAsistencia = $derived(puede.asistencia);
+  // Sin la nómina del componente sólo queda su pase de lista.
+  const enAsistencia = $derived(vistaAsistencia || !puede.nomina);
+  const puedeMensajear = $derived(
+    ($page.props.secciones_curso as string[] | null | undefined)?.includes('mensajes') ?? true,
   );
   const estudiantesActivos = $derived(mis_estudiantes.filter((e) => e.id_componente === componenteActivo));
 
@@ -133,7 +143,7 @@
 </script>
 
 <svelte:head>
-  <title>Estudiantes · {curso.etiqueta ?? curso.nombre} | UTAmed</title>
+  <title>{enAsistencia ? 'Asistencia' : 'Estudiantes'} · {curso.etiqueta ?? curso.nombre} | UTAmed</title>
 </svelte:head>
 
 <CursoDocenteLayout idCurso={curso.id_curso} seccion="estudiantes" nombre={curso.etiqueta ?? curso.nombre}>
@@ -146,11 +156,13 @@
     {:else}
       <section aria-labelledby="t-inscritos" class="{tarjeta} overflow-hidden">
         <div class={tarjetaCabecera}>
-          {#if vistaAsistencia}
-            <button type="button" class="{btnSecundario} min-h-9 px-3 text-[13px]" onclick={() => cambiarVista(false)}>
-              <ArrowLeft size={15} aria-hidden="true" />
-              Estudiantes
-            </button>
+          {#if enAsistencia}
+            {#if puede.nomina}
+              <button type="button" class="{btnSecundario} min-h-9 px-3 text-[13px]" onclick={() => cambiarVista(false)}>
+                <ArrowLeft size={15} aria-hidden="true" />
+                Estudiantes
+              </button>
+            {/if}
             <h2 id="t-inscritos" class="{titulo} m-0 text-[17px] leading-[22px]">Asistencia</h2>
           {:else}
             <h2 id="t-inscritos" class="{titulo} m-0 text-[17px] leading-[22px]">Estudiantes inscritos</h2>
@@ -160,14 +172,14 @@
             <ComponentePills
               componentes={mis_componentes}
               {componenteActivo}
-              mostrarContador={!vistaAsistencia}
+              mostrarContador={!enAsistencia}
               onSelect={(id) => {
                 componenteActivo = id;
                 busqueda = '';
               }}
             />
           {/if}
-          {#if !vistaAsistencia}
+          {#if !enAsistencia}
             <label class="relative ml-auto w-full sm:w-[280px]">
               <span class="sr-only">Buscar estudiante</span>
               <Search
@@ -186,7 +198,7 @@
           {/if}
         </div>
 
-        {#if vistaAsistencia}
+        {#if enAsistencia}
           <div class="p-4.5">
             {#if componenteActivo !== null && !puedeVerAsistencia}
               <p class="m-0 py-6 text-center text-inst-ink-2">
@@ -215,6 +227,8 @@
               minAsistencia={componenteActual?.porcentaje_asistencia_obligatoria ?? null}
               onDetalle={(item) => abrirFicha(item as EstudianteComponente)}
               inicial={busqueda ? null : 8}
+              verNotas={puede.notas}
+              verAsistencia={puede.asistencia}
             />
           {/key}
         {/if}
@@ -228,6 +242,9 @@
       estudiante={estudianteSeleccionado}
       idCurso={curso.id_curso}
       cursoEtiqueta={codigoCurso}
+      verNotas={puede.notas}
+      verAsistencia={puede.asistencia}
+      {puedeMensajear}
       onCerrar={() => {
         modalEstudiante = false;
         estudianteSeleccionado = null;

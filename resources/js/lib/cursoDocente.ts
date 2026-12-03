@@ -14,9 +14,18 @@ export interface EnlaceSeccion {
     href: string;
 }
 
-export function seccionesCurso(idCurso: number | string): EnlaceSeccion[] {
+/**
+ * Las pestañas del curso. Con `abiertas` (el prop compartido `secciones_curso`,
+ * que calcula el servidor según los permisos de quien mira) quedan sólo las
+ * que puede abrir: el curso es una casa y cada sección una habitación con su
+ * propia llave. Sin él se dibujan todas; el servidor igual cierra las demás.
+ *
+ * La asistencia es una vista de Estudiantes, no una pestaña: quien sólo pasa
+ * lista ve esa pestaña como «Asistencia» y entra directo al pase de lista.
+ */
+export function seccionesCurso(idCurso: number | string, abiertas?: readonly string[] | null): EnlaceSeccion[] {
     const base = `/docente/cursos/${idCurso}`;
-    return [
+    const todas: EnlaceSeccion[] = [
         { id: 'programa', label: 'Programa', href: `${base}/programa` },
         { id: 'estudiantes', label: 'Estudiantes', href: base },
         { id: 'actividades', label: 'Actividades', href: `${base}/actividades` },
@@ -24,6 +33,15 @@ export function seccionesCurso(idCurso: number | string): EnlaceSeccion[] {
         { id: 'biblioteca', label: 'Biblioteca', href: `${base}/biblioteca` },
         { id: 'gestion', label: 'Gestión', href: `${base}/gestion` },
     ];
+    if (!abiertas) return todas;
+
+    return todas.flatMap((s): EnlaceSeccion[] => {
+        if (abiertas.includes(s.id)) return [s];
+        if (s.id === 'estudiantes' && abiertas.includes('asistencia')) {
+            return [{ ...s, label: 'Asistencia', href: `${base}?vista=asistencia` }];
+        }
+        return [];
+    });
 }
 
 /**

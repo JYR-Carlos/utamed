@@ -653,7 +653,7 @@
         ? 'Esta actividad grupal todavía no tiene grupos.'
         : 'Todavía no hay estudiantes asignados a esta actividad.'}
     </span>
-    {#if actividad.es_grupal}
+    {#if actividad.es_grupal && actividad.puede.crear_grupos}
       <Link
         href="/docente/cursos/{curso.id_curso}/gestion/grupos?actividad={actividad.id_actividad}"
         class="{btnSecundario} {chico}">Gestión de grupos</Link
