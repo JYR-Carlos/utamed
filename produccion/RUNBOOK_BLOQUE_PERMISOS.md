@@ -193,6 +193,8 @@ especiales.
 
 - Un ayudante del equipo de un curso, aunque no tenga ficha docente, entra al
   portal docente y califica en ese curso (decisión de la Fase 2).
+- El titular ve a sus ayudantes en la matriz de delegación y les delega igual
+  que a un docente colegiado, uno por uno o en lote (PERM-13).
 - Cada pestaña del curso docente pide su propio permiso (PERM-10). Quien tenía
   un permiso suelto ve sólo la sección que le corresponde.
 - El alumno conserva la lectura de sus cursos terminados (APROBADO o
