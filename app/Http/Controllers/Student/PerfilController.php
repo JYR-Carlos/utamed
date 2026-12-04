@@ -45,8 +45,9 @@ class PerfilController extends Controller
         $user = Auth::user();
         $estudiante = $user->estudiante()->with('carrera')->firstOrFail();
 
+        // Los mismos que lista «Mis cursos»: los que cursa y los que terminó.
         $totalCursos = InscripcionCurso::where('id_estudiante', $estudiante->id_estudiante)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->count();
 
         $urlImagenPerfil = $this->fotoIntranet->getImagenPerfilURL($user->rut);

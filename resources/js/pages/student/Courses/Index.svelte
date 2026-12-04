@@ -22,6 +22,8 @@
     agno: number;
     tiene_programa: boolean;
     profesor: string;
+    /** INSCRITO mientras lo cursa; APROBADO o REPROBADO cuando terminó (sólo lectura). */
+    estado_inscripcion?: string;
   }
 
   interface Props {
@@ -75,6 +77,12 @@
     !c.profesor || c.profesor === '(sin docente asignado)' ? 'Sin docente asignado' : formatName(c.profesor);
   const codigo = (c: CursoAlumno) => c.cod_asignatura || c.cod_curso;
   const nombre = (c: CursoAlumno) => (c.asignatura_nombre && c.asignatura_nombre !== 'N/A' ? c.asignatura_nombre : c.nombre);
+  /** Cómo terminó el curso; null mientras se cursa. */
+  const RESULTADO: Record<string, { texto: string; tono: string }> = {
+    APROBADO: { texto: 'Aprobado', tono: tono.ok },
+    REPROBADO: { texto: 'Reprobado', tono: tono.neutro },
+  };
+  const resultado = (c: CursoAlumno) => RESULTADO[c.estado_inscripcion ?? ''] ?? null;
 </script>
 
 <StudentLayout {breadcrumbs}>
@@ -116,6 +124,7 @@
                 {@const plazo = proxima ? plazoDe(proxima) : null}
                 {@const sinLeer = noLeidos.get(c.id_curso) ?? 0}
                 {@const nVencidas = vencidasDelCurso(c.id_curso)}
+                {@const fin = resultado(c)}
                 <article
                   style={colorDe(c.id_curso)}
                   class="flex flex-col gap-2 rounded-xl border border-t-6 border-dm-linea border-t-(--curso) bg-dm-tarjeta p-4 lg:p-5"
@@ -127,7 +136,9 @@
                   <h3 class="text-lg leading-6 font-semibold">{nombre(c)}</h3>
                   <span class="text-[13px] leading-[18px] text-dm-ink-2">{docente(c)}</span>
                   <span class="mt-1 flex flex-wrap items-center gap-2">
-                    {#if nVencidas > 0}
+                    {#if fin}
+                      <span class="{pildora} {fin.tono}">{fin.texto} · sólo lectura</span>
+                    {:else if nVencidas > 0}
                       <Link href={hrefAtrasadas(c.id_curso)} class="{pildora} {tono.error} no-underline hover:underline">
                         <CircleAlert size={14} aria-hidden="true" />{textoVencidas(nVencidas)}
                       </Link>
@@ -136,7 +147,7 @@
                       <span class="{pildora} {plazo.urgente ? tono.warn : tono.neutro}">
                         <CalendarClock size={14} aria-hidden="true" />{plazo.texto}
                       </span>
-                    {:else if nVencidas === 0}
+                    {:else if nVencidas === 0 && !fin}
                       <span class="{pildora} {tono.neutro}">Nada por entregar esta semana</span>
                     {/if}
                     {#if sinLeer > 0}
@@ -188,6 +199,7 @@
                       <span aria-hidden="true" class="size-2 rounded-full bg-(--curso)"></span>{codigo(c)}
                     </span>
                     <span class="min-w-0 flex-1 text-[15px] font-semibold">{nombre(c)}</span>
+                    {#if resultado(c)}<span class="{pildora} {resultado(c)?.tono} shrink-0">{resultado(c)?.texto}</span>{/if}
                     <span class="shrink-0 text-[13px] leading-[18px] text-dm-ink-2 max-sm:basis-full">{docente(c)}</span>
                     <ChevronRight size={16} aria-hidden="true" class="shrink-0 text-dm-ink-3 max-sm:hidden" />
                   </Link>

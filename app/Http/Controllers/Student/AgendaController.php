@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Agenda\Agenda;
 use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Operaciones\Archivo;
+use App\Models\Usuario\Estudiante;
 use App\Services\Archive\ArchiveStorageResult;
 use Illuminate\Support\Facades\Log;
 use App\Models\Usuario\Usuario;
@@ -47,22 +48,13 @@ class AgendaController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
 
-        if (!$user->estudiante) {
-            abort(403, 'Usuario no es estudiante');
-        }
-
-        $estudiante = $user->estudiante;
+        $this->integranteQueEscribe($actividadAsignadaGrupo);
 
         // Validar inputs
         $validated = $request->validate([
             'tipo' => 'required|string|in:Consulta,Duda sobre Rúbrica,Otro',
             'mensaje' => 'required|string|max:5000',
         ]);
-
-        // Verificar que el estudiante pertenece a este grupo
-        $integrante = IntegranteGrupo::where('id_estudiante', $estudiante->id_estudiante)
-            ->where('id_actividad_asignada_grupo', $actividadAsignadaGrupo->id_actividad_asignada_grupo)
-            ->firstOrFail();
 
         // Crear la entrada en la agenda
         $agenda = Agenda::create([
@@ -87,21 +79,7 @@ class AgendaController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
 
-        if (!$user->estudiante) {
-            abort(403, 'Usuario no es estudiante');
-        }
-
-        $estudiante = $user->estudiante;
-
-        IntegranteGrupo::where(
-            'id_estudiante',
-            $estudiante->id_estudiante
-        )
-            ->where(
-                'id_actividad_asignada_grupo',
-                $actividadAsignadaGrupo->id_actividad_asignada_grupo
-            )
-            ->firstOrFail();
+        $this->integranteQueEscribe($actividadAsignadaGrupo);
 
         $actividad = $actividadAsignadaGrupo->actividad;
 
@@ -281,6 +259,43 @@ class AgendaController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * Quien escribe en la agenda del grupo (consulta, entrega o su retiro):
+     * un alumno integrante del grupo que cursa el curso de la actividad. Con
+     * el curso terminado, o con la inscripción retirada, suspendida o
+     * anulada, la agenda queda de sólo lectura (marcarla como leída sigue).
+     */
+    private function integranteQueEscribe(ActividadAsignadaGrupo $grupo): Estudiante
+    {
+        /** @var Usuario $user */
+        $user = Auth::user();
+        $estudiante = $user->estudiante;
+
+        if (!$estudiante) {
+            abort(403, 'Usuario no es estudiante');
+        }
+
+        IntegranteGrupo::where('id_estudiante', $estudiante->id_estudiante)
+            ->where('id_actividad_asignada_grupo', $grupo->id_actividad_asignada_grupo)
+            ->firstOrFail();
+
+        $idCurso = $grupo->actividad?->componente?->id_curso;
+        if ($idCurso === null) {
+            abort(404, 'El grupo no tiene una actividad asociada.');
+        }
+
+        $cursando = $estudiante->inscripcionCursos()
+            ->where('id_curso', $idCurso)
+            ->activa()
+            ->exists();
+
+        if (!$cursando) {
+            abort(403, 'Tu inscripción en este curso ya no está vigente: la agenda queda de sólo lectura.');
+        }
+
+        return $estudiante;
+    }
+
     /** Segundos dentro de los cuales un envío idéntico se considera el mismo. */
     private const VENTANA_ENVIO_REPETIDO = 10;
 
@@ -342,15 +357,7 @@ class AgendaController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
 
-        if (!$user->estudiante) {
-            abort(403, 'Usuario no es estudiante');
-        }
-
-        $estudiante = $user->estudiante;
-
-        IntegranteGrupo::where('id_estudiante', $estudiante->id_estudiante)
-            ->where('id_actividad_asignada_grupo', $actividadAsignadaGrupo->id_actividad_asignada_grupo)
-            ->firstOrFail();
+        $this->integranteQueEscribe($actividadAsignadaGrupo);
 
         // Validar que la entrega pertenezca al grupo especificado
         if ((int) $agenda->id_actividad_asignada_grupo !== (int) $actividadAsignadaGrupo->id_actividad_asignada_grupo) {

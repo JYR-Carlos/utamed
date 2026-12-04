@@ -106,6 +106,8 @@
       peso_bytes: number | null;
     } | null;
     equipo_docente?: Array<{ nombre: string; es_titular: boolean }>;
+    /** El curso terminó (APROBADO o REPROBADO): se lee todo, no se escribe ni se entrega. */
+    solo_lectura?: boolean;
   }
 
   let {
@@ -134,6 +136,7 @@
     resto_integrantes,
     archivo_enunciado = null,
     equipo_docente = [],
+    solo_lectura = false,
   }: Props = $props();
 
   const breadcrumbs: BreadcrumbItem[] = $derived([
@@ -241,7 +244,7 @@
     (ultima_nota !== null && ultima_nota !== undefined) || Boolean(ultima_evaluacion) || Boolean(ultimaEvaluacion),
   );
 
-  const puedeSubirArchivo = $derived(estado === 'ACTIVA' && entrega_obligatoria && !yaEvaluada);
+  const puedeSubirArchivo = $derived(!solo_lectura && estado === 'ACTIVA' && entrega_obligatoria && !yaEvaluada);
 
   // El momento de la página: con nota (sumativa) o evaluación (formativa) la
   // nota pasa arriba; si no, manda la entrega.
@@ -428,7 +431,7 @@
   // «Escribir a mi docente» / «Abrir y escribir»: Consultas con el campo del mensaje enfocado (OBS-41).
   let escribirAlAbrir = $state(false);
   function escribirADocente() {
-    escribirAlAbrir = true;
+    escribirAlAbrir = !solo_lectura;
     showAgendaModal = true;
   }
   // Cerrada, se olvida cómo se abrió: la próxima vez va al último mensaje.
@@ -615,7 +618,7 @@
       hrefMensajeria={`/estudiante/cursos/${id_curso}?seccion=mensajeria`}
       onSubir={abrirEntrega}
       onBorrar={handleBorrarEntrega}
-      onEscribirDocente={id_actividad_asignada_grupo ? escribirADocente : undefined}
+      onEscribirDocente={id_actividad_asignada_grupo && !solo_lectura ? escribirADocente : undefined}
     />
     {/if}
   </section>
@@ -797,6 +800,7 @@
               vista={agendaVista}
               onAbrir={escribirADocente}
               onVerRubrica={verRubricaDesdeAgenda}
+              soloLectura={solo_lectura}
             />
           {/if}
         </div>
@@ -827,7 +831,7 @@
     esGrupal={es_grupal}
     entregaPendiente={estaPorEntregar}
     irAMensaje={mensajePedido}
-    onEnviar={(mensaje) => handleGuardarEntrada({ tipo: 'Consulta', mensaje })}
+    onEnviar={solo_lectura ? undefined : (mensaje) => handleGuardarEntrada({ tipo: 'Consulta', mensaje })}
     onVerRubrica={verRubricaDesdeAgenda}
   />
 </ModalAlumno>

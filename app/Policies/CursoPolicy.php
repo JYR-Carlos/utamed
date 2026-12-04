@@ -121,8 +121,8 @@ class CursoPolicy extends BaseCursoPolicy
      * Abrir y descargar los archivos subidos a la Biblioteca del curso.
      * Subirlos o cambiarlos sigue siendo editarBibliografia. Hay dos puertas:
      *
-     * - El alumno del curso, con la misma regla que le abre la ficha del curso
-     *   (Student\CourseController::show).
+     * - El alumno del curso, mientras lo cursa y cuando ya lo terminó: la
+     *   misma regla que le abre la ficha (InscripcionCurso::ESTADOS_LECTURA).
      * - Quien tiene abierta la sección Biblioteca del curso
      *   ({@see SeccionesCurso}): el equipo docente, quien recibió permisos en
      *   el curso (con o sin ficha docente, también un alumno de otro curso) y
@@ -138,7 +138,7 @@ class CursoPolicy extends BaseCursoPolicy
     {
         $inscrito = (bool) $user->estudiante?->inscripcionCursos()
             ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->exists();
 
         if ($inscrito) {

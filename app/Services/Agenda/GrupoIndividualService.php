@@ -105,7 +105,7 @@ class GrupoIndividualService
     private function estudiantesInscritos(int $idCurso): Collection
     {
         return InscripcionCurso::where('id_curso', $idCurso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->activa()
             ->pluck('id_estudiante');
     }
 

@@ -4,6 +4,7 @@ namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseInscripcionCurso;
 use App\Services\Agenda\GrupoIndividualService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,9 +12,39 @@ use Illuminate\Support\Facades\DB;
  *
  * Extiende de BaseInscripcionCurso (auto-generado)
  * Agrega aquí tus personalizaciones, relaciones adicionales, etc.
+ *
+ * Qué puede hacer el alumno en su curso según el estado de la inscripción:
+ * - lo lee (ficha, notas, asistencia, programa, entregas, buzón, Biblioteca)
+ *   mientras cursa y cuando ya terminó: {@see ESTADOS_LECTURA};
+ * - escribe (consultas en la agenda, entregas, mensajes) sólo mientras cursa:
+ *   {@see ESTADO_ACTIVO}.
+ * RETIRADO, SUSPENDIDO y ANULADO no abren el curso.
  */
 class InscripcionCurso extends BaseInscripcionCurso
 {
+    /** Cursando: el único estado con el que el alumno escribe en el curso. */
+    public const ESTADO_ACTIVO = 'INSCRITO';
+
+    /** Cursando o terminado: el alumno conserva la lectura de su curso. */
+    public const ESTADOS_LECTURA = ['INSCRITO', 'APROBADO', 'REPROBADO'];
+
+    /** @param  Builder<self>  $query */
+    public function scopeDeLectura(Builder $query): void
+    {
+        $query->whereIn($query->qualifyColumn('estado_inscripcion'), self::ESTADOS_LECTURA);
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeActiva(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('estado_inscripcion'), self::ESTADO_ACTIVO);
+    }
+
+    public function estaActiva(): bool
+    {
+        return $this->estado_inscripcion === self::ESTADO_ACTIVO;
+    }
+
     /**
      * Obtiene el código de inscripción Intranet (INS_ID) a través de la relación
      * del alumno con inscripcion_componente relacionada al curso consultado.
@@ -59,7 +90,7 @@ class InscripcionCurso extends BaseInscripcionCurso
     protected static function booted(): void
     {
         static::saved(function (self $inscripcion) {
-            if ($inscripcion->estado_inscripcion !== 'INSCRITO') {
+            if (!$inscripcion->estaActiva()) {
                 return;
             }
 

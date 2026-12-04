@@ -83,6 +83,8 @@
 
   interface Props {
     idCurso: number;
+    /** El curso terminó: las conversaciones se leen, no se escriben. */
+    soloLectura?: boolean;
     bandeja: BandejaMensajeria | null;
     /** La ficha está pidiendo la bandeja al abrir la pestaña. */
     cargando?: boolean;
@@ -90,7 +92,7 @@
     onReintentar?: () => void;
   }
 
-  let { idCurso, bandeja, cargando = false, error = null, onReintentar }: Props = $props();
+  let { idCurso, soloLectura = false, bandeja, cargando = false, error = null, onReintentar }: Props = $props();
 
   const componentes = $derived(bandeja?.componentes ?? []);
   const componente_activo = $derived(bandeja?.componente_activo ?? null);
@@ -379,11 +381,17 @@
                     <MessageSquare size={22} aria-hidden="true" />
                   </span>
                   <h4 class="text-base leading-[22px] font-bold">Aún no hay mensajes con {titleCase(abierta.nombre)}</h4>
-                  <p class="max-w-105 text-sm leading-5 text-dm-ink-2">Escribe tu consulta abajo. Sólo la leerá {lector}.</p>
+                  {#if !soloLectura}
+                    <p class="max-w-105 text-sm leading-5 text-dm-ink-2">Escribe tu consulta abajo. Sólo la leerá {lector}.</p>
+                  {/if}
                 </div>
               {/if}
 
-              {#if abierta.en_equipo}
+              {#if soloLectura}
+                <p class="rounded-[10px] border border-dm-linea bg-dm-sutil px-4 py-3 text-sm leading-5 text-dm-ink-2">
+                  Este curso ya terminó: puedes leer tus conversaciones, pero no enviar mensajes nuevos.
+                </p>
+              {:else if abierta.en_equipo}
                 <form class="{tarjeta} flex flex-col gap-3.5 p-4 lg:p-5" onsubmit={enviar}>
                   <h4 class="text-base leading-[22px] font-bold">Nuevo mensaje para {titleCase(abierta.nombre)}</h4>
                   {#if necesitaTema}
