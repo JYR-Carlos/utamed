@@ -53,7 +53,7 @@ return [
   // DOCENTE TITULAR (Gobierno a nivel de Curso)
   // ===========================================================================
   // Unifica el antiguo 'Docente Titular Restringido' con el ownership del curso:
-  // cursos, inscripciones, unidades, programas/syllabus, visualización de componentes
+  // cursos, inscripciones, programas/syllabus (las unidades salen de la Sección VI), visualización de componentes
   // e inscripciones de componente. La gestión interna de componentes/actividades
   // vive en 'Docente Componente' sobre el id_contexto del componente correspondiente.
   'Docente Titular' => [
@@ -66,13 +66,6 @@ return [
 
       // Cursos > Inscripciones
       [Permissions::CURSOS_INSCRIPCIONES_VER, true],
-
-      // Cursos > Unidades
-      [Permissions::CURSOS_UNIDADES_VER, true],
-      [Permissions::CURSOS_UNIDADES_CREAR, true],
-      [Permissions::CURSOS_UNIDADES_CREAR_PLANTILLA, true],
-      [Permissions::CURSOS_UNIDADES_EDITAR, true],
-      [Permissions::CURSOS_UNIDADES_ELIMINAR, true],
 
       // Cursos > Programas
       [Permissions::CURSOS_PROGRAMAS_VER_TODOS, true],
@@ -153,7 +146,7 @@ return [
   // DOCENTE VISUALIZADOR (curso específico)
   // ==========================================================================
   // Solo asignable a contexto CURSO, no a COMPONENTE
-  // Permisos de solo visualización a nivel de curso, unidades y programas
+  // Permisos de solo visualización a nivel de curso y programas
   'Docente Visualizador' => [
     'es_administrativo' => false,
     'permisos' => [
@@ -161,8 +154,6 @@ return [
       [Permissions::CURSOS_VER, false],
       // Cursos > Inscripciones: solo ver
       [Permissions::CURSOS_INSCRIPCIONES_VER, false],
-      // Cursos > Unidades: solo ver (no crear/editar/eliminar)
-      [Permissions::CURSOS_UNIDADES_VER, false],
       // Cursos > Programas: solo ver (no agregar/eliminar/modificar)
       [Permissions::CURSOS_PROGRAMAS_VER_ULTIMO, false],
     ],
@@ -197,9 +188,6 @@ return [
     'permisos' => [
       // Cursos: solo ver (no editar ni eliminar)
       [Permissions::CURSOS_VER, false],
-
-      // Cursos > Unidades: solo ver (no crear/editar/eliminar)
-      [Permissions::CURSOS_UNIDADES_VER, false],
 
       // Cursos > Programas: solo ver (no agregar/eliminar/modificar)
       [Permissions::CURSOS_PROGRAMAS_VER_ULTIMO, false],
@@ -274,9 +262,8 @@ return [
       // Cursos: solo ver
       [Permissions::CURSOS_VER, false],
 
-      // Cursos > Componentes y Unidades: ver
+      // Cursos > Componentes: ver
       [Permissions::COMPONENTES_VER, false],
-      [Permissions::CURSOS_UNIDADES_VER, false],
 
       // Cursos > Programas: ver
       [Permissions::CURSOS_PROGRAMAS_VER_ULTIMO, false],

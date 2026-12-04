@@ -198,8 +198,8 @@ test('wildcard de recurso anidado NO coincide con otro recurso del mismo nivel',
 test('wildcard de recurso padre hereda a hijos directos', function () {
     // 'cursos:*' debe matchear cualquier acción en cualquier subrecurso de cursos
     expect(WildcardMatcher::matches(Permissions::CURSOS_INSCRIPCIONES_VER, Permissions::CURSOS_ALL))->toBeTrue();
-    expect(WildcardMatcher::matches(Permissions::CURSOS_UNIDADES_CREAR, Permissions::CURSOS_ALL))->toBeTrue();
-    expect(WildcardMatcher::matches(Permissions::CURSOS_UNIDADES_EDITAR, Permissions::CURSOS_ALL))->toBeTrue();
+    expect(WildcardMatcher::matches(Permissions::CURSOS_INSCRIPCIONES_INSCRIBIR_ALUMNOS, Permissions::CURSOS_ALL))->toBeTrue();
+    expect(WildcardMatcher::matches(Permissions::CURSOS_PROGRAMAS_ELIMINAR, Permissions::CURSOS_ALL))->toBeTrue();
     expect(WildcardMatcher::matches(Permissions::CURSOS_PROGRAMAS_AGREGAR, Permissions::CURSOS_ALL))->toBeTrue();
 });
 
@@ -324,9 +324,6 @@ test('caso real: director puede gestionar todo en cursos con cursos:*', function
         Permissions::CURSOS_INSCRIPCIONES_VER,
         Permissions::CURSOS_INSCRIPCIONES_INSCRIBIR_ALUMNOS,
         Permissions::CURSOS_INSCRIPCIONES_ELIMINAR_INSCRIPCIONES,
-        Permissions::CURSOS_UNIDADES_VER,
-        Permissions::CURSOS_UNIDADES_CREAR,
-        Permissions::CURSOS_UNIDADES_EDITAR,
         Permissions::CURSOS_PROGRAMAS_VER_TODOS,
         Permissions::CURSOS_PROGRAMAS_AGREGAR,
         Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_1,

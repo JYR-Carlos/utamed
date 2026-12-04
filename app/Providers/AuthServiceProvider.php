@@ -16,7 +16,6 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\Componente;
 use App\Models\Curso\DocenteComponente;
 use App\Models\Curso\InscripcionComponente;
-use App\Models\Curso\Unidad;
 use App\Models\Curso\InscripcionCurso;
 use App\Models\Curso\Clase;
 use App\Models\Curso\Asistencia;
@@ -40,7 +39,6 @@ use App\Policies\CursoPolicy;
 use App\Policies\ComponentePolicy;
 use App\Policies\DocenteComponentePolicy;
 use App\Policies\InscripcionComponentePolicy;
-use App\Policies\UnidadPolicy;
 use App\Policies\InscripcionCursoPolicy;
 use App\Policies\ClasePolicy;
 use App\Policies\AsistenciaPolicy;
@@ -78,7 +76,6 @@ class AuthServiceProvider extends ServiceProvider
         Componente::class => ComponentePolicy::class,
         DocenteComponente::class => DocenteComponentePolicy::class,
         InscripcionComponente::class => InscripcionComponentePolicy::class,
-        Unidad::class => UnidadPolicy::class,
         InscripcionCurso::class => InscripcionCursoPolicy::class,
         Clase::class => ClasePolicy::class,
         Asistencia::class => AsistenciaPolicy::class,

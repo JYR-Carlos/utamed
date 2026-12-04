@@ -596,11 +596,6 @@ class DelegacionPermisosCursoTest extends TestCase
         foreach ([
             Permissions::CURSOS_ELIMINAR,
             Permissions::CURSOS_INSCRIPCIONES_VER,
-            Permissions::CURSOS_UNIDADES_VER,
-            Permissions::CURSOS_UNIDADES_CREAR,
-            Permissions::CURSOS_UNIDADES_CREAR_PLANTILLA,
-            Permissions::CURSOS_UNIDADES_EDITAR,
-            Permissions::CURSOS_UNIDADES_ELIMINAR,
             Permissions::ACTIVIDADES_CREAR_PLANTILLA,
             Permissions::ACTIVIDADES_SUBIR_ENTREGAS,
         ] as $fuera) {
@@ -913,13 +908,6 @@ class DelegacionPermisosCursoTest extends TestCase
 
     public function test_colegiado_piso_minimo_y_regla_no_delegable(): void
     {
-        $unidad = Unidad::create([
-            'id_curso' => $this->curso->id_curso,
-            'nombre' => 'Unidad Piso Mínimo',
-            'num_unidad' => 1,
-            'es_plantilla' => false,
-        ]);
-
         $estUser = Usuario::factory()->create();
         $estudiante = Estudiante::factory()->create(['id_usuario' => $estUser->id_usuario]);
         $inscripcion = InscripcionCurso::create([
@@ -932,9 +920,6 @@ class DelegacionPermisosCursoTest extends TestCase
         ]);
 
         // Colegiado sin delegación es rechazado por políticas y controladores
-        $this->assertFalse($this->colegiado->can('create', [Unidad::class, $this->curso]));
-        $this->assertFalse($this->colegiado->can('update', $unidad));
-        $this->assertFalse($this->colegiado->can('delete', $unidad));
         $this->assertFalse($this->colegiado->can('view', $inscripcion));
 
         $this->actingAs($this->colegiado)
