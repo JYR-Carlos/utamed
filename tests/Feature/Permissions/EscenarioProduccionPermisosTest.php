@@ -488,11 +488,6 @@ class EscenarioProduccionPermisosTest extends TestCase
         $muertos = [
             Permissions::CURSOS_ELIMINAR,
             Permissions::CURSOS_INSCRIPCIONES_VER,
-            Permissions::CURSOS_UNIDADES_VER,
-            Permissions::CURSOS_UNIDADES_CREAR,
-            Permissions::CURSOS_UNIDADES_CREAR_PLANTILLA,
-            Permissions::CURSOS_UNIDADES_EDITAR,
-            Permissions::CURSOS_UNIDADES_ELIMINAR,
             Permissions::ACTIVIDADES_CREAR_PLANTILLA,
             Permissions::ACTIVIDADES_SUBIR_ENTREGAS,
             // El de componente que el grafo de dependencias todavía traía. La

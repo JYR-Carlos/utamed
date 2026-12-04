@@ -173,7 +173,6 @@ $policyConfigs = [
   'curso.componente'             => 'componentes',
   'curso.docente_componente'     => 'componentes/docentesColegiados',
   'curso.inscripcion_componente' => 'componentes/inscripciones',
-  'curso.unidad'                 => 'cursos/unidades',
   'curso.inscripcion_curso'      => 'cursos/inscripciones',
   'curso.clase'                  => 'componentes/asistencia',
   'curso.asistencia'             => 'componentes/asistencia',

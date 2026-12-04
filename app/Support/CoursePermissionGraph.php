@@ -8,8 +8,9 @@ namespace App\Support;
  * DELEGABLE_MATRIX es la lista cerrada de la pantalla de delegación (por grupo).
  * Fuera quedan, a propósito, los permisos que no son de docencia o que un
  * colaborador no debería recibir: eliminar el curso, inscribir o retirar
- * alumnos, las unidades (estructura del curso, la define el titular o la
- * administración), crear plantillas y subir entregas en nombre del alumno.
+ * alumnos, crear plantillas y subir entregas en nombre del alumno. Las
+ * unidades no tienen permiso propio: salen de la Sección VI del syllabus
+ * (`cursos/programas/modificar:modulo_6`).
  *
  * La nómina («Estudiantes» en el curso docente) se delega con
  * `componentes/inscripciones:ver`: dado en el curso alcanza a todos sus
