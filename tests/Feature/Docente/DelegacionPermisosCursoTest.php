@@ -510,6 +510,93 @@ class DelegacionPermisosCursoTest extends TestCase
         }
     }
 
+    /** Ayudante del curso tal como lo agrega el equipo: rol «Ayudante» en el contexto del curso, sin ficha docente. */
+    private function crearAyudante(string $email, int $idContexto): Usuario
+    {
+        $ayudante = Usuario::factory()->create([
+            'email' => $email,
+            'fecha_cambio_passhash' => now(),
+            'fecha_verificacion_email' => now(),
+        ]);
+
+        $this->asignarRol($ayudante->id_usuario, Rol::where('nombre', 'Ayudante')->firstOrFail()->id_rol, $idContexto);
+
+        return $ayudante;
+    }
+
+    public function test_la_matriz_incluye_a_los_ayudantes_del_curso_y_se_les_delega_en_lote(): void
+    {
+        $ayudante = $this->crearAyudante('ayudante@test.com', $this->curso->id_contexto);
+        $this->assertNull($ayudante->docente);
+
+        $props = $this->propsMatriz();
+        $fila = collect($props['miembros'])->firstWhere('id_usuario', $ayudante->id_usuario);
+
+        $this->assertNotNull($fila, 'El ayudante del curso debe aparecer en la matriz.');
+        $this->assertTrue($fila['es_ayudante']);
+        $this->assertNull($fila['id_docente']);
+        $this->assertFalse(collect($props['miembros'])->firstWhere('id_usuario', $this->colegiado->id_usuario)['es_ayudante']);
+
+        // En un componente: el ayudante trabaja en todo el curso, así que también se le delega allí.
+        $this->postLote($ayudante->id_usuario, [Permissions::ACTIVIDADES_GRUPOS_EDITAR->value], 'asignado', $this->componente->id_contexto)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+        $this->assertTrue($ayudante->can(Permissions::ACTIVIDADES_GRUPOS_EDITAR, $this->componente));
+
+        // «Otorgar» en Acciones rápidas, en el curso.
+        $todos = $this->slugsDelBoton($props, $this->curso->id_contexto);
+        $this->postLote($ayudante->id_usuario, $todos, 'asignado', $this->curso->id_contexto)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        foreach ($todos as $slug) {
+            $this->assertTrue($ayudante->can(Permissions::from($slug), $this->curso), "El ayudante no recibió {$slug}");
+        }
+    }
+
+    public function test_no_se_delega_al_ayudante_de_otro_curso_ni_al_ayudante_que_es_alumno_del_curso(): void
+    {
+        $otroCurso = Curso::create([
+            'id_asignacion_plan' => $this->curso->id_asignacion_plan,
+            'id_docente_titular' => $this->docenteExterno->id_docente,
+            'cod_curso' => random_int(800000, 899999),
+            'nombre' => 'Otro curso',
+            'fecha_inicio' => now()->toDateString(),
+            'fecha_fin' => now()->addMonths(6)->toDateString(),
+            'semestre_real' => 1,
+            'agno_real' => 2026,
+            'indice_grupo' => 2,
+            'estado_interno' => 'ABIERTO',
+            'es_plantilla' => false,
+        ]);
+        $otroCurso->refresh();
+
+        $ajeno = $this->crearAyudante('ayudante.ajeno@test.com', $otroCurso->id_contexto);
+
+        // Quedó como ayudante y después se inscribió como alumno del curso.
+        $alumno = $this->crearAyudante('ayudante.alumno@test.com', $this->curso->id_contexto);
+        $estudiante = Estudiante::factory()->create(['id_usuario' => $alumno->id_usuario]);
+        InscripcionCurso::create([
+            'id_curso' => $this->curso->id_curso,
+            'id_estudiante' => $estudiante->id_estudiante,
+            'cod_inscripcion_intranet' => random_int(100000, 999999),
+            'estado_inscripcion' => 'INSCRITO',
+            'fecha_inscripcion' => now(),
+            'es_manual' => true,
+        ]);
+
+        $props = $this->propsMatriz();
+        $ids = array_column($props['miembros'], 'id_usuario');
+
+        $this->assertNotContains($ajeno->id_usuario, $ids);
+        $this->assertNotContains($alumno->id_usuario, $ids);
+
+        foreach ([$ajeno, $alumno] as $destinatario) {
+            $this->postLote($destinatario->id_usuario, [Permissions::ACTIVIDADES_EVALUAR->value], 'asignado', $this->curso->id_contexto)
+                ->assertForbidden();
+        }
+    }
+
     public function test_colegiado_requiere_delegacion_para_evaluar_propio_componente_y_no_accede_a_ajeno(): void
     {
         $tipoOtro = TipoComponente::firstOrCreate(['tipo' => 'Laboratorio']);

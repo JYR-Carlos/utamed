@@ -4,6 +4,7 @@ namespace App\Services\Docente;
 
 use App\Models\Curso\Curso;
 use App\Models\Usuario\Permiso;
+use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioPermisoEspecial;
 use App\Services\Authorization\PermissionCache;
 use Illuminate\Support\Collection;
@@ -34,6 +35,9 @@ use Illuminate\Support\Facades\Log;
  */
 class PermisosCursoService
 {
+    /** Rol con que el equipo del curso agrega a un ayudante. */
+    private const ROL_AYUDANTE = 'Ayudante';
+
     // El contexto de cursos y componentes lo crean los triggers de la BD al
     // insertarlos (con tipo y padre); este servicio no crea contextos.
 
@@ -622,43 +626,93 @@ class PermisosCursoService
     // ────────────────────────────────────────────────────────────────────────
 
     /**
-     * Retorna los docentes del curso distintos al usuario autenticado.
-     * Si `$componenteIds` está acotado, lista únicamente integrantes de esos componentes
-     * (permitiendo que un titular de componente vea incluso al DT del curso si participa
-     * como colegiado dentro de su componente).
+     * Integrantes del curso a quienes se puede delegar, sin el usuario
+     * autenticado: los docentes de sus componentes y los ayudantes del curso.
+     *
+     * Es también la regla con que DelegacionPermisosController valida al
+     * destinatario: la matriz ofrece exactamente a quien el servidor acepta.
+     *
+     * - Si `$componenteIds` está acotado (quien delega sólo puede hacerlo en
+     *   esos componentes), lista a los docentes de esos componentes. Así un
+     *   titular de componente ve incluso al DT del curso si participa como
+     *   colegiado en su componente.
+     * - Los ayudantes (rol «Ayudante» vigente en el contexto del curso, donde
+     *   los agrega el equipo del curso) trabajan en todo el curso: se listan
+     *   también cuando la delegación está acotada a componentes.
+     * - No se lista a un ayudante que es alumno del curso: allí no puede
+     *   recibir permisos de gestión
+     *   ({@see AccesoPortalDocente::asegurarQueNoEsAlumnoDelCurso}).
      *
      * @param  int[]|null $componenteIds
-     * @return Collection<int, array{id_usuario: int, id_docente: int, nombre: string, es_titular: bool, tipo_componente: ?string}>
+     * @return Collection<int, array{id_usuario: int, id_docente: ?int, nombre: string, es_titular: bool, es_ayudante: bool, tipo_componente: ?string}>
      */
     public function miembrosDelCurso(Curso $curso, ?array $componenteIds = null): Collection
     {
-        /** @var \App\Models\Usuario\Usuario $authUser */
-        $authUser = Auth::user();
-        $idDocenteAuth = $authUser->docente?->id_docente;
-
-        return $curso->componentes()
+        $docentes = $curso->componentes()
             ->when($componenteIds !== null, fn ($q) => $q->whereIn('id_componente', $componenteIds))
             ->with(['tipoComponente', 'docenteComponentes.docente.usuario'])
             ->get()
             ->flatMap(fn ($c) => $c->docenteComponentes->map(fn ($dc) => [$dc, $c]))
-            ->filter(fn ($par) => $par[0]->docente
-                && $par[0]->docente->usuario !== null
-                && ($idDocenteAuth === null || $par[0]->id_docente !== $idDocenteAuth))
+            ->filter(fn ($par) => $par[0]->docente?->usuario !== null)
             ->map(function ($par) {
                 [$dc, $componente] = $par;
 
                 return [
-                    'id_usuario' => $dc->docente->usuario->id_usuario,
-                    'id_docente' => $dc->id_docente,
-                    'nombre'     => trim(
-                        ($dc->docente->usuario->nombre1   ?? '') . ' ' .
-                        ($dc->docente->usuario->apellido1 ?? '')
-                    ),
+                    'id_usuario'      => (int) $dc->docente->usuario->id_usuario,
+                    'id_docente'      => (int) $dc->id_docente,
+                    'nombre'          => self::nombreDe($dc->docente->usuario),
                     'es_titular'      => (bool) $dc->es_titular,
+                    'es_ayudante'     => false,
                     'tipo_componente' => $componente->tipoComponente->tipo ?? null,
                 ];
-            })
+            });
+
+        $idUsuarioAuth = (int) Auth::id();
+
+        return $docentes
+            ->concat($this->ayudantesDelCurso($curso))
+            ->reject(fn (array $m) => $m['id_usuario'] === $idUsuarioAuth)
             ->unique('id_usuario')
             ->values();
+    }
+
+    /**
+     * @return Collection<int, array{id_usuario: int, id_docente: ?int, nombre: string, es_titular: bool, es_ayudante: bool, tipo_componente: ?string}>
+     */
+    private function ayudantesDelCurso(Curso $curso): Collection
+    {
+        if (!$curso->id_contexto) {
+            return collect();
+        }
+
+        $acceso = app(AccesoPortalDocente::class);
+
+        return Usuario::query()
+            ->with('docente')
+            ->whereIn('id_usuario', DB::table('usuario.usuario_rol_asignacion as ura')
+                ->join('usuario.rol as r', 'r.id_rol', '=', 'ura.id_rol')
+                ->where('ura.id_contexto', $curso->id_contexto)
+                ->where('r.nombre', self::ROL_AYUDANTE)
+                ->where('ura.esta_activo', true)
+                ->whereRaw('ura.fue_eliminado IS NOT TRUE')
+                ->select('ura.id_usuario'))
+            ->orderBy('apellido1')
+            ->orderBy('nombre1')
+            ->get()
+            ->reject(fn (Usuario $u) => $acceso->estaInscrito($u, (int) $curso->id_curso))
+            ->map(fn (Usuario $u) => [
+                'id_usuario'      => (int) $u->id_usuario,
+                'id_docente'      => $u->docente ? (int) $u->docente->id_docente : null,
+                'nombre'          => self::nombreDe($u),
+                'es_titular'      => false,
+                'es_ayudante'     => true,
+                'tipo_componente' => null,
+            ])
+            ->values();
+    }
+
+    private static function nombreDe(Usuario $u): string
+    {
+        return trim(($u->nombre1 ?? '') . ' ' . ($u->apellido1 ?? ''));
     }
 }

@@ -11,7 +11,7 @@
     type TipoBloqueo,
   } from './PermisoTriState.svelte';
   import ModulosProgramaCell from './ModulosProgramaCell.svelte';
-  import { formatSlugAction, esSlugModuloPrograma, numeroModuloPrograma } from '@/utils/permisos';
+  import { formatSlugAction, esSlugModuloPrograma, numeroModuloPrograma, rolEnElCurso } from '@/utils/permisos';
 
   interface Permiso {
     slug: string;
@@ -22,6 +22,7 @@
     id_usuario: number;
     nombre: string;
     es_titular: boolean;
+    es_ayudante?: boolean;
     tipo_componente?: string | null;
   }
 
@@ -134,10 +135,6 @@
       .toUpperCase();
   }
 
-  function subtitulo(m: Miembro): string {
-    const rol = m.es_titular ? 'Docente de componente' : 'Docente colegiado';
-    return m.tipo_componente ? `${rol} · ${m.tipo_componente}` : rol;
-  }
 </script>
 
 <svelte:window
@@ -201,7 +198,7 @@
                     </div>
                     <div class="flex min-w-0 flex-col">
                       <span class="truncate text-[13px] font-semibold text-ink">{miembro.nombre}</span>
-                      <span class="truncate text-[11.5px] text-ink-2">{subtitulo(miembro)}</span>
+                      <span class="truncate text-[11.5px] text-ink-2">{rolEnElCurso(miembro)}</span>
                     </div>
                   </div>
                   {#if onBatch}

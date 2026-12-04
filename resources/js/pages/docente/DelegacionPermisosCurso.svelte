@@ -20,6 +20,7 @@
     formatSlugAction,
     resolveRequiredToGrant,
     resolveCascadeToRevoke,
+    rolEnElCurso,
   } from '@/utils/permisos';
 
   interface Permiso {
@@ -43,9 +44,10 @@
 
   interface Miembro {
     id_usuario: number;
-    id_docente: number;
+    id_docente: number | null;
     nombre: string;
     es_titular: boolean;
+    es_ayudante?: boolean;
     tipo_componente?: string | null;
     permisos_por_contexto?: Record<number, Record<string, PermisoEstado>>;
     permisos?: Record<string, boolean>;
@@ -204,11 +206,6 @@
 
   function totalPorEstadoMiembro(idUsuario: number, valor: ValorPermiso): number {
     return todosLosSlugs.filter((slug) => getCelda(idUsuario, slug).estado === valor).length;
-  }
-
-  function subtituloMiembro(m: Miembro): string {
-    const rol = m.es_titular ? 'Docente de componente' : 'Docente colegiado';
-    return m.tipo_componente ? `${rol} · ${m.tipo_componente}` : rol;
   }
 
   function claveCelda(idUsuario: number, slug: string): string {
@@ -625,7 +622,7 @@
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex min-w-0 flex-col">
                       <span class="truncate text-sm font-semibold text-ink">{miembro.nombre}</span>
-                      <span class="truncate text-xs text-slate-500">{subtituloMiembro(miembro)}</span>
+                      <span class="truncate text-xs text-slate-500">{rolEnElCurso(miembro)}</span>
                     </div>
                     <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
                       {asignados}✓ · {revocados}✕ / {total}

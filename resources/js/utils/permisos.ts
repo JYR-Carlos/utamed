@@ -21,6 +21,22 @@ export function formatSlugAction(slug: string): string {
     return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
+/** Integrante del curso a quien se le puede delegar (matriz de delegación). */
+export interface IntegranteDelegacion {
+    es_titular: boolean;
+    es_ayudante?: boolean;
+    tipo_componente?: string | null;
+}
+
+/** Rol del integrante en el curso, como se muestra bajo su nombre en la matriz. */
+export function rolEnElCurso(m: IntegranteDelegacion): string {
+    if (m.es_ayudante) {
+        return 'Ayudante del curso';
+    }
+    const rol = m.es_titular ? 'Docente de componente' : 'Docente colegiado';
+    return m.tipo_componente ? `${rol} · ${m.tipo_componente}` : rol;
+}
+
 /** true si el slug es uno de los 9 módulos de programa (modulo_1..modulo_9). */
 export function esSlugModuloPrograma(slug: string): boolean {
     return /:modulo_\d+$/.test(slug);

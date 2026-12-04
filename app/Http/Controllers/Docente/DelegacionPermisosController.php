@@ -393,15 +393,15 @@ class DelegacionPermisosController extends Controller
             abort(422, 'No puedes delegarte permisos a ti mismo.');
         }
 
-        $esMiembro = $curso->componentes()
-            ->when(
-                $targetComponenteId !== null && !$authUser->can('manageTeam', $curso),
-                fn ($q) => $q->where('id_componente', $targetComponenteId)
-            )
-            ->whereHas('docenteComponentes.docente', function ($q) use ($idUsuario) {
-                $q->whereHas('usuario', fn ($u) => $u->where('id_usuario', $idUsuario));
-            })
-            ->exists();
+        // Los mismos integrantes que ofrece la matriz: docentes del componente
+        // (o de todo el curso, para quien gestiona el equipo) y ayudantes del curso.
+        $componenteIds = $targetComponenteId !== null && !$authUser->can('manageTeam', $curso)
+            ? [$targetComponenteId]
+            : null;
+
+        $esMiembro = $this->permisosService
+            ->miembrosDelCurso($curso, $componenteIds)
+            ->contains('id_usuario', $idUsuario);
 
         if (!$esMiembro) {
             Log::channel('seguridad')->warning('IDOR: intento de delegar permiso a usuario fuera del ámbito permitido', [
@@ -412,7 +412,7 @@ class DelegacionPermisosController extends Controller
                 'id_componente'     => $targetComponenteId,
                 'ip'                => request()->ip(),
             ]);
-            abort(403, 'El usuario no pertenece al ámbito docente habilitado para delegación.');
+            abort(403, 'El usuario no pertenece al equipo del curso habilitado para delegación.');
         }
     }
 
