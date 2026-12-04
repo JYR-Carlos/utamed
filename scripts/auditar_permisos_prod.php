@@ -4,7 +4,7 @@
  * Auditoría de solo lectura del estado de permisos y roles RelBAC en BD.
  *
  * Diseñado para ejecutarse en producción (o sobre un dump local) antes y
- * después de activar las migraciones 24 a 26 y las Fases 1 y 2 del plan de
+ * después de activar las migraciones 24, 25 y 28 y las Fases 1 y 2 del plan de
  * permisos (ver produccion/RUNBOOK_BLOQUE_PERMISOS.md).
  * NO realiza ninguna escritura ni modificación en la base de datos.
  *
@@ -167,9 +167,9 @@ SQL);
         $migNames = array_map(static fn ($r): string => (string) $r->migration, $migs['rows']);
         $has24 = count(array_filter($migNames, static fn (string $m): bool => str_starts_with($m, '24_'))) > 0;
         $has25 = count(array_filter($migNames, static fn (string $m): bool => str_starts_with($m, '25_'))) > 0;
-        $has26 = count(array_filter($migNames, static fn (string $m): bool => str_starts_with($m, '26_'))) > 0;
-        echo sprintf("Migracion 24 aplicada: %s | Migracion 25 aplicada: %s | Migracion 26 aplicada: %s\n", $has24 ? 'SI' : 'NO', $has25 ? 'SI' : 'NO', $has26 ? 'SI' : 'NO');
-        $summary[] = ['chequeo' => 'Migraciones 24, 25 y 26 aplicadas', 'valor' => ($has24 ? '24:SI' : '24:NO') . ' / ' . ($has25 ? '25:SI' : '25:NO') . ' / ' . ($has26 ? '26:SI' : '26:NO'), 'estado' => ($has24 && $has25 && $has26) ? 'OK' : 'PENDIENTE'];
+        $has28 = in_array('28_deprecar_permisos_cursos_unidades', $migNames, true);
+        echo sprintf("Migracion 24 aplicada: %s | Migracion 25 aplicada: %s | Migracion 28 aplicada: %s\n", $has24 ? 'SI' : 'NO', $has25 ? 'SI' : 'NO', $has28 ? 'SI' : 'NO');
+        $summary[] = ['chequeo' => 'Migraciones 24, 25 y 28 aplicadas', 'valor' => ($has24 ? '24:SI' : '24:NO') . ' / ' . ($has25 ? '25:SI' : '25:NO') . ' / ' . ($has28 ? '28:SI' : '28:NO'), 'estado' => ($has24 && $has25 && $has28) ? 'OK' : 'PENDIENTE'];
     }
 
     echo "\nRoles activos por tipo de contexto:\n";

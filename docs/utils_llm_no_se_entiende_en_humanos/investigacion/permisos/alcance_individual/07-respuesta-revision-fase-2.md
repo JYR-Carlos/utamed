@@ -38,7 +38,8 @@ Se quitaron:
 Las dos diferencias:
 
 - **`Permissions.php` y los metadatos se editaron a mano, sin correr `generate_models.php`.** El generador también reescribe los modelos y las policies base a partir de la base de datos local. El resultado es el mismo que daría el generador para estos dos archivos.
-- **En vez de `php artisan permissions:sync`, una migración: `26_deprecar_permisos_cursos_unidades`.** El sync sólo inserta en el catálogo, nunca borra. El código lee los slugs de la base de datos con `Permissions::from()`, así que una fila que el enum ya no conozca hace que respondan 500 las pantallas de roles, de equipo del curso y de delegación.
+- **En vez de `php artisan permissions:sync`, una migración: `28_deprecar_permisos_cursos_unidades`.** El sync sólo inserta en el catálogo, nunca borra. El código lee los slugs de la base de datos con `Permissions::from()`, así que una fila que el enum ya no conozca hace que respondan 500 las pantallas de roles, de equipo del curso y de delegación.
+  - Lleva el número 28 porque la rama de actas ocupa la 26 y la 27 y llega antes a `main`.
   - La migración borra, en este orden por las FK `RESTRICT`, los permisos de los roles, los permisos especiales y el catálogo.
   - Antes de borrar un permiso especial lo deja en el log.
   - `down()` repone el catálogo y los permisos de los roles, pero no los permisos especiales.
@@ -98,7 +99,7 @@ Test: `CursoTerminadoSoloLecturaTest`.
 
 `produccion` no tiene el bloque de permisos: lo sacó el revert `5a589bea` (2026-11-26). Para llevarlo hay que revertir ese revert y unir `main`, como se explica en `produccion/RUNBOOK_BLOQUE_PERMISOS.md`.
 
-El runbook ensaya las migraciones 24, 25 y 26 sobre una copia de producción, corre la auditoría antes y después, y fija los criterios para desplegar.
+El runbook ensaya las migraciones 24, 25 y 28 sobre una copia de producción, corre la auditoría antes y después, y fija los criterios para desplegar.
 
 La auditoría de producción encontró **una asignación de «Docente Titular» en el contexto global**:
 - Con el bloque desplegado, esa persona podría abrir, calificar y gestionar cualquier curso entrando por URL.

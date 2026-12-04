@@ -1,7 +1,7 @@
 # Runbook: llevar el bloque de permisos a producción
 
 Pasos para ensayar sobre una copia de producción y después desplegar el bloque
-de permisos RelBAC: migraciones 24 a 26, Fase 1, Fase 2 y las tarjetas PERM-08
+de permisos RelBAC: migraciones 24, 25 y 28, Fase 1, Fase 2 y las tarjetas PERM-08
 a PERM-12.
 
 ## 0. Qué se despliega y por qué hay que ensayarlo
@@ -17,7 +17,12 @@ Tres migraciones cambian datos y no se deshacen del todo con `migrate:rollback`:
 | :--- | :--- | :--- |
 | `24_reparar_contextos_roles_docente_componente` | Rehace en el contexto del componente los roles de componente mal asignados en contexto global o de curso. | No. |
 | `25_unificar_dt_y_backfill_roles_componente` | Sincroniza el catálogo de permisos y roles con `scripts/*_config.php`, fusiona «Docente Titular Restringido» en «Docente Titular» y borra el rol antiguo. Además crea los roles de componente que faltan, a partir de `curso.docente_componente`. | No. |
-| `26_deprecar_permisos_cursos_unidades` | Borra del catálogo y de los roles la familia `cursos/unidades:*`. | En parte: repone el catálogo y los permisos de los roles, pero no los permisos especiales (los deja en el log antes de borrarlos). |
+| `28_deprecar_permisos_cursos_unidades` | Borra del catálogo y de los roles la familia `cursos/unidades:*`. | En parte: repone el catálogo y los permisos de los roles, pero no los permisos especiales (los deja en el log antes de borrarlos). |
+
+La 26 y la 27 son de la rama de actas (`26_add_examen_to_actividad` y
+`27_add_actas_auditoria_y_preactas`), que llega antes a `main`. Si ya están en
+`main`, `migrate` las aplica en el mismo despliegue: ensáyalas también en la
+copia.
 
 La única vuelta atrás completa es el snapshot de la base de datos que
 `despliegue.sh` toma antes de `migrate` (sección 4).
@@ -88,7 +93,7 @@ php scripts/auditar_permisos_prod.php > auditoria_antes.txt
 ```
 
 Debería coincidir con la auditoría de producción del 2026-12-01: migraciones
-24, 25 y 26 sin aplicar y 16 filas de `docente_componente` sin rol. Las
+24, 25 y 28 sin aplicar y 16 filas de `docente_componente` sin rol. Las
 secciones 1b y 1c identifican a quien tiene roles o permisos especiales en el
 contexto global.
 
@@ -100,7 +105,7 @@ git revert --no-edit 5a589bea          # vuelve a traer el bloque
 git merge --no-ff origin/main -m "merge: integrar main en produccion"
 composer install && php artisan optimize:clear
 php artisan db:show                    # otra vez: utamed_prod_copia
-php artisan migrate --pretend          # revisa el SQL de 24, 25 y 26
+php artisan migrate --pretend          # revisa el SQL de cada migración pendiente
 php artisan migrate
 ```
 
@@ -147,14 +152,14 @@ foreach (DocenteComponente::with('docente.usuario', 'componente.curso')->get() a
 
 | Comprobación | Esperado | Si no se cumple |
 | :--- | :--- | :--- |
-| Migraciones 24, 25 y 26 | Aplicadas, sin error | No desplegar. Revisar el error sobre la copia. |
+| Migraciones 24, 25 y 28 (y las de actas, si vienen) | Aplicadas, sin error | No desplegar. Revisar el error sobre la copia. |
 | Slugs desconocidos, tinker (a) | `[]` | No desplegar: quedó algún permiso fuera del enum. |
 | «Docente Titular Restringido» | 0 asignaciones; el rol ya no existe | Revisar la migración 25. |
 | `docente_componente` sin rol, auditoría 4a | 0 filas | Revisar el *backfill* de la 25. |
 | Docentes de componente sin Actividades, tinker (c) | Sin líneas | Revisar el rol de componente de cada caso. |
 | Titulares sin rol de curso (auditoría 3) y sin Gestión (tinker b) | Sin líneas, salvo cursos de prueba | Darle el rol «Docente Titular» en el contexto del curso, o aceptarlo si es de prueba. |
 | «Docente Titular» en contexto `global`, auditoría 1b | 0 asignaciones | **Bloqueante.** Con el bloque, esa persona abre, califica y gestiona cualquier curso por URL. Quitar la asignación o moverla a los cursos que correspondan, y anotar la decisión. |
-| Permisos especiales (UPE), auditoría 5 | Los mismos de antes, salvo `cursos/unidades:*` | Si la 26 borró alguno, está en `storage/logs/laravel.log`: decidir si se repone de otra forma. |
+| Permisos especiales (UPE), auditoría 5 | Los mismos de antes, salvo `cursos/unidades:*` | Si la 28 borró alguno, está en `storage/logs/laravel.log`: decidir si se repone de otra forma. |
 | Diferencias config ↔ BD, auditoría 8 | Sin diferencias | Revisar `scripts/*_config.php` contra lo que dejó la 25. |
 
 Al terminar, borra la copia (`docker exec test_pgdb dropdb -U utamed
@@ -186,7 +191,7 @@ nombres de usuario.
 
 `produccion/rollback.sh`, opción 1: devuelve el código al commit anterior y
 restaura el último snapshot. **No uses `migrate:rollback`**: las migraciones
-24 y 25 no tienen `down()` que deshaga los datos, y la 26 no repone permisos
+24 y 25 no tienen `down()` que deshaga los datos, y la 28 no repone permisos
 especiales.
 
 ## 5. Qué cambia para las personas
