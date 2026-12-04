@@ -60,7 +60,7 @@ return new class extends Migration
 
         $especiales = DB::table('usuario.usuario_permiso_especial')->whereIn('id_permiso', $ids)->get();
         if ($especiales->isNotEmpty()) {
-            Log::warning('[26_deprecar_permisos_cursos_unidades] Se borran permisos especiales cursos/unidades:*', [
+            Log::warning('[28_deprecar_permisos_cursos_unidades] Se borran permisos especiales cursos/unidades:*', [
                 'filas' => $especiales->map(fn ($fila) => (array) $fila)->all(),
             ]);
         }

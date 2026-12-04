@@ -1,7 +1,7 @@
 <?php
 
 /**
- * PERM-12: la migración 26 saca `cursos/unidades:*` del catálogo y de los
+ * PERM-12: la migración 28 saca `cursos/unidades:*` del catálogo y de los
  * roles. Corre dentro de la transacción del test: la BD queda como estaba.
  */
 
@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\DB;
 
 uses(DatabaseTransactions::class);
 
-function migracion26(): object
+function migracion28(): object
 {
-    return require base_path('database/migrations/26_deprecar_permisos_cursos_unidades.php');
+    return require base_path('database/migrations/28_deprecar_permisos_cursos_unidades.php');
 }
 
 function filasUnidades(string $tabla): int
@@ -46,7 +46,7 @@ test('up() borra los grants de rol, los permisos especiales y el catálogo de cu
     // Con las filas todavía en la BD, el código (que ya no conoce esos slugs) falla al leer el rol.
     expect(fn () => $estudiante->getCompatibleContexts())->toThrow(Exception::class, 'cursos/unidades');
 
-    migracion26()->up();
+    migracion28()->up();
 
     expect(DB::table('usuario.permiso')->where('slug', 'like', 'cursos/unidades%')->count())->toBe(0)
         ->and(filasUnidades('asignacion_rol_permiso'))->toBe(0)
@@ -54,12 +54,12 @@ test('up() borra los grants de rol, los permisos especiales y el catálogo de cu
         ->and($estudiante->getCompatibleContexts())->not->toBeEmpty();
 
     // Repetirla no rompe nada.
-    migracion26()->up();
+    migracion28()->up();
 });
 
 test('down() repone el catálogo y los permisos de los roles como los dejaba la configuración', function () {
-    migracion26()->up();
-    migracion26()->down();
+    migracion28()->up();
+    migracion28()->down();
 
     expect(DB::table('usuario.permiso')->where('slug', 'like', 'cursos/unidades%')->pluck('slug')->sort()->values()->all())
         ->toBe([
