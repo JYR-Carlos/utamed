@@ -6,6 +6,7 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseCursoPolicy;
+use App\Services\Docente\AccesoPortalDocente;
 use App\Services\Docente\SeccionesCurso;
 use App\Services\SyllabusWizardPresenter;
 use App\Support\Permissions;
@@ -118,15 +119,20 @@ class CursoPolicy extends BaseCursoPolicy
 
     /**
      * Abrir y descargar los archivos subidos a la Biblioteca del curso.
+     * Subirlos o cambiarlos sigue siendo editarBibliografia. Hay dos puertas:
      *
-     * Los abre el alumno inscrito en el curso, con la misma regla que le abre
-     * la ficha del curso (Student\CourseController::show), y quien ve el
-     * programa: el equipo docente y la administración. Subirlos o cambiarlos
-     * sigue siendo editarBibliografia.
+     * - El alumno del curso, con la misma regla que le abre la ficha del curso
+     *   (Student\CourseController::show).
+     * - Quien tiene abierta la sección Biblioteca del curso
+     *   ({@see SeccionesCurso}): el equipo docente, quien recibió permisos en
+     *   el curso (con o sin ficha docente, también un alumno de otro curso) y
+     *   la administración.
      *
-     * A quien es sólo alumno lo decide su inscripción, sin pasar por
-     * viewPrograma: su rol «Estudiante» puede estar en el contexto global con
-     * `cursos:ver`, y eso le abriría los archivos de todos los cursos.
+     * Quien es sólo alumno (sin ficha docente) pasa la segunda puerta
+     * únicamente en los cursos de su portal docente, es decir, donde le
+     * otorgaron permisos de gestión. Un rol «Estudiante» asignado por error en
+     * el contexto global trae `cursos:ver` y le abriría la Biblioteca de todos
+     * los cursos (OBS-46).
      */
     public function verArchivosBiblioteca(Usuario $user, Curso $curso): bool
     {
@@ -139,11 +145,15 @@ class CursoPolicy extends BaseCursoPolicy
             return true;
         }
 
-        if ($user->estudiante !== null && $user->docente === null) {
+        if (!app(SeccionesCurso::class)->permite($user, $curso, SeccionesCurso::BIBLIOTECA)) {
             return false;
         }
 
-        return $this->viewPrograma($user, $curso);
+        if ($user->estudiante !== null && $user->docente === null) {
+            return \in_array((int) $curso->id_curso, app(AccesoPortalDocente::class)->idsCursos($user), true);
+        }
+
+        return true;
     }
 
     /**

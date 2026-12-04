@@ -245,8 +245,8 @@ class BibliografiaController extends Controller
 
     /**
      * Evalúa lectura de bibliografía del curso delegando en `CursoPolicy::verArchivosBiblioteca`
-     * (alumno inscrito en el curso, o equipo docente/administración vía `viewPrograma`,
-     * bloqueando alumnos de otros cursos).
+     * (alumno del curso, o quien tiene abierta la sección Biblioteca: equipo docente,
+     * delegados y administración; un alumno de otro curso sólo si colabora en éste).
      */
     private function puedeLeerCurso(Curso $curso): bool
     {
