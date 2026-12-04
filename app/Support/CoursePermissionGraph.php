@@ -7,9 +7,14 @@ namespace App\Support;
  *
  * DELEGABLE_MATRIX es la lista cerrada de la pantalla de delegación (por grupo).
  * Fuera quedan, a propósito, los permisos que no son de docencia o que un
- * colaborador no debería recibir: eliminar el curso, ver las inscripciones del
- * curso completo, las unidades (estructura del curso, la define el titular o la
+ * colaborador no debería recibir: eliminar el curso, inscribir o retirar
+ * alumnos, las unidades (estructura del curso, la define el titular o la
  * administración), crear plantillas y subir entregas en nombre del alumno.
+ *
+ * La nómina («Estudiantes» en el curso docente) se delega con
+ * `componentes/inscripciones:ver`: dado en el curso alcanza a todos sus
+ * componentes, y dado en un componente, sólo a ése. `cursos/inscripciones:ver`
+ * no hace falta en la matriz: con el otro se cubren los dos niveles.
  *
  * DEPENDENCIES: [ slug_dependiente => [ slugs_prerrequisito_inmediato ] ], sólo
  * entre slugs de la matriz.
@@ -36,6 +41,9 @@ final class CoursePermissionGraph
             Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_7->value,
             Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_8->value,
             Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_9->value,
+        ],
+        'Estudiantes' => [
+            Permissions::COMPONENTES_INSCRIPCIONES_VER->value,
         ],
         'Asistencia' => [
             Permissions::COMPONENTES_ASISTENCIA_VER->value,
