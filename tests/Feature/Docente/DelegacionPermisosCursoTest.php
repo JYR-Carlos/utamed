@@ -397,6 +397,119 @@ class DelegacionPermisosCursoTest extends TestCase
         }
     }
 
+    /** Props de la matriz tal como las recibe la pantalla del titular. */
+    private function propsMatriz(): array
+    {
+        $response = $this->actingAs($this->titular)
+            ->withoutMiddleware(ForcePasswordChange::class)
+            ->get(route('docente.cursos.delegacion-permisos.index', $this->curso));
+
+        $response->assertOk();
+
+        return $response->viewData('page')['props'];
+    }
+
+    /**
+     * Lo que envían los botones masivos: los permisos de las secciones visibles
+     * (o de una sola) que quien delega puede delegar en ese contexto.
+     *
+     * @return string[]
+     */
+    private function slugsDelBoton(array $props, int $idContexto, ?string $seccion = null): array
+    {
+        $delegables = $props['delegablesPorContexto'][$idContexto] ?? [];
+
+        return collect($props['grupos'])
+            ->filter(fn (array $g) => $seccion === null || $g['grupo'] === $seccion)
+            ->flatMap(fn (array $g) => array_column($g['permisos'], 'slug'))
+            ->filter(fn (string $slug) => in_array($slug, $delegables, true))
+            ->values()
+            ->all();
+    }
+
+    private function postLote(int $idUsuario, array $slugs, string $estado, int $idContexto)
+    {
+        return $this->actingAs($this->titular)
+            ->withoutMiddleware(ForcePasswordChange::class)
+            ->post(route('docente.cursos.delegacion-permisos.batch', $this->curso), [
+                'id_usuario'  => $idUsuario,
+                'slugs'       => $slugs,
+                'estado'      => $estado,
+                'id_contexto' => $idContexto,
+            ]);
+    }
+
+    public function test_acciones_masivas_de_la_pantalla_otorgan_revocan_y_neutralizan_todo_y_por_seccion(): void
+    {
+        $props = $this->propsMatriz();
+        $ctxCurso = $this->curso->id_contexto;
+        $todos = $this->slugsDelBoton($props, $ctxCurso);
+
+        $this->assertNotEmpty($todos, 'El titular debe poder delegar en el curso.');
+
+        // «Otorgar» en Acciones rápidas: todas las secciones de una vez.
+        $this->postLote($this->colegiado->id_usuario, $todos, 'asignado', $ctxCurso)
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        foreach ($todos as $slug) {
+            $this->assertTrue($this->colegiado->can(Permissions::from($slug), $this->curso), "Otorgar todo no dio {$slug}");
+        }
+
+        // «Revocar» en Acciones rápidas.
+        $this->postLote($this->colegiado->id_usuario, $todos, 'revocado', $ctxCurso)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        foreach ($todos as $slug) {
+            $this->assertFalse($this->colegiado->can(Permissions::from($slug), $this->curso), "Revocar todo dejó {$slug}");
+        }
+
+        // Menú «Acciones» de cada sección.
+        foreach (array_column($props['grupos'], 'grupo') as $seccion) {
+            $slugs = $this->slugsDelBoton($props, $ctxCurso, $seccion);
+            if ($slugs === []) {
+                continue;
+            }
+
+            $this->postLote($this->colegiado->id_usuario, $slugs, 'asignado', $ctxCurso)
+                ->assertSessionHasNoErrors()
+                ->assertSessionHas('success');
+
+            foreach ($slugs as $slug) {
+                $this->assertTrue($this->colegiado->can(Permissions::from($slug), $this->curso), "La sección {$seccion} no dio {$slug}");
+            }
+        }
+
+        // «Neutro»: vuelve a lo que da el rol, sin permisos especiales en el curso.
+        $this->postLote($this->colegiado->id_usuario, $todos, 'neutro', $ctxCurso)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $this->assertSame(0, \App\Models\Usuario\UsuarioPermisoEspecial::where('id_usuario', $this->colegiado->id_usuario)
+            ->where('id_contexto', $ctxCurso)
+            ->where('esta_activo', true)
+            ->count());
+    }
+
+    public function test_acciones_masivas_en_el_contexto_del_componente(): void
+    {
+        $props = $this->propsMatriz();
+        $ctxComponente = $this->componente->id_contexto;
+        $todos = $this->slugsDelBoton($props, $ctxComponente);
+
+        $this->assertNotEmpty($todos, 'El titular debe poder delegar en su componente.');
+
+        $this->postLote($this->colegiado->id_usuario, $todos, 'asignado', $ctxComponente)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        foreach ($todos as $slug) {
+            $this->assertTrue($this->colegiado->can(Permissions::from($slug), $this->componente), "Otorgar todo en el componente no dio {$slug}");
+        }
+    }
+
     public function test_colegiado_requiere_delegacion_para_evaluar_propio_componente_y_no_accede_a_ajeno(): void
     {
         $tipoOtro = TipoComponente::firstOrCreate(['tipo' => 'Laboratorio']);
