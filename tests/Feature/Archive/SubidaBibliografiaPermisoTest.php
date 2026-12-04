@@ -11,7 +11,12 @@ use App\Models\Curso\Bibliografia;
 use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
 use App\Models\Operaciones\Archivo;
+use App\Models\Usuario\Permiso;
+use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
+use App\Models\Usuario\UsuarioPermisoEspecial;
+use App\Models\Usuario\UsuarioRolAsignacion;
+use App\Support\Permissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -230,4 +235,76 @@ test('un docente colegiado con delegacion de modulo VIII puede subir archivos a 
         ])
         ->assertOk()
         ->assertJsonPath('success', true);
+});
+
+/** Un alumno sin ficha docente que no está inscrito en el curso. */
+function alumnoDeOtroCurso($test, Curso $curso): Usuario
+{
+    $id = DB::table('usuario.estudiante as e')
+        ->whereNotExists(fn ($q) => $q->from('curso.inscripcion_curso as ic')
+            ->whereColumn('ic.id_estudiante', 'e.id_estudiante')
+            ->where('ic.id_curso', $curso->id_curso))
+        ->whereNotExists(fn ($q) => $q->from('usuario.docente as d')->whereColumn('d.id_usuario', 'e.id_usuario'))
+        ->value('e.id_usuario')
+        ?? $test->markTestSkipped('No hay un alumno fuera de ese curso.');
+
+    $alumno = Usuario::findOrFail($id);
+    $alumno->forceFill(['fecha_cambio_passhash' => now()])->save();
+
+    return $alumno;
+}
+
+function otorgarEnCurso(Usuario $user, Permissions $permiso, Curso $curso, int $actor): void
+{
+    UsuarioPermisoEspecial::create([
+        'id_usuario'     => $user->id_usuario,
+        'id_permiso'     => Permiso::where('slug', $permiso->value)->value('id_permiso'),
+        'id_contexto'    => $curso->id_contexto,
+        'esta_permitido' => true,
+        'puede_delegar'  => false,
+        'esta_activo'    => true,
+        'fue_borrado'    => false,
+        'fecha_inicio_planificada' => now()->subMinute(),
+        'fecha_fin_planificada'    => now()->addYear(),
+        'creado_por'     => $actor,
+    ]);
+}
+
+test('un alumno que colabora en otro curso abre los archivos de su Biblioteca (Fase 2)', function () {
+    $f = cursoConProgramaTitularYAlumno() ?? $this->markTestSkipped('No hay un curso con programa y alumnos inscritos.');
+    $colaborador = alumnoDeOtroCurso($this, $f['curso']);
+    $uuid = lecturaEnLaBiblioteca($this, $f);
+
+    // Sin permisos en el curso, no.
+    $this->actingAs($colaborador)->get("/api/bibliografias/{$uuid}/descarga")->assertForbidden();
+
+    // Le delegan calificar (abre el curso en su portal) y leer el programa.
+    otorgarEnCurso($colaborador, Permissions::ACTIVIDADES_EVALUAR, $f['curso'], $f['titular']->id_usuario);
+    otorgarEnCurso($colaborador, Permissions::CURSOS_PROGRAMAS_VER_ULTIMO, $f['curso'], $f['titular']->id_usuario);
+
+    $this->actingAs($colaborador->fresh())
+        ->get("/api/bibliografias/{$uuid}/descarga")
+        ->assertOk()
+        ->assertDownload('lectura.pdf');
+});
+
+test('el rol Estudiante en el contexto global no abre la Biblioteca de cursos ajenos', function () {
+    $f = cursoConProgramaTitularYAlumno() ?? $this->markTestSkipped('No hay un curso con programa y alumnos inscritos.');
+    $alumno = alumnoDeOtroCurso($this, $f['curso']);
+    $uuid = lecturaEnLaBiblioteca($this, $f);
+
+    // Trae cursos:ver y cursos/programas:ver_ultimo en todos los cursos.
+    UsuarioRolAsignacion::create([
+        'id_usuario'               => $alumno->id_usuario,
+        'id_rol'                   => Rol::where('nombre', 'Estudiante')->value('id_rol'),
+        'id_contexto'              => 1,
+        'asignado_por'             => $f['titular']->id_usuario,
+        'fecha_inicio_planificada' => now()->subMinute(),
+        'fecha_fin_planificada'    => now()->addYear(),
+        'esta_activo'              => true,
+        'creado_por'               => $f['titular']->id_usuario,
+    ]);
+
+    $this->actingAs($alumno->fresh())->get("/api/bibliografias/{$uuid}/archivo")->assertForbidden();
+    $this->actingAs($alumno->fresh())->get("/api/bibliografias/{$uuid}/descarga")->assertForbidden();
 });
