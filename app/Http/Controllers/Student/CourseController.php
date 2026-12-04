@@ -22,8 +22,10 @@ use Inertia\Response;
 /**
  * Cursos del estudiante: listado por período y detalle de un curso inscrito.
  *
- * Todas las acciones exigen un perfil de estudiante y, en el detalle, una
- * inscripción activa (`INSCRITO`) en el curso.
+ * Todas las acciones exigen un perfil de estudiante. El listado y el detalle
+ * abren los cursos que el alumno cursa y los que ya terminó
+ * (InscripcionCurso::ESTADOS_LECTURA); en un curso terminado la ficha queda
+ * de sólo lectura.
  */
 class CourseController extends Controller
 {
@@ -54,8 +56,10 @@ class CourseController extends Controller
         $semestre = (int) $request->input('semestre', now()->month <= 6 ? 1 : 2);
         $agno     = (int) $request->input('agno', now()->year);
 
-        // Obtener inscripciones filtradas por Semestre y Año del Curso
+        // Los cursos que cursa y los que ya terminó; los retirados, suspendidos
+        // y anulados no se listan porque no se pueden abrir.
         $inscripciones = $estudiante->inscripcionCursos()
+            ->deLectura()
             ->with([
                 'curso',
                 'curso.asignacionPlan.asignatura',
@@ -69,8 +73,9 @@ class CourseController extends Controller
         $cursosEstudiante = $inscripciones->map(function ($inscripcion) use ($resumenCursos) {
             $curso = $inscripcion->curso;
             return $this->formatCurso($curso, 'Estudiante') + [
-                'cod_asignatura' => $curso->asignacionPlan?->asignatura?->cod_asignatura,
-                'profesor'       => $resumenCursos->docenteDeSeccion($curso),
+                'cod_asignatura'     => $curso->asignacionPlan?->asignatura?->cod_asignatura,
+                'profesor'           => $resumenCursos->docenteDeSeccion($curso),
+                'estado_inscripcion' => $inscripcion->estado_inscripcion,
             ];
         });
 
@@ -132,10 +137,10 @@ class CourseController extends Controller
 
         $estudiante = $user->estudiante;
 
-        // Verificar que el estudiante está inscrito en este curso
+        // Lo cursa o ya lo terminó; si terminó, la ficha es de sólo lectura.
         $inscripcion = $estudiante->inscripcionCursos()
             ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->first();
 
         if (!$inscripcion) {
@@ -200,6 +205,8 @@ class CourseController extends Controller
                     'letra_grupo'       => $curso->letra_grupo,
                     'semestre_real'     => $curso->semestre_real,
                     'agno_real'         => $curso->agno_real,
+                    // Curso terminado (APROBADO o REPROBADO): se lee, no se escribe.
+                    'solo_lectura'      => !$inscripcion->estaActiva(),
                     'unidades'          => $curso->unidades_real,
                     // Créditos y horas: la ficha del encabezado los muestra junto
                     // al período, y el programa embebido los daba vacíos.

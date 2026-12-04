@@ -95,7 +95,7 @@ class ProgramaPdfController extends Controller
 
         $inscrito = InscripcionCurso::where('id_estudiante', $user->estudiante->id_estudiante)
             ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->exists();
 
         if (!$inscrito) {

@@ -3,6 +3,7 @@
 namespace App\Services\Student;
 
 use App\Enums\DB\TipoMensaje;
+use App\Models\Curso\InscripcionCurso;
 use App\Services\MensajeriaService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -172,9 +173,9 @@ class BuzonEstudiante
     }
 
     /**
-     * Los componentes del alumno en cursos donde sigue inscrito: los únicos
-     * cuya ficha puede abrir (CourseController exige `INSCRITO`), así que
-     * ninguna fila del buzón lleva a un 403.
+     * Los componentes del alumno en los cursos que cursa o ya terminó: los
+     * únicos cuya ficha puede abrir (CourseController, ESTADOS_LECTURA), así
+     * que ninguna fila del buzón lleva a un 403.
      *
      * @return Collection<int,object>
      */
@@ -183,7 +184,7 @@ class BuzonEstudiante
         $inscritos = DB::table('curso.inscripcion_curso as ic')
             ->join('usuario.estudiante as est', 'est.id_estudiante', '=', 'ic.id_estudiante')
             ->where('est.id_usuario', $idUsuario)
-            ->where('ic.estado_inscripcion', 'INSCRITO')
+            ->whereIn('ic.estado_inscripcion', InscripcionCurso::ESTADOS_LECTURA)
             ->pluck('ic.id_curso')
             ->map(fn($id) => (int) $id)
             ->all();

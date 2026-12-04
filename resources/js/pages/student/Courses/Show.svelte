@@ -308,6 +308,7 @@
         <!-- El título va con los componentes en la misma fila: lo pone la pestaña. -->
         <CursoMensajeria
           idCurso={id_curso}
+          soloLectura={curso?.solo_lectura ?? false}
           bandeja={mensajeria}
           cargando={diferidaCargando}
           error={diferidaError}

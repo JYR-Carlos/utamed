@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Models\Curso\InscripcionCurso;
 use App\Models\Usuario\Usuario;
 use App\Services\Student\ResumenActividadesEstudiante;
 use Illuminate\Support\Facades\Auth;
@@ -29,7 +30,7 @@ class CalendarioController extends Controller
         $periodo = DB::table('curso.inscripcion_curso as ic')
             ->join('curso.curso as c', 'c.id_curso', '=', 'ic.id_curso')
             ->where('ic.id_estudiante', $estudiante->id_estudiante)
-            ->where('ic.estado_inscripcion', 'INSCRITO')
+            ->whereIn('ic.estado_inscripcion', InscripcionCurso::ESTADOS_LECTURA)
             ->whereNotNull('c.agno_real')
             ->whereNotNull('c.semestre_real')
             ->orderByDesc('c.agno_real')

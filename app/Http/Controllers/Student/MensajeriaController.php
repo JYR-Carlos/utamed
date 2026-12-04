@@ -53,6 +53,17 @@ class MensajeriaController extends Controller
             abort(403, 'No estás inscrito en este componente.');
         }
 
+        // Con el curso terminado (o la inscripción retirada, suspendida o
+        // anulada) las conversaciones se leen, pero no se escriben.
+        $cursando = (bool) Auth::user()->estudiante?->inscripcionCursos()
+            ->where('id_curso', $curso->id_curso)
+            ->activa()
+            ->exists();
+
+        if (!$cursando) {
+            abort(403, 'Tu inscripción en este curso ya no está vigente: la mensajería queda de sólo lectura.');
+        }
+
         $datos = $request->validate([
             'mensaje'             => 'required|string|max:2000',
             'tema'                => 'nullable|string|max:150',

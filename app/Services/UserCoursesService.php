@@ -131,10 +131,17 @@ class UserCoursesService
         // Se consulta Curso directamente en vez de traer las inscripciones y
         // sacar el curso de cada una: así se puede acotar con select() y no
         // viajan modelos completos.
+        // Sólo los que puede abrir: los que cursa y los que terminó. Un curso
+        // retirado, suspendido o anulado conserva su inscripción por
+        // componente, y antes aparecía en el menú y daba 403.
         $cursos = Curso::whereHas(
             'componentes.inscripcionComponentes',
             fn($q) => $q->where('id_estudiante', $estudiante->id_estudiante)
         )
+            ->whereHas(
+                'inscripcionCursos',
+                fn($q) => $q->where('id_estudiante', $estudiante->id_estudiante)->deLectura()
+            )
             ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
             ->with('asignacionPlan.asignatura')
             ->get();

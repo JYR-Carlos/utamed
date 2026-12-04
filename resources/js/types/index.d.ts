@@ -35,6 +35,8 @@ export interface Curso {
     total_estudiantes?: number;
     asignatura?: Asignatura | null;
     carrera?: Carrera | null;
+    /** Ficha del alumno: el curso terminó (APROBADO o REPROBADO) y se lee, no se escribe. */
+    solo_lectura?: boolean;
 }
 
 export interface SidebarCourse {

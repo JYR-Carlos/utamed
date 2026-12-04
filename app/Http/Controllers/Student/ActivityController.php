@@ -43,10 +43,10 @@ class ActivityController extends Controller
 
         $estudiante = $user->estudiante;
 
-        // Verificar inscripción al curso
+        // Lo cursa o ya lo terminó; si terminó, la actividad es de sólo lectura.
         $inscrito = $estudiante->inscripcionCursos()
             ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->first();
 
         if (!$inscrito) {
@@ -280,6 +280,8 @@ class ActivityController extends Controller
             'id_actividad_asignada_grupo' => $grupo?->id_actividad_asignada_grupo,
             'resto_integrantes'     => $restoIntegrantes,
             'equipo_docente'        => $equipoDocente,
+            // Curso terminado: se leen la agenda y la entrega, no se escribe.
+            'solo_lectura'          => !$inscrito->estaActiva(),
             'archivo_enunciado'     => $actividad->archivo ? [
                 'nombre_original' => $actividad->archivo->nombre_original,
                 'mime_type' => $actividad->archivo->mime_type,
@@ -359,7 +361,7 @@ class ActivityController extends Controller
 
         $inscrito = $user->estudiante->inscripcionCursos()
             ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->exists();
 
         if (!$inscrito) {
@@ -425,7 +427,7 @@ class ActivityController extends Controller
 
         $inscrito = $estudiante->inscripcionCursos()
             ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->first();
 
         if (!$inscrito) {
