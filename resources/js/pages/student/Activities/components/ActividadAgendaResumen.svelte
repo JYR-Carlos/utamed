@@ -5,7 +5,7 @@
    * completa, que vive en la ventana de la agenda y es donde se escribe. Una
    * evaluación con rúbrica lleva a la pestaña Rúbrica con esa evaluación.
    */
-  import { Award, ChevronRight, FileCheck, PenLine } from 'lucide-svelte';
+  import { Award, ChevronRight, FileCheck, MessageSquare, PenLine } from 'lucide-svelte';
   import type { InteraccionItem, RubricaDetalleEvent } from '@/types/agenda';
   import { btnSecundario, btnSuave, pildora, tono } from '@/lib/dm';
   import { ENTREGA } from '@/lib/agendaHilo';
@@ -22,9 +22,11 @@
     vista: boolean;
     onAbrir: () => void;
     onVerRubrica?: (detalle: RubricaDetalleEvent) => void;
+    /** Curso terminado: la agenda se abre para leer, no para escribir. */
+    soloLectura?: boolean;
   }
 
-  let { interacciones, esGrupal, calificada, vista, onAbrir, onVerRubrica }: Props = $props();
+  let { interacciones, esGrupal, calificada, vista, onAbrir, onVerRubrica, soloLectura = false }: Props = $props();
 
   // Lo conversacional (con texto), las entregas y las evaluaciones.
   const CONVERSACION = ['Mensaje al profesor', 'Feedback', 'Solicitud de apelación', 'Resolución de apelación'];
@@ -153,10 +155,18 @@
 
   <div class="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
     <span class="text-[13px] leading-[18px] text-dm-ink-2">
-      {calificada ? '¿Dudas sobre la nota? Escríbele a tu docente.' : 'Aquí quedan tus preguntas, tus entregas y las respuestas de tu docente.'}
+      {soloLectura
+        ? 'Este curso ya terminó: la agenda queda para leer.'
+        : calificada
+          ? '¿Dudas sobre la nota? Escríbele a tu docente.'
+          : 'Aquí quedan tus preguntas, tus entregas y las respuestas de tu docente.'}
     </span>
     <button type="button" class={btnSecundario} onclick={onAbrir}>
-      <PenLine size={16} aria-hidden="true" />Abrir y escribir
+      {#if soloLectura}
+        <MessageSquare size={16} aria-hidden="true" />Abrir la agenda
+      {:else}
+        <PenLine size={16} aria-hidden="true" />Abrir y escribir
+      {/if}
     </button>
   </div>
 </section>

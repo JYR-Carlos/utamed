@@ -9,6 +9,7 @@ use App\Models\Agenda\Agenda;
 use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Agenda\Rubrica;
 use App\Models\Curso\Curso;
+use App\Models\Curso\InscripcionCurso;
 use App\Models\Usuario\Estudiante;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
@@ -20,8 +21,9 @@ use Illuminate\Support\Facades\DB;
  * venció sin entrega (Inicio y Mis cursos) y las fechas límite del semestre
  * (vista «Semestre» del calendario de la ficha del curso).
  *
- * Sólo mira cursos con inscripción `INSCRITO` y actividades visibles, igual
- * que `Student\CourseController::show` y `Student\ActivityController::show`.
+ * Sólo mira cursos que el alumno cursa o ya terminó
+ * (InscripcionCurso::ESTADOS_LECTURA) y actividades visibles, igual que
+ * `Student\CourseController::show` y `Student\ActivityController::show`.
  */
 class ResumenActividadesEstudiante
 {
@@ -285,7 +287,7 @@ class ResumenActividadesEstudiante
             ->leftJoin('administrativo.asignacion_plan as ap', 'ap.id_asignacion_plan', '=', 'c.id_asignacion_plan')
             ->leftJoin('administrativo.asignatura as a', 'a.id_asignatura', '=', 'ap.id_asignatura')
             ->where('ic.id_estudiante', $estudiante->id_estudiante)
-            ->where('ic.estado_inscripcion', 'INSCRITO');
+            ->whereIn('ic.estado_inscripcion', InscripcionCurso::ESTADOS_LECTURA);
 
         if ($semestre !== null) {
             $queryCursos->where('c.semestre_real', $semestre);

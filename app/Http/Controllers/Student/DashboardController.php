@@ -32,9 +32,10 @@ class DashboardController extends Controller
         }
 
         $estudiante = $user->estudiante;
-        // Obtener las inscripciones del estudiante
+        // Los cursos que cursa y los que ya terminó: la vista muestra los del
+        // período y deja los anteriores en «Ver todos».
         $inscripciones = InscripcionCurso::where('id_estudiante', $estudiante->id_estudiante)
-            ->where('estado_inscripcion', 'INSCRITO')
+            ->deLectura()
             ->with([
                 'curso.asignacionPlan.asignatura',
                 'curso.asignacionPlan.plan.carrera',

@@ -21,7 +21,8 @@
     entregaPendiente?: boolean;
     /** Abrir en este mensaje (id de la agenda), no en el último. */
     irAMensaje?: number | null;
-    onEnviar: (mensaje: string) => void;
+    /** Sin él la agenda es de sólo lectura (curso terminado): no hay campo para escribir. */
+    onEnviar?: (mensaje: string) => void;
     onVerRubrica?: (detalle: RubricaDetalleEvent) => void;
   }
 
@@ -44,7 +45,7 @@
   function enviar(e?: SubmitEvent) {
     e?.preventDefault();
     const texto = mensaje.trim();
-    if (!texto) return;
+    if (!texto || !onEnviar) return;
     onEnviar(texto);
     mensaje = '';
   }
@@ -66,6 +67,12 @@
 
 <AgendaHiloAlumno {listado_interacciones} {esGrupal} {irAMensaje} {urlDescargaEntrega} {onVerRubrica} />
 
+{#if !onEnviar}
+  <p class="flex shrink-0 items-start gap-2 border-t border-dm-linea bg-dm-elevada px-3 py-3.5 text-sm leading-5 text-dm-ink-2 lg:px-7 lg:py-4.5">
+    <Info size={16} aria-hidden="true" class="mt-0.5 shrink-0 text-dm-info" />
+    Este curso ya terminó: puedes leer la agenda, pero no enviar mensajes nuevos.
+  </p>
+{:else}
 <form class="flex shrink-0 flex-col gap-1.5 border-t border-dm-linea bg-dm-elevada px-3 pt-2.5 pb-3.5 lg:gap-2 lg:px-7 lg:pt-4 lg:pb-4.5" onsubmit={enviar}>
   {#if entregaPendiente}
     <p class="flex items-start gap-2 text-[13px] leading-[18px] text-dm-ink-2">
@@ -98,3 +105,4 @@
     <span class="tabular-nums">{contador}</span>
   </div>
 </form>
+{/if}
