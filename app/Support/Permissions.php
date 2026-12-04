@@ -125,14 +125,6 @@ enum Permissions: string
     case CURSOS_PROGRAMAS_MODIFICAR_MODULO_8 = 'cursos/programas/modificar:modulo_8';
     case CURSOS_PROGRAMAS_MODIFICAR_MODULO_9 = 'cursos/programas/modificar:modulo_9';
 
-    // CURSOS > UNIDADES
-    case CURSOS_UNIDADES_ALL = 'cursos/unidades:*';
-    case CURSOS_UNIDADES_CREAR = 'cursos/unidades:crear';
-    case CURSOS_UNIDADES_CREAR_PLANTILLA = 'cursos/unidades:crear_plantilla';
-    case CURSOS_UNIDADES_EDITAR = 'cursos/unidades:editar';
-    case CURSOS_UNIDADES_ELIMINAR = 'cursos/unidades:eliminar';
-    case CURSOS_UNIDADES_VER = 'cursos/unidades:ver';
-
     // DEPARTAMENTOS
     case DEPARTAMENTOS_ALL = 'departamentos:*';
     case DEPARTAMENTOS_CREAR = 'departamentos:crear';

@@ -222,16 +222,6 @@ return [
       ],
     ],
 
-    'unidades' => [
-      '_actions' => [
-        'ver',
-        'crear',
-        'crear_plantilla',
-        'editar',
-        'eliminar'
-      ],
-    ],
-
     'programas' => [
       '_actions' => [
         'ver_todos',

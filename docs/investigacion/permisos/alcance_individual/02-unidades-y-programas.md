@@ -2,6 +2,8 @@
 
 > Permisos auditados: `cursos/unidades:{ver,crear,crear_plantilla,editar,eliminar}` y `cursos/programas:{ver_todos,agregar,eliminar,modificar:modulo_1..9}`.
 > ContextTypes válidos (`config/permission-context-metadata.php:82-102`): `['global', 'curso', 'carrera', 'departamento', 'facultad']` (**NO aceptan `componente` ni `actividad`**).
+>
+> **Estado (2026-12-03, PERM-12):** `cursos/unidades:*` ya no existe. Las unidades salen de la Sección VI del syllabus (`cursos/programas/modificar:modulo_6`). La migración 26 borró esos permisos del catálogo y de los roles, y también se quitaron `UnidadPolicy`, `DocenteUnidadController` e `IsDocenteTitular`. Lo que sigue sobre unidades es el estado anterior.
 
 ---
 

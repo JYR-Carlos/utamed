@@ -45,11 +45,10 @@ final class AccesoPortalDocente
      * componentes y de sus actividades.
      *
      * Quedan fuera los del rol Estudiante (`cursos:ver`, `componentes:ver`,
-     * `cursos/unidades:ver`, `cursos/programas:ver_ultimo`): los tiene todo
-     * alumno en su propio curso y no lo vuelven docente. Tampoco están los que
-     * no tienen ninguna pantalla en el portal (unidades, plantillas,
-     * `subir_entregas`, `cursos:eliminar`, `componentes:editar`): abrirían un
-     * curso en el que no hay nada que hacer.
+     * `cursos/programas:ver_ultimo`): los tiene todo alumno en su propio curso
+     * y no lo vuelven docente. Tampoco están los que no tienen ninguna
+     * pantalla en el portal (plantillas, `subir_entregas`, `cursos:eliminar`,
+     * `componentes:editar`): abrirían un curso en el que no hay nada que hacer.
      *
      * Ver la nómina sí cuenta: abre la sección Estudiantes del curso
      * ({@see SeccionesCurso}) y se delega desde la matriz del titular.
