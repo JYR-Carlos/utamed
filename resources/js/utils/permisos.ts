@@ -4,7 +4,18 @@
  * Se deriva un rótulo legible del segmento después de los ":" en vez de
  * mantener un diccionario paralelo que puede desincronizarse del backend.
  */
+/**
+ * Nombres para los permisos cuya acción sola se confunde con otra: «Ver» de la
+ * nómina se leería como ver el curso, e inscribir o retirar alumnos no se delega.
+ */
+const ETIQUETAS_PERMISO: Record<string, string> = {
+    'componentes/inscripciones:ver': 'Ver nómina de estudiantes',
+};
+
 export function formatSlugAction(slug: string): string {
+    if (ETIQUETAS_PERMISO[slug]) {
+        return ETIQUETAS_PERMISO[slug];
+    }
     const accion = slug.split(':').pop() ?? slug;
     const texto = accion.replace(/_/g, ' ');
     return texto.charAt(0).toUpperCase() + texto.slice(1);

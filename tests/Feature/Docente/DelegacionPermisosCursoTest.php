@@ -628,6 +628,35 @@ class DelegacionPermisosCursoTest extends TestCase
             ));
     }
 
+    public function test_titular_delega_la_nomina_y_abre_la_pestana_estudiantes(): void
+    {
+        $nomina = Permissions::COMPONENTES_INSCRIPCIONES_VER;
+        $this->assertContains($nomina->value, CoursePermissionGraph::delegableSlugs());
+
+        // El colegiado con el piso mínimo no ve la nómina (PERM-10).
+        $this->actingAs($this->colegiado)
+            ->get(route('docente.cursos.show', $this->curso))
+            ->assertRedirect("/docente/cursos/{$this->curso->id_curso}/programa");
+
+        // Dado en el curso, alcanza a todos sus componentes.
+        $this->actingAs($this->titular)
+            ->post(route('docente.cursos.delegacion-permisos.toggle', $this->curso), [
+                'id_usuario'  => $this->colegiado->id_usuario,
+                'slug'        => $nomina->value,
+                'otorgar'     => true,
+                'id_contexto' => $this->curso->id_contexto,
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs(Usuario::find($this->colegiado->id_usuario))
+            ->get(route('docente.cursos.show', $this->curso))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('docente/CursoDetalle')
+                ->where('secciones_curso', fn ($secciones) => collect($secciones)->contains('estudiantes'))
+                ->where('mis_componentes.0.puede.nomina', true));
+    }
+
     public function test_grafo_de_dependencias_resuelve_prerrequisitos_y_cascada(): void
     {
         $permisoEvaluar = Permiso::where('slug', Permissions::ACTIVIDADES_EVALUAR->value)->firstOrFail();

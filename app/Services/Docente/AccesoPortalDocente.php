@@ -48,12 +48,16 @@ final class AccesoPortalDocente
      * `cursos/unidades:ver`, `cursos/programas:ver_ultimo`): los tiene todo
      * alumno en su propio curso y no lo vuelven docente. Tampoco están los que
      * no tienen ninguna pantalla en el portal (unidades, plantillas,
-     * `subir_entregas`, `cursos:eliminar`, `cursos/inscripciones:ver`,
-     * `componentes:editar`, `componentes/inscripciones:ver`): abrirían un curso
-     * en el que no hay nada que hacer.
+     * `subir_entregas`, `cursos:eliminar`, `componentes:editar`): abrirían un
+     * curso en el que no hay nada que hacer.
+     *
+     * Ver la nómina sí cuenta: abre la sección Estudiantes del curso
+     * ({@see SeccionesCurso}) y se delega desde la matriz del titular.
      */
     public const PERMISOS = [
         Permissions::CURSOS_EDITAR,
+        Permissions::CURSOS_INSCRIPCIONES_VER,
+        Permissions::COMPONENTES_INSCRIPCIONES_VER,
         Permissions::CURSOS_PROGRAMAS_VER_TODOS,
         Permissions::CURSOS_PROGRAMAS_AGREGAR,
         Permissions::CURSOS_PROGRAMAS_ELIMINAR,

@@ -495,9 +495,9 @@ class EscenarioProduccionPermisosTest extends TestCase
             Permissions::CURSOS_UNIDADES_ELIMINAR,
             Permissions::ACTIVIDADES_CREAR_PLANTILLA,
             Permissions::ACTIVIDADES_SUBIR_ENTREGAS,
-            // Los dos de componente que el grafo de dependencias todavía traía.
+            // El de componente que el grafo de dependencias todavía traía. La
+            // nómina (componentes/inscripciones:ver) sí se delega.
             Permissions::COMPONENTES_EDITAR,
-            Permissions::COMPONENTES_INSCRIPCIONES_VER,
         ];
 
         foreach ($muertos as $permiso) {
