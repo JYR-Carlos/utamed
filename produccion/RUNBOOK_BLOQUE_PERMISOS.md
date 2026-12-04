@@ -88,7 +88,9 @@ php scripts/auditar_permisos_prod.php > auditoria_antes.txt
 ```
 
 Debería coincidir con la auditoría de producción del 2026-12-01: migraciones
-24 y 25 sin aplicar y 16 filas de `docente_componente` sin rol.
+24, 25 y 26 sin aplicar y 16 filas de `docente_componente` sin rol. Las
+secciones 1b y 1c identifican a quien tiene roles o permisos especiales en el
+contexto global.
 
 ### 2.5 Armar la rama candidata y migrar la copia
 
@@ -151,7 +153,7 @@ foreach (DocenteComponente::with('docente.usuario', 'componente.curso')->get() a
 | `docente_componente` sin rol, auditoría 4a | 0 filas | Revisar el *backfill* de la 25. |
 | Docentes de componente sin Actividades, tinker (c) | Sin líneas | Revisar el rol de componente de cada caso. |
 | Titulares sin rol de curso (auditoría 3) y sin Gestión (tinker b) | Sin líneas, salvo cursos de prueba | Darle el rol «Docente Titular» en el contexto del curso, o aceptarlo si es de prueba. |
-| «Docente Titular» en contexto `global`, auditoría 1 | 0 asignaciones | **Bloqueante.** Con el bloque, esa persona abre, califica y gestiona cualquier curso por URL. Quitar la asignación o moverla a los cursos que correspondan, y anotar la decisión. |
+| «Docente Titular» en contexto `global`, auditoría 1b | 0 asignaciones | **Bloqueante.** Con el bloque, esa persona abre, califica y gestiona cualquier curso por URL. Quitar la asignación o moverla a los cursos que correspondan, y anotar la decisión. |
 | Permisos especiales (UPE), auditoría 5 | Los mismos de antes, salvo `cursos/unidades:*` | Si la 26 borró alguno, está en `storage/logs/laravel.log`: decidir si se repone de otra forma. |
 | Diferencias config ↔ BD, auditoría 8 | Sin diferencias | Revisar `scripts/*_config.php` contra lo que dejó la 25. |
 
