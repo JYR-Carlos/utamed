@@ -4,6 +4,7 @@ namespace App\Models\Agenda;
 
 use App\Enums\DB\EstadoRubrica;
 use App\Models\Base\Agenda\BaseRubrica;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo Rubrica
@@ -13,6 +14,14 @@ use App\Models\Base\Agenda\BaseRubrica;
  */
 class Rubrica extends BaseRubrica
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeActividad(
+            $this->valorAtributoBloqueo('id_actividad', $usarOriginal)
+        );
+    }
     protected $fillable = [
         'rubrica',
         'estado_rubrica',

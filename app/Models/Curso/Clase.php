@@ -3,6 +3,7 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseClase;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo Clase
@@ -12,6 +13,14 @@ use App\Models\Base\Curso\BaseClase;
  */
 class Clase extends BaseClase
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeComponente(
+            $this->valorAtributoBloqueo('id_componente', $usarOriginal)
+        );
+    }
     // Agrega aquí tus métodos personalizados
     // Scopes personalizados
     // Relaciones adicionales

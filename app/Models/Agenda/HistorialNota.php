@@ -4,6 +4,7 @@ namespace App\Models\Agenda;
 
 use App\Models\Base\Agenda\BaseHistorialNota;
 use App\Models\Usuario\Usuario;
+use App\Traits\BloqueablePorCursoCerrado;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class HistorialNota extends BaseHistorialNota
 {
+    use BloqueablePorCursoCerrado;
     protected function casts(): array
     {
         return [

@@ -3,6 +3,7 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseDocenteComponente;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo DocenteComponente
@@ -12,6 +13,14 @@ use App\Models\Base\Curso\BaseDocenteComponente;
  */
 class DocenteComponente extends BaseDocenteComponente
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeComponente(
+            $this->valorAtributoBloqueo('id_componente', $usarOriginal)
+        );
+    }
     protected $fillable = [
         'id_docente',
         'id_componente',

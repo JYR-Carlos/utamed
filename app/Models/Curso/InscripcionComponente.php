@@ -3,6 +3,7 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseInscripcionComponente;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo InscripcionComponente
@@ -12,6 +13,14 @@ use App\Models\Base\Curso\BaseInscripcionComponente;
  */
 class InscripcionComponente extends BaseInscripcionComponente
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeComponente(
+            $this->valorAtributoBloqueo('id_componente', $usarOriginal)
+        );
+    }
     /**
      * Alias del código de inscripción de Intranet (INS_ID).
      */

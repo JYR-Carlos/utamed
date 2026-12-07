@@ -4,6 +4,7 @@ namespace App\Models\Agenda;
 
 use App\Enums\DB\TipoMensaje;
 use App\Models\Base\Agenda\BaseAgenda;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo Agenda
@@ -13,6 +14,14 @@ use App\Models\Base\Agenda\BaseAgenda;
  */
 class Agenda extends BaseAgenda
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeGrupo(
+            $this->valorAtributoBloqueo('id_actividad_asignada_grupo', $usarOriginal)
+        );
+    }
     /**
      * Obtiene el archivo asociado con la entrega
      */

@@ -3,6 +3,7 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseComponente;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo Componente
@@ -12,6 +13,7 @@ use App\Models\Base\Curso\BaseComponente;
  */
 class Componente extends BaseComponente
 {
+    use BloqueablePorCursoCerrado;
     /**
      * Asistencia mínima con que nace un componente (OBS-45): 70 %, la regla
      * acordada para toda la plataforma. Después manda lo que tenga el

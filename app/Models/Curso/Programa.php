@@ -5,6 +5,7 @@ namespace App\Models\Curso;
 use App\Models\Base\Curso\BasePrograma;
 use App\Services\ProgramaService;
 use App\Syllabus\SyllabusSecciones;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo Programa
@@ -14,6 +15,7 @@ use App\Syllabus\SyllabusSecciones;
  */
 class Programa extends BasePrograma
 {
+    use BloqueablePorCursoCerrado;
     protected $casts = [
         'data_syllabus' => 'array',
     ];

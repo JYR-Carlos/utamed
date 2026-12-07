@@ -15,6 +15,7 @@ use App\Models\Base\Curso\BaseCurso;
 use App\Models\Usuario\Usuario;
 use App\Services\Agenda\GrupoIndividualService;
 use App\Services\Curso\ExamenActividadService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -74,6 +75,26 @@ class Curso extends BaseCurso
         'es_colegiado' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::updating(function (self $curso) {
+            $origInterno = EstadoCurso::fromRaw($curso->getOriginal('estado_interno'));
+            $origActa = EstadoActa::fromRaw($curso->getOriginal('estado_acta'));
+
+            if ($origInterno === EstadoCurso::CERRADO || $origActa === EstadoActa::FIRMADO_INTRANET) {
+                throw new CursoCerradoException($curso);
+            }
+        });
+
+        static::deleting(function (self $curso) {
+            $curso->asegurarAbierto();
+        });
+
+        static::restoring(function (self $curso) {
+            $curso->asegurarAbierto();
+        });
+    }
+
     public function sincronizacionesLog(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(IntranetSincronizacionLog::class, 'id_curso', 'id_curso')
@@ -106,6 +127,25 @@ class Curso extends BaseCurso
     public function estadoActaEnum(): EstadoActa
     {
         return EstadoActa::fromRaw($this->estado_acta);
+    }
+
+    public function scopeAbiertos(Builder $query): Builder
+    {
+        $colInterno = $this->qualifyColumn('estado_interno');
+        $colActa = $this->qualifyColumn('estado_acta');
+
+        return $query
+            ->whereRaw("UPPER(TRIM(COALESCE({$colInterno}::text, ''))) <> ?", [EstadoCurso::CERRADO->value])
+            ->whereRaw("UPPER(TRIM(COALESCE({$colActa}::text, ''))) <> ?", [EstadoActa::FIRMADO_INTRANET->value]);
+    }
+
+    public static function asegurarAbiertoPorId(int $idCurso, ?string $mensaje = null): void
+    {
+        $curso = static::withTrashed()
+            ->select(['id_curso', 'cod_curso', 'nombre', 'estado_interno', 'estado_acta'])
+            ->find($idCurso);
+
+        $curso?->asegurarAbierto($mensaje);
     }
 
     public function estaCerrado(): bool

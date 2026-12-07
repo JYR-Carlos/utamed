@@ -3,6 +3,7 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseUnidad;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo Unidad
@@ -12,6 +13,7 @@ use App\Models\Base\Curso\BaseUnidad;
  */
 class Unidad extends BaseUnidad
 {
+    use BloqueablePorCursoCerrado;
     // Agrega aquí tus métodos personalizados
     // Scopes personalizados
     // Relaciones adicionales

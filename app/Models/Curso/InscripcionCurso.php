@@ -5,6 +5,7 @@ namespace App\Models\Curso;
 use App\Enums\Curso\SituacionActa;
 use App\Models\Base\Curso\BaseInscripcionCurso;
 use App\Services\Agenda\GrupoIndividualService;
+use App\Traits\BloqueablePorCursoCerrado;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
  */
 class InscripcionCurso extends BaseInscripcionCurso
 {
+    use BloqueablePorCursoCerrado;
     protected function casts(): array
     {
         return [

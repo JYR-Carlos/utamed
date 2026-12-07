@@ -4,6 +4,7 @@ namespace App\Models\Agenda;
 
 use App\Enums\DB\EstadoActividadAsignada;
 use App\Models\Base\Agenda\BaseActividadAsignadaGrupo;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo ActividadAsignadaGrupo
@@ -13,6 +14,14 @@ use App\Models\Base\Agenda\BaseActividadAsignadaGrupo;
  */
 class ActividadAsignadaGrupo extends BaseActividadAsignadaGrupo
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeActividad(
+            $this->valorAtributoBloqueo('id_actividad', $usarOriginal)
+        );
+    }
     /**
      * Cómo se nombra un grupo ante el docente.
      *

@@ -6,6 +6,7 @@ use App\Enums\DB\EstadoRubrica;
 use App\Enums\DB\TipoActividad;
 use App\Models\Agenda\Evaluacion;
 use App\Models\Base\Agenda\BaseActividad;
+use App\Traits\BloqueablePorCursoCerrado;
 use DateTimeInterface;
 
 /**
@@ -18,6 +19,14 @@ use DateTimeInterface;
  */
 class Actividad extends BaseActividad
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeComponente(
+            $this->valorAtributoBloqueo('id_componente', $usarOriginal)
+        );
+    }
     /**
      * Casts adicionales a los ya declarados en BaseActividad.
      *

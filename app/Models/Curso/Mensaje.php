@@ -4,6 +4,7 @@ namespace App\Models\Curso;
 
 use App\Enums\DB\TipoMensajeCurso;
 use App\Models\Base\Curso\BaseMensaje;
+use App\Traits\BloqueablePorCursoCerrado;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -23,6 +24,15 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class Mensaje extends BaseMensaje
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeComponente(
+            $this->valorAtributoBloqueo('id_componente', $usarOriginal)
+        );
+    }
+
     protected $casts = [
         'tipo_mensaje' => TipoMensajeCurso::class,
     ];

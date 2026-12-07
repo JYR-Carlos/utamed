@@ -3,7 +3,9 @@
 namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseBibliografia;
+use App\Traits\BloqueablePorCursoCerrado;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Modelo Bibliografia
@@ -14,6 +16,21 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 class Bibliografia extends BaseBibliografia
 {
     use HasUuids;
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        $idPrograma = $this->valorAtributoBloqueo('id_programa', $usarOriginal);
+        if (!is_numeric($idPrograma)) {
+            return null;
+        }
+
+        $idCurso = DB::table('curso.programa')
+            ->where('id_programa', (int) $idPrograma)
+            ->value('id_curso');
+
+        return is_numeric($idCurso) ? (int) $idCurso : null;
+    }
 
     /**
      * Genera `uuid_bibliografia` al crear el registro para que el modelo

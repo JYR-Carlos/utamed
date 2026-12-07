@@ -3,6 +3,7 @@
 namespace App\Models\Agenda;
 
 use App\Models\Base\Agenda\BaseIntegranteGrupo;
+use App\Traits\BloqueablePorCursoCerrado;
 
 /**
  * Modelo IntegranteGrupo
@@ -12,6 +13,14 @@ use App\Models\Base\Agenda\BaseIntegranteGrupo;
  */
 class IntegranteGrupo extends BaseIntegranteGrupo
 {
+    use BloqueablePorCursoCerrado;
+
+    protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
+    {
+        return $this->resolverIdCursoDesdeGrupo(
+            $this->valorAtributoBloqueo('id_actividad_asignada_grupo', $usarOriginal)
+        );
+    }
     /**
      * Obtiene los detalles del estudiante
      */
