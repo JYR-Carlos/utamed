@@ -1047,6 +1047,8 @@ class CursoService
         ?Programa $programaOrigen = null,
         bool $copiarActividades = true
     ): Programa {
+        $cursoDestino->asegurarAbierto("El curso destino «{$cursoDestino->etiqueta()}» está cerrado y no puede recibir réplicas de syllabus.");
+
         return DB::transaction(function () use ($cursoOrigen, $cursoDestino, $usuario, $programaOrigen, $copiarActividades) {
             $cursoOrigen->loadMissing('asignacionPlan.asignatura');
             $cursoDestino->loadMissing('asignacionPlan.asignatura');
@@ -1248,6 +1250,8 @@ class CursoService
      */
     public function replicarActividadesEntreCursos(Curso $cursoOrigen, Curso $cursoDestino, array $unidadMap = []): int
     {
+        $cursoDestino->asegurarAbierto("El curso destino «{$cursoDestino->etiqueta()}» está cerrado y no puede recibir actividades replicadas.");
+
         $cursoOrigen->loadMissing(['componentes.actividades.rubricas', 'componentes.actividades.unidad']);
         $cursoDestino->loadMissing(['componentes', 'unidades']);
 

@@ -39,7 +39,7 @@ class CopiaActividadesService
     }
 
     /** Cursos hermanos del curso de origen, ordenados por letra de grupo. */
-    public function cursosHermanos(Curso $origen): Collection
+    public function cursosHermanos(Curso $origen, bool $soloAbiertos = true): Collection
     {
         $idAsignatura = $origen->asignacionPlan?->id_asignatura;
         if (!$idAsignatura || !$origen->id_docente_titular) {
@@ -52,6 +52,7 @@ class CopiaActividadesService
             ->where('id_docente_titular', $origen->id_docente_titular)
             ->where('agno_real', $origen->agno_real)
             ->where('semestre_real', $origen->semestre_real)
+            ->when($soloAbiertos, fn ($q) => $q->abiertos())
             ->whereHas('asignacionPlan', fn ($q) => $q->where('id_asignatura', $idAsignatura))
             ->with('asignacionPlan.asignatura')
             ->orderBy('letra_grupo')
@@ -122,6 +123,7 @@ class CopiaActividadesService
                 : collect();
 
             foreach ($destinos as $destino) {
+                $destino->asegurarAbierto("El curso destino «{$destino->etiqueta()}» está cerrado y no puede recibir actividades copiadas.");
                 [$componentes, $unidades] = $this->estructuraDestino($destino);
 
                 foreach ($actividades as $origen) {

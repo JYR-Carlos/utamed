@@ -68,13 +68,14 @@ class CopiaActividadesController extends Controller
 
         // Sólo cursos hermanos: así también se garantiza que el docente es
         // titular del destino (mismo id_docente_titular que el origen).
-        $hermanos = $this->copia->cursosHermanos($curso)->keyBy('id_curso');
+        $hermanos = $this->copia->cursosHermanos($curso, soloAbiertos: false)->keyBy('id_curso');
         $destinos = collect($validated['destinos'])->unique()->map(fn ($id) => $hermanos->get((int) $id));
         if ($destinos->contains(null)) {
             throw ValidationException::withMessages(['destinos' => 'Sólo se puede copiar a otros grupos de la misma asignatura y período donde seas titular.']);
         }
         foreach ($destinos as $destino) {
             $this->authorize('manageTeam', $destino);
+            $destino->asegurarAbierto("El curso destino «{$destino->etiqueta()}» está cerrado y no puede recibir actividades copiadas.");
         }
 
         $resultado = $this->copia->copiar(

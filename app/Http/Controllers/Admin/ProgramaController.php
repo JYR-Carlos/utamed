@@ -1220,6 +1220,7 @@ class ProgramaController extends Controller
         $destinos = Curso::query()
             ->whereNull('fecha_eliminacion')
             ->where('id_curso', '!=', $curso->id_curso)
+            ->abiertos()
             ->whereHas('asignacionPlan', fn($q) => $q->where('id_asignatura', $idAsignatura))
             ->with([
                 'programas' => fn($q) => $q->where('es_actual', true),
@@ -1306,6 +1307,10 @@ class ProgramaController extends Controller
             ->whereNull('fecha_eliminacion')
             ->with('asignacionPlan')
             ->get();
+
+        foreach ($destinos as $destino) {
+            $destino->asegurarAbierto("El curso destino «{$destino->etiqueta()}» está cerrado y no puede recibir réplicas de syllabus.");
+        }
 
         $replicados = [];
         $errores = [];
