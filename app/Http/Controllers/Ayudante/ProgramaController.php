@@ -25,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use App\Services\Docente\AyudantesCurso;
 use Inertia\Response;
 
 /**
@@ -94,21 +95,8 @@ class ProgramaController extends Controller
                 ->with('error', 'El curso no tiene contexto configurado');
         }
 
-        $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
-        
-        if (!$rolAyudante) {
-            return redirect()->route('ayudante.cursos.index')
-                ->with('error', 'Rol de ayudante no configurado en el sistema');
-        }
-
-        $asignacion = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('id_contexto', $curso->id_contexto)
-            ->where('id_rol', $rolAyudante->id_rol)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->first();
-
-        if (!$asignacion) {
+        // Ayudante en el curso o en alguna de sus componentes (PERM-14).
+        if (!app(AyudantesCurso::class)->esAyudanteDe($user, $curso)) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }
@@ -162,21 +150,8 @@ class ProgramaController extends Controller
                 ->with('error', 'El curso no tiene contexto configurado');
         }
 
-        $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
-        
-        if (!$rolAyudante) {
-            return redirect()->route('ayudante.cursos.index')
-                ->with('error', 'Rol de ayudante no configurado en el sistema');
-        }
-
-        $asignacion = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('id_contexto', $curso->id_contexto)
-            ->where('id_rol', $rolAyudante->id_rol)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->first();
-
-        if (!$asignacion) {
+        // Ayudante en el curso o en alguna de sus componentes (PERM-14).
+        if (!app(AyudantesCurso::class)->esAyudanteDe($user, $curso)) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }
@@ -411,21 +386,8 @@ class ProgramaController extends Controller
         }
 
         // Buscar en UsuarioRolAsignacion: este usuario con rol "ayudante" en este contexto
-        $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
-        
-        if (!$rolAyudante) {
-            return redirect()->route('ayudante.cursos.index')
-                ->with('error', 'Rol de ayudante no configurado en el sistema');
-        }
-
-        $asignacion = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('id_contexto', $curso->id_contexto)
-            ->where('id_rol', $rolAyudante->id_rol)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->first();
-
-        if (!$asignacion) {
+        // Ayudante en el curso o en alguna de sus componentes (PERM-14).
+        if (!app(AyudantesCurso::class)->esAyudanteDe($user, $curso)) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }

@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
+use App\Services\Docente\AyudantesCurso;
 use Inertia\Response;
 
 /**
@@ -38,19 +39,14 @@ class DashboardController extends Controller
         // expone id_contexto en el pivot (mismo criterio que CourseController).
         $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
 
-        $contextosAsignados = $rolAyudante
-            ? UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-                ->where('id_rol', $rolAyudante->id_rol)
-                ->where('esta_activo', true)
-                ->where('fue_eliminado', false)
-                ->pluck('id_contexto')
-            : collect();
+        // En el curso o en alguna de sus componentes (PERM-14).
+        $idsCursos = app(AyudantesCurso::class)->idsCursosDe($user);
 
         // Período vigente = par (agno_real, semestre_real) más reciente con
         // cursos en todo el sistema (mismo criterio que Docente\DashboardController).
         $periodo = $this->resolvePeriodoVigente();
 
-        $cursosQuery = Curso::whereIn('id_contexto', $contextosAsignados)
+        $cursosQuery = Curso::whereIn('id_curso', $idsCursos)
             ->where('es_plantilla', false)
             ->whereNull('fecha_eliminacion');
 

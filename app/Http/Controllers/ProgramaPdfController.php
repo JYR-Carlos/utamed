@@ -12,6 +12,7 @@ use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Services\ProgramaPdfService;
 use App\Support\Permissions;
 use Illuminate\Http\Response;
+use App\Services\Docente\AyudantesCurso;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -56,19 +57,8 @@ class ProgramaPdfController extends Controller
             abort(403, 'El curso no tiene contexto configurado');
         }
 
-        $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
-        if (!$rolAyudante) {
-            abort(403, 'Rol de ayudante no configurado en el sistema');
-        }
-
-        $asignacion = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('id_contexto', $curso->id_contexto)
-            ->where('id_rol', $rolAyudante->id_rol)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->exists();
-
-        if (!$asignacion) {
+        // Ayudante en el curso o en alguna de sus componentes (PERM-14).
+        if (!app(AyudantesCurso::class)->esAyudanteDe($user, $curso)) {
             abort(403, 'No estás asignado a este curso como ayudante');
         }
 

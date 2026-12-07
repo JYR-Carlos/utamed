@@ -1,37 +1,82 @@
 <script lang="ts">
   /**
-   * courseTeamModal — Gestión del equipo docente/ayudantes de un curso:
-   * lista el equipo actual, busca usuarios (mín. 3 caracteres, con
-   * debounce), agrega/quita miembros y abre PermissionsModal por usuario.
+   * courseTeamModal — Equipo de un curso en la administración.
    *
-   * Autónomo: carga y muta directamente contra /{urlPrefix}/cursos/{id}/team.
+   * Ayudantes (PERM-14): un ayudante es de un docente del curso y trabaja
+   * donde él, el curso completo o sus componentes. Para registrarlo se busca a
+   * la persona, se elige de qué docente es y se confirma la lista de permisos
+   * que tendrá (se le pueden quitar algunos). Quitarlo aquí lo saca de todo
+   * el curso. Los demás roles asignados en el curso se listan aparte, con su
+   * modal de permisos.
+   *
+   * Autónomo: carga y muta directamente contra /admin/cursos/{id}/team.
    */
   import { router } from '@inertiajs/svelte';
   import type { Curso } from '@/types/admin.types';
   import PermissionsModal from '@/components/custom/admin/permissions-modal/PermissionsModal.svelte';
+  import ListaPermisosAyudante, { type PermisoAyudante } from '@/components/docente/permisos/ListaPermisosAyudante.svelte';
 
   interface Props {
     isOpen: boolean;
     onClose: () => void;
     curso: Curso;
-    /** Prefijo de rutas: 'admin' o 'docente'. */
-    urlPrefix?: string;
   }
 
-  let { isOpen = $bindable(), onClose, curso, urlPrefix = 'admin' }: Props = $props();
+  interface Miembro {
+    id_usuario: number;
+    nombre: string;
+    role_name: string;
+    rut: string;
+  }
 
-  let teamMembers = $state<any[]>([]);
+  interface Ayudante {
+    id_usuario: number;
+    nombre: string;
+    rut: string;
+    curso_completo: boolean;
+    componentes: string[];
+    duenos: string[];
+  }
+
+  interface Dueno {
+    id_docente: number;
+    nombre: string;
+    alcance: { nivel: 'curso' | 'componentes'; componentes: string[] };
+  }
+
+  interface Candidato {
+    id_usuario: number;
+    nombre_completo: string;
+    rut: string;
+  }
+
+  let { isOpen = $bindable(), onClose, curso }: Props = $props();
+
+  const base = $derived(`/admin/cursos/${curso.id_curso}/team`);
+
+  let miembros = $state<Miembro[]>([]);
+  let ayudantes = $state<Ayudante[]>([]);
+  let duenos = $state<Dueno[]>([]);
+  let permisos = $state<PermisoAyudante[]>([]);
+  let dependencias = $state<Record<string, string[]>>({});
   let isLoading = $state(false);
   let searchTerm = $state('');
-  let searchResults = $state<any[]>([]);
+  let searchResults = $state<Candidato[]>([]);
   let isSearching = $state(false);
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // Registro de un ayudante: persona elegida, docente dueño y lo quitado.
+  let elegido = $state<Candidato | null>(null);
+  let idDueno = $state<number | null>(null);
+  let quitados = $state<string[]>([]);
+  let errorRegistro = $state('');
+
+  const dueno = $derived(duenos.find((d) => d.id_docente === idDueno) ?? null);
+
   // Permissions Modal State
   let showPermissionsModal = $state(false);
-  let selectedUserForPermissions = $state<any>(null);
+  let selectedUserForPermissions = $state<Miembro | null>(null);
 
-  // Initial load
   $effect(() => {
     if (isOpen && curso) {
       loadTeamMembers();
@@ -41,9 +86,13 @@
   async function loadTeamMembers() {
     isLoading = true;
     try {
-      const res = await fetch(`/${urlPrefix}/cursos/${curso.id_curso}/team`);
+      const res = await fetch(base, { headers: { Accept: 'application/json' } });
       const data = await res.json();
-      teamMembers = data;
+      miembros = data.miembros ?? [];
+      ayudantes = data.ayudantes ?? [];
+      duenos = data.duenos ?? [];
+      permisos = data.permisos ?? [];
+      dependencias = data.dependencias ?? {};
     } catch (error) {
       console.error('Error loading team:', error);
     } finally {
@@ -60,23 +109,10 @@
     searchResults = [];
 
     try {
-      const url = `/${urlPrefix}/cursos/${curso.id_curso}/team/search-assistants?search=${encodeURIComponent(searchTerm)}`;
-
-      const res = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
+      const res = await fetch(`${base}/search-assistants?search=${encodeURIComponent(searchTerm)}`, {
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       });
-
-      if (!res.ok) {
-        const text = await res.text();
-        console.error('HTTP Error:', res.status, text.substring(0, 200));
-        return;
-      }
-
-      const data = await res.json();
-      searchResults = Array.isArray(data) ? data : [];
+      searchResults = res.ok ? await res.json() : [];
     } catch (error) {
       console.error('Error searching assistants:', error);
     } finally {
@@ -92,39 +128,55 @@
     }
   }
 
-  async function addMember(user: any) {
-    isLoading = true;
-    try {
-      await router.post(
-        `/${urlPrefix}/cursos/${curso.id_curso}/team`,
-        {
-          id_usuario: user.id_usuario,
-          role_name: 'ayudante',
-        },
-        {
-          preserveScroll: true,
-          onSuccess: () => {
-            searchTerm = '';
-            searchResults = [];
-            loadTeamMembers();
-          },
-        },
-      );
-    } catch (error) {
-      console.error('Error adding member:', error);
-    } finally {
-      isLoading = false;
-    }
+  function elegir(c: Candidato) {
+    elegido = c;
+    idDueno = duenos.length === 1 ? duenos[0].id_docente : null;
+    quitados = [];
+    errorRegistro = '';
   }
 
-  function removeMember(member: any) {
-    const displayName = member.nombre ?? member.nombre_completo ?? 'este miembro';
-    const rolLabel = member.role_name ? ` (${member.role_name})` : '';
-    if (!confirm(`¿Quitar a ${displayName}${rolLabel} del equipo?`)) return;
+  function cancelarRegistro() {
+    elegido = null;
+    idDueno = null;
+    quitados = [];
+    errorRegistro = '';
+  }
+
+  function alcanceTexto(a: Dueno['alcance']): string {
+    return a.nivel === 'curso' ? 'Curso completo' : a.componentes.join(' · ');
+  }
+
+  function confirmarRegistro() {
+    if (!elegido || idDueno === null) return;
+    isLoading = true;
+    errorRegistro = '';
+    router.post(
+      base,
+      { id_usuario: elegido.id_usuario, role_name: 'Ayudante', id_docente_dueno: idDueno, quitados },
+      {
+        preserveScroll: true,
+        onSuccess: () => {
+          cancelarRegistro();
+          searchTerm = '';
+          searchResults = [];
+          loadTeamMembers();
+        },
+        onError: (errors) => {
+          errorRegistro = Object.values(errors).join(' ');
+        },
+        onFinish: () => {
+          isLoading = false;
+        },
+      },
+    );
+  }
+
+  function quitar(id_usuario: number, nombre: string, role_name: string) {
+    if (!confirm(`¿Quitar a ${nombre} (${role_name}) del equipo?`)) return;
 
     isLoading = true;
-    router.delete(`/${urlPrefix}/cursos/${curso.id_curso}/team/${member.id_usuario}`, {
-      data: { role_name: member.role_name ?? null },
+    router.delete(`${base}/${id_usuario}`, {
+      data: { role_name },
       preserveScroll: true,
       onSuccess: () => {
         loadTeamMembers();
@@ -135,12 +187,7 @@
     });
   }
 
-  function openPermissions(member: any) {
-    if (!member.id_usuario) {
-      console.error('❌ Member missing id_usuario:', member);
-      alert('Error: El miembro no tiene ID de usuario');
-      return;
-    }
+  function openPermissions(member: Miembro) {
     selectedUserForPermissions = member;
     showPermissionsModal = true;
   }
@@ -162,58 +209,116 @@
       </div>
 
       <div class="modal-body">
-        <!-- Add Member Section -->
         <div class="add-member-section">
           <h3>Agregar Ayudante</h3>
-          <div class="search-box">
-            <input
-              type="text"
-              bind:value={searchTerm}
-              placeholder="Buscar por nombre o RUT..."
-              class="search-input"
-              oninput={onSearchInput}
-              onkeydown={(e) => e.key === 'Enter' && searchUsers()}
-            />
-            <button
-              onclick={searchUsers}
-              class="btn-search"
-              disabled={isSearching || searchTerm.length < 3}
-            >
-              {isSearching ? '...' : 'Buscar'}
-            </button>
-          </div>
-
-          {#if searchResults.length > 0}
-            <div class="search-results">
-              {#each searchResults as result}
-                <div class="result-item">
-                  <div class="user-info">
-                    <span class="user-name">{result.nombre_completo}</span>
-                    <span class="user-rut">{result.rut}</span>
-                  </div>
-                  <button onclick={() => addMember(result)} class="btn-add">Agregar</button>
-                </div>
-              {/each}
-            </div>
-          {:else if !isSearching && searchTerm.length >= 3}
-            <p class="text-sm text-gray-500 italic mt-2">
-              No se encontraron usuarios con ese nombre o RUT.
+          {#if duenos.length === 0 && !isLoading}
+            <p class="hint">
+              Ningún docente de este curso puede tener ayudantes todavía: hace falta un titular del curso o de alguna
+              componente.
             </p>
+          {:else if !elegido}
+            <div class="search-box">
+              <input
+                type="text"
+                bind:value={searchTerm}
+                placeholder="Buscar por nombre o RUT..."
+                class="search-input"
+                oninput={onSearchInput}
+                onkeydown={(e) => e.key === 'Enter' && searchUsers()}
+              />
+              <button onclick={searchUsers} class="btn-search" disabled={isSearching || searchTerm.length < 3}>
+                {isSearching ? '...' : 'Buscar'}
+              </button>
+            </div>
+
+            {#if searchResults.length > 0}
+              <div class="search-results">
+                {#each searchResults as result (result.id_usuario)}
+                  <div class="result-item">
+                    <div class="user-info">
+                      <span class="user-name">{result.nombre_completo}</span>
+                      <span class="user-rut">{result.rut}</span>
+                    </div>
+                    <button onclick={() => elegir(result)} class="btn-add">Elegir</button>
+                  </div>
+                {/each}
+              </div>
+            {:else if !isSearching && searchTerm.length >= 3}
+              <p class="hint">No hay nadie con ese nombre o RUT que pueda ser ayudante de este curso.</p>
+            {/if}
+          {:else}
+            <div class="chosen">
+              <div class="user-info">
+                <span class="user-name">{elegido.nombre_completo}</span>
+                <span class="user-rut">{elegido.rut}</span>
+              </div>
+              <button class="btn-link" onclick={cancelarRegistro}>Elegir a otra persona</button>
+            </div>
+
+            <label class="field">
+              <span class="field-label">¿De qué docente es ayudante?</span>
+              <select class="search-input" bind:value={idDueno}>
+                <option value={null} disabled>Elige un docente</option>
+                {#each duenos as d (d.id_docente)}
+                  <option value={d.id_docente}>{d.nombre} — {alcanceTexto(d.alcance)}</option>
+                {/each}
+              </select>
+            </label>
+
+            {#if dueno}
+              <p class="hint">Trabajará en: {alcanceTexto(dueno.alcance)}.</p>
+              <ListaPermisosAyudante {permisos} {dependencias} bind:quitados />
+            {/if}
+
+            {#if errorRegistro}
+              <p class="error" role="alert">{errorRegistro}</p>
+            {/if}
+
+            <div class="confirm-actions">
+              <button class="btn-close" onclick={cancelarRegistro} disabled={isLoading}>Cancelar</button>
+              <button class="btn-confirm" onclick={confirmarRegistro} disabled={isLoading || !dueno}>
+                Confirmar registro
+              </button>
+            </div>
           {/if}
         </div>
 
         <div class="divider"></div>
 
-        <!-- Current Team -->
         <div class="current-team-section">
-          <h3>Miembros del Equipo</h3>
+          <h3>Ayudantes</h3>
           {#if isLoading}
             <div class="loading-state">Cargando...</div>
-          {:else if teamMembers.length === 0}
+          {:else if ayudantes.length === 0}
             <div class="empty-state">No hay ayudantes asignados.</div>
           {:else}
             <div class="team-list">
-              {#each teamMembers as member}
+              {#each ayudantes as a (a.id_usuario)}
+                <div class="team-member">
+                  <div class="member-info">
+                    <span class="member-name">{a.nombre}</span>
+                    <span class="member-role badge">{a.curso_completo ? 'Curso completo' : a.componentes.join(' · ')}</span>
+                    {#if a.duenos.length > 0}
+                      <span class="user-rut">Ayudante de {a.duenos.join(' y ')}</span>
+                    {/if}
+                  </div>
+                  <div class="member-actions">
+                    <button onclick={() => quitar(a.id_usuario, a.nombre, 'Ayudante')} class="btn-remove" title="Quitar del curso">
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        {#if miembros.length > 0}
+          <div class="divider"></div>
+          <div class="current-team-section">
+            <h3>Otros roles en el curso</h3>
+            <div class="team-list">
+              {#each miembros as member (`${member.id_usuario}-${member.role_name}`)}
                 <div class="team-member">
                   <div class="member-info">
                     <span class="member-name">{member.nombre}</span>
@@ -240,15 +345,15 @@
                         ></path></svg
                       >
                     </button>
-                    <button onclick={() => removeMember(member)} class="btn-remove" title="Quitar">
+                    <button onclick={() => quitar(member.id_usuario, member.nombre, member.role_name)} class="btn-remove" title="Quitar">
                       ✕
                     </button>
                   </div>
                 </div>
               {/each}
             </div>
-          {/if}
-        </div>
+          </div>
+        {/if}
       </div>
 
       <div class="modal-footer">
@@ -268,10 +373,9 @@
     }}
     usuario={{
       id_usuario: selectedUserForPermissions.id_usuario,
-      username: selectedUserForPermissions.nombre_completo,
+      username: selectedUserForPermissions.nombre,
       esta_activo: true,
     }}
-    hideRoles={urlPrefix === 'docente'}
   />
 {/if}
 
@@ -290,7 +394,7 @@
   .modal-content {
     background: var(--background-color-white, white);
     border-radius: 12px;
-    max-width: 500px;
+    max-width: 640px;
     width: 100%;
     max-height: 85vh;
     display: flex;
@@ -530,5 +634,62 @@
   .btn-close:hover {
     background: var(--background-color-gray-50, #f9fafb);
     border-color: var(--color-gray-400, #9ca3af);
+  }
+  .hint {
+    font-size: 0.8125rem;
+    color: var(--color-gray-600, #4b5563);
+    margin: 0.5rem 0;
+  }
+  .error {
+    font-size: 0.8125rem;
+    color: var(--color-red-700, #b91c1c);
+    margin: 0.5rem 0;
+  }
+  .chosen {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--background-color-gray-50, #f9fafb);
+    border-radius: 6px;
+    margin-bottom: 0.75rem;
+  }
+  .btn-link {
+    background: none;
+    border: none;
+    color: var(--color-blue-700, #1d4ed8);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-bottom: 0.5rem;
+  }
+  .field-label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-gray-700, #374151);
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .btn-confirm {
+    padding: 0.5rem 1rem;
+    background: var(--color-blue-700, #1d4ed8);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn-confirm:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 </style>

@@ -18,6 +18,7 @@ use App\Http\Controllers\Administrativo\ProgramaController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\BibliografiaController;
 use App\Http\Controllers\Docente\AsistenciaController;
+use App\Http\Controllers\Docente\AyudantesCursoController;
 use App\Http\Controllers\Docente\CalendarioController;
 use App\Http\Controllers\Docente\CopiaActividadesController;
 use App\Http\Controllers\Docente\CursoPermisosController;
@@ -439,17 +440,13 @@ Route::prefix('docente')->middleware(['auth', 'is_docente', 'curso_no_inscrito',
     // Calendario académico del docente (vista de solo lectura de actividades a vencer)
     Route::get('calendario', [CalendarioController::class, 'index'])->name('calendario.index');
 
-    // Team management (reuse admin course team endpoints but under docente prefix if needed,
-    // or just point to Admin controller if middleware allows or it's context-safe).
-    // Let's create specific routes for clarity and potential    // Course Team Management
-    Route::get('cursos/{curso}/team', [CourseTeamController::class, 'index'])->name('cursos.team.index');
-
-    // Search assistants (must be before {usuario} routes)
-    Route::get('cursos/{curso}/team/search-assistants', [CourseTeamController::class, 'searchAssistants'])
-        ->name('cursos.team.search-assistants');
-
-    Route::post('cursos/{curso}/team', [CourseTeamController::class, 'store'])->name('cursos.team.store');
-    Route::delete('cursos/{curso}/team/{usuario}', [CourseTeamController::class, 'destroy'])->name('cursos.team.destroy');
+    // Ayudantes del docente (PERM-14). El equipo genérico del curso
+    // (`/team`) quedó sólo en la administración: aquí cada docente registra a
+    // los suyos, en su alcance, y confirma antes la lista de permisos.
+    Route::get('cursos/{curso}/ayudantes', [AyudantesCursoController::class, 'index'])->name('cursos.ayudantes.index');
+    Route::get('cursos/{curso}/ayudantes/buscar', [AyudantesCursoController::class, 'buscar'])->name('cursos.ayudantes.buscar');
+    Route::post('cursos/{curso}/ayudantes', [AyudantesCursoController::class, 'store'])->name('cursos.ayudantes.store');
+    Route::delete('cursos/{curso}/ayudantes/{usuario}', [AyudantesCursoController::class, 'destroy'])->name('cursos.ayudantes.destroy');
 
     // Permissions management for team members
     Route::get('cursos/{curso}/team/{usuario}/permissions', [DocenteCursoController::class, 'getMemberPermissions'])

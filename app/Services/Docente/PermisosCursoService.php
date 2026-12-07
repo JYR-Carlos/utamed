@@ -691,7 +691,8 @@ class PermisosCursoService
             ->with('docente')
             ->whereIn('id_usuario', DB::table('usuario.usuario_rol_asignacion as ura')
                 ->join('usuario.rol as r', 'r.id_rol', '=', 'ura.id_rol')
-                ->where('ura.id_contexto', $curso->id_contexto)
+                // En el curso o en alguna de sus componentes (PERM-14).
+                ->whereIn('ura.id_contexto', app(AyudantesCurso::class)->contextosDelCurso($curso))
                 ->where('r.nombre', self::ROL_AYUDANTE)
                 ->where('ura.esta_activo', true)
                 ->whereRaw('ura.fue_eliminado IS NOT TRUE')

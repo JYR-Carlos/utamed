@@ -724,6 +724,7 @@ class DocenteCursoController extends Controller
                 'etiqueta' => $curso->etiqueta(),
                 'es_titular_curso' => $idDocente !== null && $curso->id_docente_titular === $idDocente,
                 'puede_gestionar_equipo' => $tarjetas['equipo'],
+                'puede_ayudantes' => $tarjetas['ayudantes'],
                 'puede_delegar' => $tarjetas['delegacion'],
                 'puede_grupos' => $tarjetas['grupos'],
                 'puede_syllabus' => $tarjetas['syllabus'],

@@ -173,16 +173,24 @@ final class SeccionesCurso
     /**
      * Las tarjetas de Gestión que se abren.
      *
-     * @return array{equipo: bool, delegacion: bool, grupos: bool, syllabus: bool}
+     * La de Ayudantes se abre a quien puede tenerlos en el curso (es docente
+     * titular del curso o de alguna de sus componentes) y a quien gestiona el
+     * equipo, que los ve aunque no tenga propios.
+     *
+     * @return array{equipo: bool, ayudantes: bool, delegacion: bool, grupos: bool, syllabus: bool}
      */
     public function gestion(Usuario $user, Curso $curso): array
     {
         return $this->gestion[$this->clave($user, $curso)] ??= (function () use ($user, $curso) {
             $slugs = $this->slugsDe($user, $curso);
+            $equipo = $this->validator->isSuperAdmin($user)
+                || $this->validator->hasAny($user, CursoPolicy::PERMISOS_GESTIONAR_EQUIPO, $curso);
+            $idDocente = $user->docente?->id_docente;
 
             return [
-                'equipo' => $this->validator->isSuperAdmin($user)
-                    || $this->validator->hasAny($user, CursoPolicy::PERMISOS_GESTIONAR_EQUIPO, $curso),
+                'equipo' => $equipo,
+                'ayudantes' => $equipo || ($idDocente !== null
+                    && app(AyudantesCurso::class)->alcance($curso, (int) $idDocente)['contextos'] !== []),
                 'delegacion' => $this->validator->hasAnyDelegableInCourse($user, $curso, CoursePermissionGraph::delegableSlugs()),
                 'grupos' => self::tiene($this->todos($slugs), self::GRUPOS),
                 'syllabus' => self::tiene($slugs['curso'], self::ESCRIBIR_PROGRAMA),

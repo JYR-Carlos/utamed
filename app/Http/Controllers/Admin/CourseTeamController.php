@@ -19,6 +19,7 @@ use App\Services\Authorization\DelegationAuthorizer;
 use App\Services\Authorization\PermissionCache;
 use App\Services\Authorization\PermissionContextConstraints;
 use App\Services\Authorization\PermissionValidator;
+use App\Services\Docente\AyudantesCurso;
 use App\Support\Permissions;
 
 /**
@@ -47,14 +48,16 @@ class CourseTeamController extends Controller
      * @param  Curso  $curso  Curso para el cual obtener los miembros del equipo
      * @return \Illuminate\Http\JsonResponse  JSON con array de miembros del equipo
      */
-    public function index(Curso $curso)
+    public function index(Curso $curso, AyudantesCurso $ayudantes)
     {
         $this->authorize('manageTeam', $curso);
 
-        // Get assignments in this context
+        // Roles asignados en el contexto del curso. Los ayudantes van aparte
+        // (PERM-14): pueden estar en el curso o en sus componentes.
         $assignments = UsuarioRolAsignacion::where('id_contexto', $curso->id_contexto)
             ->where('esta_activo', true)
             ->where('fue_eliminado', false)
+            ->whereNotIn('id_rol', Rol::where('nombre', AyudantesCurso::ROL)->select('id_rol'))
             ->with(['rol'])
             ->get();
 
@@ -103,7 +106,15 @@ class CourseTeamController extends Controller
             ];
         })->filter(); // Remove nulls
 
-        return response()->json($team->values());
+        return response()->json([
+            'miembros' => $team->values(),
+            'ayudantes' => $ayudantes->delCurso($curso)
+                ->map(fn (array $a) => collect($a)->except('contextos')->all())
+                ->values(),
+            'duenos' => $ayudantes->duenos($curso),
+            'permisos' => $ayudantes->permisosDelRol(),
+            'dependencias' => $ayudantes->dependencias(),
+        ]);
     }
 
     /**
@@ -117,7 +128,7 @@ class CourseTeamController extends Controller
      * @param  Curso    $curso    Curso al cual agregar el miembro
      * @return \Illuminate\Http\RedirectResponse  Redirección con mensaje de éxito
      */
-    public function store(Request $request, Curso $curso)
+    public function store(Request $request, Curso $curso, AyudantesCurso $ayudantes)
     {
         $this->authorize('manageTeam', $curso);
 
@@ -125,6 +136,12 @@ class CourseTeamController extends Controller
             'id_usuario' => ['required', Rule::exists(Usuario::class, 'id_usuario')],
             'role_name' => ['required', 'string'],
         ]);
+
+        // Un ayudante es de un docente y se registra con su lista de permisos
+        // (PERM-14): no se asigna como un rol suelto en el curso.
+        if (strtolower($validated['role_name']) === strtolower(AyudantesCurso::ROL)) {
+            return $this->registrarAyudante($request, $curso, $ayudantes);
+        }
 
         // Restricción por quien asigna:
         // - Administrador global: cualquier rol excepto SuperAdmin.
@@ -229,12 +246,22 @@ class CourseTeamController extends Controller
      * @param  Usuario  $usuario  Usuario a remover del equipo
      * @return \Illuminate\Http\RedirectResponse  Redirección con mensaje de éxito
      */
-    public function destroy(Request $request, Curso $curso, Usuario $usuario)
+    public function destroy(Request $request, Curso $curso, Usuario $usuario, AyudantesCurso $ayudantes)
     {
         $this->authorize('manageTeam', $curso);
 
         if (!$curso->id_contexto) {
             return back()->with('error', 'El curso no tiene un contexto asignado.');
+        }
+
+        // El administrador quita al ayudante de todo el curso: del curso y de
+        // sus componentes, con lo que le hayan delegado ahí.
+        if (strtolower((string) $request->input('role_name')) === strtolower(AyudantesCurso::ROL)) {
+            /** @var Usuario $actor */
+            $actor = Auth::user();
+            $ayudantes->quitar($actor, $curso, $usuario, null);
+
+            return back()->with('success', 'Ayudante quitado del curso.');
         }
 
         $query = UsuarioRolAsignacion::where('id_contexto', $curso->id_contexto)
@@ -625,85 +652,55 @@ class CourseTeamController extends Controller
     }
 
     /**
-     * Busca usuarios con rol 'ayudante' disponibles para agregar al equipo del curso.
-     * 
-     * Filtra usuarios que:
-     * - Tengan el rol 'ayudante' asignado en cualquier contexto
-     * - No estén ya en el equipo del curso
-     * - Coincidan con el término de búsqueda (nombre, apellido, RUT)
-     * 
-     * @param  Request  $request  Parámetros: search (término de búsqueda)
+     * Busca a quién registrar como ayudante: personas activas que no sean
+     * alumnas ni docentes del curso, ni ya ayudantes en él (PERM-14).
+     *
+     * @param  Request  $request  Parámetros: search (término de búsqueda, mín. 3 letras)
      * @param  Curso    $curso    Curso para el cual buscar ayudantes
      * @return \Illuminate\Http\JsonResponse  JSON con array de usuarios disponibles
      */
-    public function searchAssistants(Request $request, Curso $curso)
+    public function searchAssistants(Request $request, Curso $curso, AyudantesCurso $ayudantes)
     {
-        try {
-            $this->authorize('manageTeam', $curso);
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'No autorizado'], 403);
+        $this->authorize('manageTeam', $curso);
+
+        return response()->json($ayudantes->candidatos(
+            $curso,
+            (string) $request->input('search', ''),
+            $ayudantes->contextosDelCurso($curso),
+        ));
+    }
+
+    /**
+     * El administrador registra al ayudante de un docente del curso: elige de
+     * quién es, y el alcance y la lista de permisos son los de ese docente.
+     */
+    private function registrarAyudante(Request $request, Curso $curso, AyudantesCurso $ayudantes)
+    {
+        /** @var Usuario $actor */
+        $actor = Auth::user();
+        if (!$actor->esAdministradorGlobal()) {
+            return back()->with('error', 'Cada docente registra a sus ayudantes desde la Gestión de su curso.');
         }
 
-        $searchTerm = $request->input('search', '');
+        $validated = $request->validate([
+            'id_usuario' => ['required', 'integer', Rule::exists(Usuario::class, 'id_usuario')],
+            'id_docente_dueno' => ['required', 'integer'],
+            'quitados' => ['array'],
+            'quitados.*' => ['string'],
+        ], [
+            'id_docente_dueno.required' => 'Elige de qué docente es el ayudante.',
+        ]);
 
-        if (strlen($searchTerm) < 3) {
-            return response()->json([]);
+        if (!$ayudantes->duenos($curso)->contains('id_docente', (int) $validated['id_docente_dueno'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'id_docente_dueno' => 'Ese docente no puede tener ayudantes en este curso.',
+            ]);
         }
 
-        try {
-            // Obtener el ID del rol 'ayudante'
-            $ayudanteRole = Rol::where('nombre', 'ilike', 'ayudante')->first();
+        $ayudante = Usuario::findOrFail($validated['id_usuario']);
+        $ayudantes->registrar($actor, $curso, $ayudante, (int) $validated['id_docente_dueno'], $validated['quitados'] ?? []);
 
-            if (!$ayudanteRole) {
-                return response()->json([]);
-            }
-
-            // Obtener IDs de usuarios que ya están en el equipo del curso
-            $existingMemberIds = [];
-            if ($curso->id_contexto) {
-                $existingMemberIds = UsuarioRolAsignacion::where('id_contexto', $curso->id_contexto)
-                    ->where('esta_activo', true)
-                    ->where('fue_eliminado', false)
-                    ->pluck('id_usuario')
-                    ->toArray();
-            }
-
-            // Buscar en la tabla Usuario — cualquier usuario activo puede ser ayudante
-            $usuarios = Usuario::where('esta_activo', true)
-                ->whereNotIn('id_usuario', $existingMemberIds)
-                ->where(function ($query) use ($searchTerm) {
-                    $query->where('nombre1', 'ILIKE', "%{$searchTerm}%")
-                        ->orWhere('nombre2', 'ILIKE', "%{$searchTerm}%")
-                        ->orWhere('apellido1', 'ILIKE', "%{$searchTerm}%")
-                        ->orWhere('apellido2', 'ILIKE', "%{$searchTerm}%")
-                        ->orWhere('rut', 'ILIKE', "%{$searchTerm}%")
-                        ->orWhere('username', 'ILIKE', "%{$searchTerm}%");
-                })
-                ->limit(10)
-                ->get();
-
-            // Formatear resultados
-            $results = $usuarios->map(function ($user) {
-                $nombreCompleto = trim(collect([
-                    $user->nombre1,
-                    $user->nombre2,
-                    $user->apellido1,
-                    $user->apellido2,
-                ])->filter()->implode(' '));
-
-                return [
-                    'id_usuario'     => $user->id_usuario,
-                    'nombre_completo' => $nombreCompleto ?: $user->username,
-                    'rut'            => $user->rut ?? '',
-                    'username'       => $user->username,
-                ];
-            });
-
-            return response()->json($results);
-        } catch (\Exception $e) {
-            Log::error('Error searching assistants: ' . $e->getMessage());
-            return response()->json(['error' => $e->getMessage()], 500);
-        }
+        return back()->with('success', 'Ayudante registrado.');
     }
 
     /**
