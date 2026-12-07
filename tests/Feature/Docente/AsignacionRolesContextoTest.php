@@ -369,9 +369,19 @@ test('CourseTeamController::store rechaza roles de contexto global o exclusivo d
     $rolAyudante = Rol::where('nombre', 'Ayudante')->firstOrFail();
     $rolAyudante->permisos()->syncWithoutDetaching([$permCursosVer->id_permiso => ['puede_delegar_permiso' => false]]);
 
+    // Desde PERM-14 el ayudante es de un docente: sin elegir de quién no se
+    // registra. El titular del curso, sin otros titulares de componente, lo
+    // tiene en el curso completo.
     $this->post("/admin/cursos/{$curso->id_curso}/team", [
         'id_usuario' => $this->userA->id_usuario,
         'role_name'  => 'Ayudante',
+    ])->assertSessionHasErrors('id_docente_dueno');
+    expect(arcTieneRolActivo($this->userA->id_usuario, $curso->id_contexto, 'Ayudante'))->toBeFalse();
+
+    $this->post("/admin/cursos/{$curso->id_curso}/team", [
+        'id_usuario'       => $this->userA->id_usuario,
+        'role_name'        => 'Ayudante',
+        'id_docente_dueno' => $this->docDt->id_docente,
     ])->assertSessionHas('success');
     expect(arcTieneRolActivo($this->userA->id_usuario, $curso->id_contexto, 'Ayudante'))->toBeTrue();
 });

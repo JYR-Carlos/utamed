@@ -8,6 +8,7 @@ use App\Models\Usuario\Docente;
 use App\Models\Usuario\Estudiante;
 use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioRolAsignacion;
+use App\Services\Docente\AyudantesCurso;
 use Illuminate\Support\Collection;
 
 /**
@@ -188,13 +189,10 @@ class UserCoursesService
      */
     public function getAyudanteCourses(Usuario $user, ?Collection $allPermsGrouped = null): array
     {
-        $contextoIds = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->whereHas('rol', fn($q) => $q->whereRaw('LOWER(nombre) = ?', ['ayudante']))
-            ->pluck('id_contexto');
+        // En el curso o en alguna de sus componentes (PERM-14).
+        $idsCursos = app(AyudantesCurso::class)->idsCursosDe($user);
 
-        $cursos = Curso::whereIn('id_contexto', $contextoIds)
+        $cursos = Curso::whereIn('id_curso', $idsCursos)
             ->where('es_plantilla', false)
             ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
             ->with('asignacionPlan.asignatura')

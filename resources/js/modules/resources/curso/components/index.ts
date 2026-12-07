@@ -17,4 +17,3 @@ export { default as CursoWizardModal } from './cursoWizardModal.svelte';
 export { default as SyllabusPermisosModal } from './SyllabusPermisosModal.svelte';
 export { default as ComponentePermisosModal } from './ComponentePermisosModal.svelte';
 export { default as ComponenteTitularModal } from './ComponenteTitularModal.svelte';
-export { default as EquipoDocenteSlideOver } from './EquipoDocenteSlideOver.svelte';

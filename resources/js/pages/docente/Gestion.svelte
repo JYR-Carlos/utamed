@@ -8,7 +8,7 @@
    * con su permiso (`puede_*`, PERM-10).
    */
   import { Link } from '@inertiajs/svelte';
-  import { BookOpen, ChevronRight, FileCheck2, Shield, UserPlus, Users } from 'lucide-svelte';
+  import { BookOpen, ChevronRight, FileCheck2, Shield, UserCheck, UserPlus, Users } from 'lucide-svelte';
   import CursoDocenteLayout from '@/layouts/CursoDocenteLayout.svelte';
   import { etiquetaEstadoActa } from '@/lib/actaDocente';
   import { chip, cuerpo, tarjeta, titulo, tono, type Tono } from '@/lib/inst';
@@ -20,6 +20,7 @@
       etiqueta?: string;
       es_titular_curso: boolean;
       puede_gestionar_equipo: boolean;
+      puede_ayudantes: boolean;
       puede_delegar: boolean;
       /** Algún permiso de grupos (o evaluar) en el curso o un componente. */
       puede_grupos: boolean;
@@ -67,6 +68,12 @@
         titulo: 'Equipo docente',
         texto: 'Docentes y ayudantes del curso, por componente.',
         href: `${base}/docentes`,
+      },
+      curso.puede_ayudantes && {
+        icono: UserCheck,
+        titulo: 'Ayudantes',
+        texto: 'Quiénes te ayudan a calificar, pasar asistencia y armar grupos.',
+        href: `${base}/ayudantes`,
       },
       curso.puede_delegar && {
         icono: Shield,

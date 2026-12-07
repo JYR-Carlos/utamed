@@ -209,22 +209,25 @@ class EscenarioProduccionPermisosTest extends TestCase
         );
     }
 
-    public function test_el_ayudante_con_cursos_editar_no_entra_en_la_rama_de_administrador(): void
+    public function test_el_ayudante_con_cursos_editar_no_registra_a_nadie_en_el_curso(): void
     {
         $this->aplicarMigracion25();
         $this->otorgar($this->ayudante, Permissions::CURSOS_EDITAR, $this->cursoA->id_contexto);
 
         // IsDocente lo frenaría antes (no tiene ficha docente); se quita para
-        // probar la regla del propio controlador.
+        // probar la regla del propio controlador. Desde PERM-14 el portal
+        // docente sólo registra ayudantes, y sólo a un docente titular del
+        // curso o de una componente: `cursos:editar` no basta.
         $this->actingAs($this->ayudante)
             ->withoutMiddleware(IsDocente::class)
-            ->post(route('docente.cursos.team.store', $this->cursoA), [
+            ->post(route('docente.cursos.ayudantes.store', $this->cursoA), [
                 'id_usuario' => $this->colegiadoPuro->id_usuario,
                 'role_name'  => 'Docente Titular',
             ])
-            ->assertSessionHas('error', 'Como docente solo puedes asignar el rol de Ayudante.');
+            ->assertForbidden();
 
         $this->assertFalse($this->tieneRolEnContexto($this->colegiadoPuro, 'Docente Titular', $this->cursoA->id_contexto));
+        $this->assertFalse($this->tieneRolEnContexto($this->colegiadoPuro, 'Ayudante', $this->cursoA->id_contexto));
     }
 
     public function test_las_actividades_se_autorizan_por_su_componente(): void

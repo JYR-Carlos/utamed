@@ -10,6 +10,7 @@ use App\Models\Usuario\Rol;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
+use App\Services\Docente\AyudantesCurso;
 use Inertia\Response;
 
 /**
@@ -31,19 +32,8 @@ class CourseController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
 
-        // Obtener cursos donde es Ayudante — consulta directa a UsuarioRolAsignacion
-        // porque rolesAsignados() no expone id_contexto en el pivot
-        $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
-
-        $contextosAsignados = $rolAyudante
-            ? UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-                ->where('id_rol', $rolAyudante->id_rol)
-                ->where('esta_activo', true)
-                ->where('fue_eliminado', false)
-                ->pluck('id_contexto')
-            : collect();
-
-        $cursosInscritos = Curso::whereIn('id_contexto', $contextosAsignados)
+        // Cursos donde es Ayudante: en el curso o en alguna de sus componentes (PERM-14).
+        $cursosInscritos = Curso::whereIn('id_curso', app(AyudantesCurso::class)->idsCursosDe($user))
             ->with(['asignacionPlan.asignatura', 'asignacionPlan.plan.carrera'])
             ->get();
 
@@ -94,12 +84,7 @@ class CourseController extends Controller
         $curso = Curso::findOrFail($id);
 
         // Verificar que el usuario es ayudante en este curso
-        $esAyudante = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('id_contexto', $curso->id_contexto)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->whereHas('rol', fn($q) => $q->whereRaw('LOWER(nombre) = ?', ['ayudante']))
-            ->exists();
+        $esAyudante = app(AyudantesCurso::class)->esAyudanteDe($user, $curso);
 
         if (!$esAyudante) {
             abort(403, 'No tienes permiso para ver este curso');
