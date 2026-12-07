@@ -201,10 +201,11 @@
               Programa
             </Link>
           {:else if hasPermission(curso.permisos, 'cursos/programas:agregar')}
-            <!-- `cursos/programas:crear` no existe en el catálogo y /programa/create
-                 no existe para el docente: crear es abrir el asistente. -->
+            <!-- Lleva al visor y no al asistente: el visor sin programa ofrece
+                 elegir BÁSICO o COMPLETO, y el asistente sin `?tipo=` abre
+                 siempre un COMPLETO. -->
             <Link
-              href="{basePath}/{curso.id_curso}/programa/editar"
+              href="{basePath}/{curso.id_curso}/programa"
               class="flex min-h-11 lg:min-h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-uta-blue hover:text-uta-blue"
             >
               Crear programa
