@@ -14,6 +14,7 @@ use App\Models\Curso\Unidad;
 use App\Models\Usuario\Rol;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Models\Auditoria\ProgramaHistorial;
+use App\Services\Docente\SeccionesCurso;
 use App\Services\ProgramaPdf;
 use App\Services\ProgramaService;
 use App\Services\SyllabusWizardPresenter;
@@ -25,7 +26,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Support\Permissions;
 
 /**
  * Gestión del programa/syllabus de un curso desde el rol de ayudante.
@@ -392,8 +392,12 @@ class ProgramaController extends Controller
     }
 
     /**
-     * Lectura del programa: ayudante activo del curso con
-     * `CURSOS_PROGRAMAS_VER_TODOS`. Devuelve la redirección si no puede, o null.
+     * Lectura del programa: ayudante activo del curso que tenga abierta la
+     * sección Programa, con el mismo criterio que el portal docente
+     * ({@see SeccionesCurso::LEER_PROGRAMA}). Antes pedía sólo `ver_todos`, y
+     * quien tenía «Ayudante Visualizar Curso» (`ver_ultimo`) o sólo `agregar`
+     * rebotaba del visor, que es adonde lleva el atajo «Crear programa».
+     * Devuelve la redirección si no puede, o null.
      */
     private function rechazoDeLectura(Curso $curso): ?RedirectResponse
     {
@@ -426,8 +430,7 @@ class ProgramaController extends Controller
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }
 
-        // Verificar permiso: curso/programa
-        if (!$user->hasPermission(Permissions::CURSOS_PROGRAMAS_VER_TODOS, $curso->id_contexto)) {
+        if (!app(SeccionesCurso::class)->permite($user, $curso, SeccionesCurso::PROGRAMA)) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No tienes permiso para acceder al programa de este curso');
         }
