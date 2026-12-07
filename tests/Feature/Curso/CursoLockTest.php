@@ -3,6 +3,7 @@
 use App\Enums\Curso\EstadoActa;
 use App\Enums\Curso\EstadoCurso;
 use App\Enums\DB\TipoActividad;
+use App\Enums\DB\TipoMensajeCurso;
 use App\Exceptions\CursoCerradoException;
 use App\Models\Administrativo\AsignacionPlan;
 use App\Models\Administrativo\Asignatura;
@@ -15,6 +16,8 @@ use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Curso\ActaEventoLog;
 use App\Models\Curso\Curso;
 use App\Models\Curso\InscripcionCurso;
+use App\Models\Curso\Mensaje;
+use App\Models\Curso\Programa;
 use App\Models\Curso\TipoComponente;
 use App\Models\Curso\Unidad;
 use App\Models\Usuario\Docente;
@@ -22,10 +25,12 @@ use App\Models\Usuario\Estudiante;
 use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioRolAsignacion;
+use App\Services\Agenda\CopiaActividadesService;
 use App\Services\Agenda\GrupoIndividualService;
 use App\Services\Curso\ExamenActividadService;
 use App\Services\CursoService;
 use App\Services\IntranetService;
+use App\Services\ProgramaService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
@@ -292,4 +297,183 @@ it('permite lecturas y rutas exentas (copiar curso cerrado y marcar agenda leíd
             'actividadAsignadaGrupo' => $grupo->id_actividad_asignada_grupo,
         ]));
     expect($respLeida->getStatusCode())->not->toBe(423);
+});
+
+it('bloquea destinos cerrados en réplica de syllabus y copia de actividades, manteniendo permitido usar un curso cerrado como origen', function () {
+    $cursoAbierto = lockCrearCurso($this);
+    $cursoCerrado = lockCrearCurso($this);
+    $cursoDestinoAbierto = lockCrearCurso($this);
+
+    $compAbierto = $cursoAbierto->componentes()->firstOrFail();
+    $compCerrado = $cursoCerrado->componentes()->firstOrFail();
+
+    $unidadAbierto = Unidad::create(['id_curso' => $cursoAbierto->id_curso, 'num_unidad' => 1, 'nombre' => 'Unidad 1']);
+    $unidadCerrado = Unidad::create(['id_curso' => $cursoCerrado->id_curso, 'num_unidad' => 1, 'nombre' => 'Unidad 1']);
+    Unidad::create(['id_curso' => $cursoDestinoAbierto->id_curso, 'num_unidad' => 1, 'nombre' => 'Unidad 1']);
+
+    $actAbierto = Actividad::create([
+        'nombre'         => 'Control 1 Abierto',
+        'fecha_limite'   => now()->addDays(5),
+        'visible'        => true,
+        'ponderacion'    => 30,
+        'exigencia'      => 60,
+        'tipo_actividad' => TipoActividad::SUMATIVA->value,
+        'tipo_entrega'   => 'online',
+        'es_grupal'      => false,
+        'es_plantilla'   => false,
+        'id_componente'  => $compAbierto->id_componente,
+        'id_unidad'      => $unidadAbierto->id_unidad,
+    ]);
+
+    $actCerrado = Actividad::create([
+        'nombre'         => 'Control Histórico Cerrado',
+        'fecha_limite'   => now()->addDays(5),
+        'visible'        => true,
+        'ponderacion'    => 30,
+        'exigencia'      => 60,
+        'tipo_actividad' => TipoActividad::SUMATIVA->value,
+        'tipo_entrega'   => 'online',
+        'es_grupal'      => false,
+        'es_plantilla'   => false,
+        'id_componente'  => $compCerrado->id_componente,
+        'id_unidad'      => $unidadCerrado->id_unidad,
+    ]);
+
+    ProgramaService::generateProgramaWithSyllabus($cursoAbierto, $this->adminUser);
+    ProgramaService::generateProgramaWithSyllabus($cursoCerrado, $this->adminUser);
+
+    // Cerrar el curso hermano
+    $cursoCerrado->cerrarPorFirmaExterna($this->adminUser);
+
+    // 1. El curso cerrado no aparece en destinos elegibles de réplica ni copia
+    $destinosReplicacion = $this->actingAs($this->adminUser)
+        ->getJson(route('admin.cursos.syllabus.destinos-replicacion', ['curso' => $cursoAbierto->id_curso]))
+        ->assertOk()
+        ->json('destinos');
+    expect(collect($destinosReplicacion)->pluck('id_curso')->all())
+        ->not->toContain($cursoCerrado->id_curso)
+        ->toContain($cursoDestinoAbierto->id_curso);
+
+    $opcionesCopia = $this->actingAs($this->adminUser)
+        ->getJson(route('docente.cursos.actividades.copiar.opciones', ['curso' => $cursoAbierto->id_curso]))
+        ->assertOk()
+        ->json('destinos');
+    expect(collect($opcionesCopia)->pluck('id_curso')->all())
+        ->not->toContain($cursoCerrado->id_curso)
+        ->toContain($cursoDestinoAbierto->id_curso);
+
+    // 2. POST directo apuntando al curso cerrado como destino -> 423 y sin mutaciones
+    $programasAntes = Programa::where('id_curso', $cursoCerrado->id_curso)->count();
+    $this->actingAs($this->adminUser)
+        ->postJson(route('admin.cursos.syllabus.replicar', ['curso' => $cursoAbierto->id_curso]), [
+            'destinos'        => [$cursoCerrado->id_curso],
+            'con_actividades' => true,
+        ])
+        ->assertStatus(423);
+    expect(Programa::where('id_curso', $cursoCerrado->id_curso)->count())->toBe($programasAntes);
+
+    $actividadesAntes = Actividad::whereHas('componente', fn ($q) => $q->where('id_curso', $cursoCerrado->id_curso))->count();
+    $this->actingAs($this->adminUser)
+        ->postJson(route('docente.cursos.actividades.copiar', ['curso' => $cursoAbierto->id_curso]), [
+            'actividades' => [$actAbierto->id_actividad],
+            'destinos'    => [$cursoCerrado->id_curso],
+        ])
+        ->assertStatus(423);
+    expect(Actividad::whereHas('componente', fn ($q) => $q->where('id_curso', $cursoCerrado->id_curso))->count())->toBe($actividadesAntes);
+
+    // 3. Usar el curso cerrado como ORIGEN hacia un destino ABIERTO sigue permitido
+    $this->actingAs($this->adminUser)
+        ->postJson(route('admin.cursos.syllabus.replicar', ['curso' => $cursoCerrado->id_curso]), [
+            'destinos'        => [$cursoDestinoAbierto->id_curso],
+            'con_actividades' => false,
+        ])
+        ->assertOk()
+        ->assertJson(['success' => true]);
+    expect(Programa::where('id_curso', $cursoDestinoAbierto->id_curso)->where('es_actual', true)->exists())->toBeTrue();
+
+    $this->actingAs($this->adminUser)
+        ->post(route('docente.cursos.actividades.copiar', ['curso' => $cursoCerrado->id_curso]), [
+            'actividades'      => [$actCerrado->id_actividad],
+            'destinos'         => [$cursoDestinoAbierto->id_curso],
+            'copiar_rubrica'   => false,
+            'copiar_enunciado' => false,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+    expect(
+        Actividad::whereHas('componente', fn ($q) => $q->where('id_curso', $cursoDestinoAbierto->id_curso))
+            ->where('nombre', 'Control Histórico Cerrado')
+            ->exists()
+    )->toBeTrue();
+});
+
+it('bloquea mutaciones directas en capa de dominio/modelos sobre cursos cerrados incluso para SuperAdmin', function () {
+    $curso = lockCrearCurso($this);
+    $cursoAbierto = lockCrearCurso($this);
+    $comp = $curso->componentes()->firstOrFail();
+    $unidad = Unidad::create(['id_curso' => $curso->id_curso, 'num_unidad' => 1, 'nombre' => 'Unidad 1']);
+    InscripcionCurso::create([
+        'id_curso'            => $curso->id_curso,
+        'id_estudiante'       => $this->estudiante->id_estudiante,
+        'cod_inscripcion_uta' => 'LOCK-INS-DOM',
+        'num_intento'         => 1,
+        'fecha_inscripcion'   => now()->toDateString(),
+        'estado_inscripcion'  => 'INSCRITO',
+    ]);
+
+    $examen = app(ExamenActividadService::class)->obtenerExamenDeCurso($curso);
+    $grupo = app(GrupoIndividualService::class)->asegurarGrupo($examen, $this->estudiante->id_estudiante);
+    $integrante = IntegranteGrupo::where('id_actividad_asignada_grupo', $grupo->id_actividad_asignada_grupo)->firstOrFail();
+    $programa = ProgramaService::generateProgramaWithSyllabus($cursoAbierto, $this->adminUser);
+
+    $curso->cerrarPorFirmaExterna($this->adminUser);
+
+    $this->actingAs($this->adminUser);
+
+    expect(fn () => $curso->update(['nombre' => 'Alterado']))->toThrow(CursoCerradoException::class);
+    expect(fn () => $curso->delete())->toThrow(CursoCerradoException::class);
+
+    expect(fn () => Actividad::create([
+        'nombre'         => 'Actividad Ilegal',
+        'fecha_limite'   => now()->addDays(2),
+        'visible'        => false,
+        'ponderacion'    => 10,
+        'exigencia'      => 60,
+        'tipo_actividad' => TipoActividad::SUMATIVA->value,
+        'tipo_entrega'   => 'online',
+        'es_grupal'      => false,
+        'es_plantilla'   => false,
+        'id_componente'  => $comp->id_componente,
+        'id_unidad'      => $unidad->id_unidad,
+    ]))->toThrow(CursoCerradoException::class);
+
+    expect(fn () => $integrante->update(['nota_individual' => 6.0]))->toThrow(CursoCerradoException::class);
+
+    expect(fn () => Mensaje::create([
+        'id_componente'    => $comp->id_componente,
+        'id_usuario_emisor' => $this->adminUser->id_usuario,
+        'tipo_mensaje'     => TipoMensajeCurso::MENSAJE_PARA_TODO_EL_CURSO,
+        'mensaje'          => 'Aviso fuera de tiempo',
+        'fecha_envio'      => now(),
+    ]))->toThrow(CursoCerradoException::class);
+
+    expect(fn () => app(CursoService::class)->copiarSyllabus($cursoAbierto, $curso, $this->adminUser, $programa))
+        ->toThrow(CursoCerradoException::class);
+
+    $actAbierta = Actividad::create([
+        'nombre'         => 'Act Abierta',
+        'fecha_limite'   => now()->addDays(2),
+        'visible'        => false,
+        'ponderacion'    => 10,
+        'exigencia'      => 60,
+        'tipo_actividad' => TipoActividad::SUMATIVA->value,
+        'tipo_entrega'   => 'online',
+        'es_grupal'      => false,
+        'es_plantilla'   => false,
+        'id_componente'  => $cursoAbierto->componentes()->firstOrFail()->id_componente,
+        'id_unidad'      => Unidad::create(['id_curso' => $cursoAbierto->id_curso, 'num_unidad' => 1, 'nombre' => 'U1'])->id_unidad,
+    ]);
+
+    expect(fn () => app(CopiaActividadesService::class)->copiar(collect([$actAbierta]), collect([$curso]), false, false))
+        ->toThrow(CursoCerradoException::class);
 });
