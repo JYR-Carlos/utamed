@@ -162,15 +162,23 @@ return [
   // ===========================================================================
   // AYUDANTE
   // ===========================================================================
-  // Asiste al docente en gestión de contenido y evaluación
+  // Ayuda a un docente en lo suyo (PERM-14): califica, pasa asistencia y arma
+  // los grupos de trabajo, como el profesor. No crea ni borra actividades ni
+  // asistencia. Se asigna donde trabaja su docente: el curso entero o sus
+  // componentes (App\Services\Docente\AyudantesCurso).
   'Ayudante' => [
     'es_administrativo' => false,
     'permisos' => [
       // Cursos > Componentes: solo ver (no editar ni eliminar)
       [Permissions::COMPONENTES_VER, false],
-      
+
       // Componentes > Inscripciones: ver a nivel de componente
       [Permissions::COMPONENTES_INSCRIPCIONES_VER, false],
+
+      // Asistencia: ver, pasar y corregir (no eliminar)
+      [Permissions::COMPONENTES_ASISTENCIA_VER, false],
+      [Permissions::COMPONENTES_ASISTENCIA_REGISTRAR, false],
+      [Permissions::COMPONENTES_ASISTENCIA_EDITAR, false],
 
       // Actividades: ver, evaluar, dar feedback y descargar entregas (no crear/editar/eliminar)
       [Permissions::ACTIVIDADES_VER, false],
@@ -178,8 +186,11 @@ return [
       [Permissions::ACTIVIDADES_DAR_FEEDBACK, false],
       [Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS, false],
 
-      // Actividades > Grupos: ver
+      // Actividades > Grupos: armar los grupos de trabajo
       [Permissions::ACTIVIDADES_GRUPOS_VER, false],
+      [Permissions::ACTIVIDADES_GRUPOS_CREAR, false],
+      [Permissions::ACTIVIDADES_GRUPOS_EDITAR, false],
+      [Permissions::ACTIVIDADES_GRUPOS_ELIMINAR, false],
     ],
   ],
 
