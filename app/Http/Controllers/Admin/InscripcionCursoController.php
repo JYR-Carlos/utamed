@@ -55,13 +55,10 @@ class InscripcionCursoController extends Controller
      */
     public function index(Request $request)
     {
-        $user = Auth::user();
-
         // Autorizar vista
         $this->authorize('viewAny', InscripcionCurso::class);
 
         $filters = $request->only(['search', 'id_curso', 'estado_inscripcion', 'carrera', 'page', 'sort_key', 'sort_dir']);
-        $idDocente = $user->docente?->id_docente;
 
         // Para admin/InscripcionesCursos, la nómina por curso se consulta vía AJAX (fetchRoster).
         // Se evitan consultas pesadas e innecesarias a la tabla masiva de inscripciones.
@@ -75,9 +72,7 @@ class InscripcionCursoController extends Controller
 
         $carreras = [];
 
-        if ($idDocente) {
-            $cursos = $this->inscripcionService->getCursosByDocente($idDocente);
-        } elseif ($request->filled('id_curso')) {
+        if ($request->filled('id_curso')) {
             // Modo Roster: solo necesitamos el curso activo seleccionado
             $estadosActivos = ['INSCRITO', 'SUSPENDIDO', 'APROBADO', 'REPROBADO'];
 
@@ -192,15 +187,6 @@ class InscripcionCursoController extends Controller
             $carreras = \App\Models\Administrativo\Carrera::orderBy('nombre')->pluck('nombre');
         }
 
-        // Renderizar según rol
-        if ($user->docente) {
-            return Inertia::render('docente/Inscripciones', [
-                'inscripciones' => $this->inscripcionService->getFiltered($filters, $idDocente, $this->perPage($request)),
-                'cursos' => $cursos,
-                'filters' => $filters
-            ]);
-        }
-
         return Inertia::render('admin/InscripcionesCursos', [
             'inscripciones' => $inscripciones,
             'cursos' => $cursos,
@@ -214,7 +200,6 @@ class InscripcionCursoController extends Controller
      */
     public function create(Request $request)
     {
-        $user = Auth::user();
         $idCursoSelected = $request->query('id_curso');
 
         // Autorizar creación (acotada al curso cuando llega id_curso en query)
@@ -224,12 +209,8 @@ class InscripcionCursoController extends Controller
             $this->authorize('create', InscripcionCurso::class);
         }
 
-        $idDocente = $user->docente?->id_docente;
-
         // Obtener cursos disponibles
-        $cursos = $idDocente
-            ? $this->inscripcionService->getCursosByDocente($idDocente)
-            : Curso::orderBy('cod_curso')->get();
+        $cursos = Curso::orderBy('cod_curso')->get();
 
         // Obtener estudiantes disponibles
         $estudiantes = Estudiante::with('usuario:id_usuario,nombre1,apellido1,username')
@@ -242,15 +223,6 @@ class InscripcionCursoController extends Controller
             $estudiantesInscritosId = InscripcionCurso::where('id_curso', $idCursoSelected)
                 ->pluck('id_estudiante')
                 ->toArray();
-        }
-
-        if ($user->docente) {
-            return Inertia::render('docente/CreateInscripcion', [
-                'cursos' => $cursos,
-                'estudiantes' => $estudiantes,
-                'estudiantesInscritosId' => $estudiantesInscritosId,
-                'idCursoSeleccionado' => $idCursoSelected
-            ]);
         }
 
         return Inertia::render('admin/CreateInscripcionCurso', [
@@ -566,19 +538,16 @@ class InscripcionCursoController extends Controller
      */
     public function exportCsv(Request $request)
     {
-        $user = Auth::user();
-
         // Autorizar exportación
         $this->authorize('export', InscripcionCurso::class);
 
         $idCurso = $request->query('id_curso');
         $filters = ['id_curso' => $idCurso];
-        $idDocente = $user->docente?->id_docente;
 
         try {
-            // Recorrido perezoso: `getFiltered(..., 999999)` materializaba hasta un
-            // millón de modelos con sus relaciones antes de emitir nada.
-            $inscripciones = $this->inscripcionService->streamFiltered($filters, $idDocente);
+            // Recorrido perezoso: paginar con 999999 por página materializaba hasta
+            // un millón de modelos con sus relaciones antes de emitir nada.
+            $inscripciones = $this->inscripcionService->streamFiltered($filters);
 
             $filename = 'inscripciones_' . ($idCurso ?? 'todas') . '_' . now()->format('Y-m-d_H-i-s') . '.csv';
 
