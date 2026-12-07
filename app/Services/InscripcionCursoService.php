@@ -11,7 +11,6 @@ use App\Models\Usuario\UsuarioRolAsignacion;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -194,68 +193,32 @@ class InscripcionCursoService
     }
 
     /**
-     * Obtiene los cursos en los que un docente participa,
-     * ya sea como titular del curso o asignado en algún componente.
-     */
-    public function getCursosByDocente(int $idDocente): Collection
-    {
-        return Curso::query()
-            ->where(function ($q) use ($idDocente) {
-                $q->where('id_docente_titular', $idDocente)
-                    ->orWhereHas('componentes.docenteComponentes', function ($dq) use ($idDocente) {
-                        $dq->where('id_docente', $idDocente);
-                    });
-            })
-            ->orderBy('cod_curso')
-            ->get();
-    }
-
-    /**
-     * Obtiene inscripciones filtradas según criterios.
-     */
-    public function getFiltered(array $filters, ?int $idDocente = null, int $perPage = 15): LengthAwarePaginator
-    {
-        return $this->buildFilteredQuery($filters, $idDocente)
-            ->paginate($perPage, ['*'], 'page', $filters['page'] ?? 1);
-    }
-
-    /**
      * Recorre las inscripciones filtradas en bloques, sin materializarlas todas.
      *
-     * Para exportaciones: la vista paginada pedía `per_page = 999999`, lo que
-     * cargaba en memoria hasta un millón de modelos con sus relaciones antes de
-     * emitir el primer byte. `lazy()` mantiene el consumo acotado al bloque.
+     * Para exportaciones: paginar con `per_page = 999999` cargaba en memoria
+     * hasta un millón de modelos con sus relaciones antes de emitir el primer
+     * byte. `lazy()` mantiene el consumo acotado al bloque.
      *
-     * @param  array  $filters    Mismos filtros que getFiltered()
-     * @param  int|null  $idDocente  Acota a los cursos del docente, si aplica
+     * Sólo la usa el área de administración, así que no acota por docente: la
+     * ficha docente de un administrador no le recorta la exportación.
+     *
+     * @param  array  $filters    search, id_curso, estado_inscripcion, carrera
      * @param  int  $chunkSize  Filas por consulta
      * @return \Illuminate\Support\LazyCollection<int, InscripcionCurso>
      */
-    public function streamFiltered(array $filters, ?int $idDocente = null, int $chunkSize = 500): LazyCollection
+    public function streamFiltered(array $filters, int $chunkSize = 500): LazyCollection
     {
-        return $this->buildFilteredQuery($filters, $idDocente)->lazy($chunkSize);
+        return $this->buildFilteredQuery($filters)->lazy($chunkSize);
     }
 
     /**
-     * Construye la consulta filtrada compartida por la paginación y la exportación.
+     * Construye la consulta filtrada de la exportación.
      *
      * @return \Illuminate\Database\Eloquent\Builder<InscripcionCurso>
      */
-    private function buildFilteredQuery(array $filters, ?int $idDocente = null): Builder
+    private function buildFilteredQuery(array $filters): Builder
     {
         $query = InscripcionCurso::query();
-
-        // Si es docente, filtrar solo sus cursos (titular o asignado por componente)
-        if ($idDocente) {
-            $cursoIds = Curso::where(function ($q) use ($idDocente) {
-                $q->where('id_docente_titular', $idDocente)
-                    ->orWhereHas('componentes.docenteComponentes', function ($dq) use ($idDocente) {
-                        $dq->where('id_docente', $idDocente);
-                    });
-            })->pluck('id_curso');
-
-            $query->whereIn('id_curso', $cursoIds);
-        }
 
         // Buscar por nombre de estudiante o curso
         if (!empty($filters['search'])) {
