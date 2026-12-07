@@ -244,16 +244,17 @@ class SeccionesCursoTest extends TestCase
 
     public function test_quien_no_es_profesor_ni_tiene_permiso_de_programa_no_lo_lee(): void
     {
-        // Un ayudante (rol en el componente, sin ficha) evalúa pero no lee el syllabus.
+        // Un ayudante (rol en el componente, sin ficha) evalúa y, desde PERM-14,
+        // pasa asistencia, pero no lee el syllabus.
         $ayudante = $this->usuario();
         $this->asignarRol($ayudante, 'Ayudante', $this->componente->id_contexto);
 
         $this->actingAs($ayudante)->get(route('docente.cursos.show', $this->curso))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('secciones_curso', ['estudiantes', 'actividades', 'gestion'])
+                ->where('secciones_curso', ['estudiantes', 'asistencia', 'actividades', 'gestion'])
                 ->has('mis_estudiantes.0.nota_componente')
-                ->missing('mis_estudiantes.0.asistencia'));
+                ->has('mis_estudiantes.0.asistencia'));
 
         $this->actingAs($ayudante)->get(route('docente.cursos.programa.show', $this->curso))->assertForbidden();
         $this->actingAs($ayudante)->get(route('docente.cursos.biblioteca', $this->curso))->assertForbidden();
