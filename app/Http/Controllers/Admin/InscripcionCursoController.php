@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\Curso\EstructuraEvaluativaModificada;
 use App\Http\Controllers\Concerns\LimitsPageSize;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreInscripcionCursoRequest;
@@ -270,6 +271,12 @@ class InscripcionCursoController extends Controller
         try {
             $this->inscripcionService->create($validated);
 
+            EstructuraEvaluativaModificada::dispatch(
+                idCurso: (int) $validated['id_curso'],
+                motivo: 'INSCRIPCION_CREADA',
+                idActor: Auth::id(),
+            );
+
             return redirect()->route('admin.inscripciones_cursos.index')
                 ->with('success', 'Inscripción creada exitosamente.');
         } catch (\Exception $e) {
@@ -330,7 +337,16 @@ class InscripcionCursoController extends Controller
         $validated = $request->validated();
 
         try {
-            $this->inscripcionService->update($inscripcionCurso, $validated);
+            $estadoAnterior = $inscripcionCurso->estado_inscripcion;
+            $actualizada = $this->inscripcionService->update($inscripcionCurso, $validated);
+
+            if ($estadoAnterior !== $actualizada->estado_inscripcion) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: (int) $actualizada->id_curso,
+                    motivo: 'INSCRIPCION_ACTUALIZADA',
+                    idActor: Auth::id(),
+                );
+            }
 
             return redirect()->route('admin.inscripciones_cursos.index')
                 ->with('success', 'Inscripción actualizada exitosamente.');
@@ -352,7 +368,16 @@ class InscripcionCursoController extends Controller
         $this->authorize('delete', $inscripcionCurso);
 
         try {
-            $this->inscripcionService->delete($inscripcionCurso);
+            $idCurso = (int) $inscripcionCurso->id_curso;
+            $eliminada = $this->inscripcionService->delete($inscripcionCurso);
+
+            if ($eliminada !== false) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $idCurso,
+                    motivo: 'INSCRIPCION_ELIMINADA',
+                    idActor: Auth::id(),
+                );
+            }
 
             return redirect()->route('admin.inscripciones_cursos.index')
                 ->with('success', 'Inscripción eliminada exitosamente.');
@@ -378,7 +403,18 @@ class InscripcionCursoController extends Controller
             'estado_inscripcion' => ['required', Rule::in(['INSCRITO', 'RETIRADO', 'ANULADO', 'SUSPENDIDO'])],
         ]);
 
+        $estadoAnterior = $inscripcionCurso->estado_inscripcion;
+
         $inscripcionCurso->update(['estado_inscripcion' => $validated['estado_inscripcion']]);
+
+        if ($estadoAnterior !== $validated['estado_inscripcion']) {
+            EstructuraEvaluativaModificada::dispatch(
+                idCurso: (int) $inscripcionCurso->id_curso,
+                motivo: 'INSCRIPCION_ESTADO_MODIFICADO',
+                idActor: Auth::id(),
+            );
+        }
+
         $inscripcionCurso->load('estudiante.usuario', 'curso');
 
         return response()->json([
@@ -455,6 +491,14 @@ class InscripcionCursoController extends Controller
                     'error' => class_basename($e),
                 ];
             }
+        }
+
+        if (count($created) > 0) {
+            EstructuraEvaluativaModificada::dispatch(
+                idCurso: (int) $validated['id_curso'],
+                motivo: 'INSCRIPCION_MASIVA',
+                idActor: Auth::id(),
+            );
         }
 
         return response()->json([
@@ -614,6 +658,14 @@ class InscripcionCursoController extends Controller
         try {
             $resultado = $intranetService->inscribirAutomaticamente($curso);
 
+            if ($resultado->inscritos_exitosamente > 0 || count($resultado->inscripciones_creadas) > 0) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    motivo: 'INSCRIPCION_AUTOMATICA_INTRANET',
+                    idActor: Auth::id(),
+                );
+            }
+
             $mensaje = "Inscripción automática completada. Se procesaron {$resultado->total_procesados} alumnos ({$resultado->inscritos_exitosamente} inscritos exitosamente, {$resultado->alumnos_creados} nuevos creados).";
 
             // Antes esta ruta sólo devolvía el resumen numérico: las advertencias
@@ -679,6 +731,14 @@ class InscripcionCursoController extends Controller
         try {
             $resultado = $intranetService->sincronizarInscripciones($curso);
             $inscripcion = $resultado->inscripcion;
+
+            if ($inscripcion->inscritos_exitosamente > 0 || count($resultado->reactivados) > 0 || count($resultado->retirados) > 0) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    motivo: 'INSCRIPCION_SINCRONIZADA_INTRANET',
+                    idActor: Auth::id(),
+                );
+            }
 
             $mensaje = sprintf(
                 'Sincronización completada: %d alumno(s) inscrito(s), %d reactivado(s), %d retirado(s).',

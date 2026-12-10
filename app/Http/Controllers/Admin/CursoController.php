@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\Curso\EstructuraEvaluativaModificada;
 use App\Http\Controllers\Concerns\LimitsPageSize;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCursoRequest;
@@ -680,6 +681,14 @@ class CursoController extends Controller
                 (int) $validated['id_log'],
                 $validated['motivo'] ?? null
             );
+
+            if ($resultado->inscripciones_eliminadas > 0 || $resultado->inscripciones_restauradas > 0) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    motivo: 'INSCRIPCION_SINCRONIZACION_REVERTIDA',
+                    idActor: Auth::id(),
+                );
+            }
 
             return response()->json($resultado->toArray());
         } catch (\DomainException $e) {

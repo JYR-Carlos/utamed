@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\Curso\EstructuraEvaluativaModificada;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Programa\SyllabusRules;
 use App\Models\Curso\Programa;
@@ -316,6 +317,10 @@ class ProgramaController extends Controller
             // Determinar estado inicial según tipo
             $estadoInicial = $tipoSyllabus === 'BASICO' ? 'BASICO_COMPLETO' : 'COMPLETO';
 
+            $seccionIXPrevia = Programa::where('id_curso', $curso->id_curso)
+                ->where('es_actual', true)
+                ->first()?->data_syllabus['secciones']['IX'] ?? null;
+
             $programa = ProgramaService::generateProgramaWithSyllabus(
                 $curso,
                 $user instanceof \App\Models\Usuario\Usuario ? $user : null,
@@ -333,8 +338,18 @@ class ProgramaController extends Controller
 
             // ── Crear actividades nuevas si se proporcionan ───────────────────────
             $actividadesByCreate = $request->input('actividades_to_create', []);
+            $sumativasCreadas = 0;
             if (!empty($actividadesByCreate)) {
-                $this->createActividadesFromSyllabus($curso, $actividadesByCreate);
+                $sumativasCreadas = $this->createActividadesFromSyllabus($curso, $actividadesByCreate);
+            }
+
+            $seccionIXNueva = $programa->data_syllabus['secciones']['IX'] ?? null;
+            if (! $this->mismoContenido($seccionIXPrevia, $seccionIXNueva) || $sumativasCreadas > 0) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    motivo: 'SYLLABUS_SECCION_IX_ACTUALIZADA',
+                    idActor: Auth::id(),
+                );
             }
 
             // ── Sincronizar bibliografías desde sección VIII del syllabus ─────────
@@ -413,6 +428,10 @@ class ProgramaController extends Controller
         ]);
 
         try {
+            $seccionIXPrevia = $seccionId === 'IX'
+                ? ($programa->data_syllabus['secciones']['IX'] ?? null)
+                : null;
+
             // Verificar si la sección a actualizar es de versión COMPLETO
             // y el programa actual es BASICO_COMPLETO
             $isConversionTrigger = $programa->isBasicoCompleto() && 
@@ -425,6 +444,17 @@ class ProgramaController extends Controller
                 $validated['contenido'],
                 $isConversionTrigger  // Flag para conversión automática
             );
+
+            if ($seccionId === 'IX') {
+                $seccionIXNueva = $programa->data_syllabus['secciones']['IX'] ?? null;
+                if (! $this->mismoContenido($seccionIXPrevia, $seccionIXNueva)) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $cursoDelPrograma->id_curso,
+                        motivo: 'SYLLABUS_SECCION_IX_ACTUALIZADA',
+                        idActor: Auth::id(),
+                    );
+                }
+            }
 
             if ($seccionId === 'VIII') {
                 $seccionVIII = $validated['contenido']['bibliografias'] ?? [];
@@ -1067,11 +1097,13 @@ class ProgramaController extends Controller
         ProgramaService::syncBibliografias($programa, $bibliografiasData);
     }
 
-    private function createActividadesFromSyllabus(Curso $curso, array $actividadesData)
+    private function createActividadesFromSyllabus(Curso $curso, array $actividadesData): int
     {
         if (empty($actividadesData)) {
-            return;
+            return 0;
         }
+
+        $sumativasCreadas = 0;
 
         try {
             foreach ($actividadesData as $actData) {
@@ -1133,6 +1165,10 @@ class ProgramaController extends Controller
                     app(GrupoIndividualService::class)->asegurarGruposDelCurso($curso, $actividad);
                 }
 
+                if ($actividad->esEvaluacionNumerica() && (bool) $actividad->visible) {
+                    $sumativasCreadas++;
+                }
+
                 Log::info("Actividad creada", [
                     'nombre' => $actData['nombre'],
                     'id_unidad' => $unidad->id_unidad,
@@ -1144,6 +1180,8 @@ class ProgramaController extends Controller
                 'trace' => $e->getTraceAsString(),
             ]);
         }
+
+        return $sumativasCreadas;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1326,6 +1364,10 @@ class ProgramaController extends Controller
                     continue;
                 }
 
+                $seccionIXPrevia = $destino->programas()
+                    ->where('es_actual', true)
+                    ->first()?->data_syllabus['secciones']['IX'] ?? null;
+
                 $nuevoProg = $cursoService->copiarSyllabus(
                     $curso,
                     $destino,
@@ -1333,6 +1375,15 @@ class ProgramaController extends Controller
                     $programaOrigen,
                     $conActividades
                 );
+
+                $seccionIXNueva = $nuevoProg->data_syllabus['secciones']['IX'] ?? null;
+                if (! $this->mismoContenido($seccionIXPrevia, $seccionIXNueva)) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $destino->id_curso,
+                        motivo: 'SYLLABUS_REPLICADO',
+                        idActor: Auth::id(),
+                    );
+                }
 
                 $replicados[] = [
                     'id_curso'          => $destino->id_curso,

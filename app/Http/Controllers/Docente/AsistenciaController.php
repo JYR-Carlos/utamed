@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Docente;
 
+use App\Events\Curso\AsistenciaCursoModificada;
 use App\Http\Controllers\Controller;
 use App\Models\Curso\Clase;
 use App\Models\Curso\Componente;
@@ -186,7 +187,7 @@ class AsistenciaController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($componente, $datos, $inscripcionesValidas) {
+        DB::transaction(function () use ($curso, $componente, $datos, $inscripcionesValidas) {
             $clase = Clase::create([
                 'id_componente' => $componente->id_componente,
                 'dia'           => $datos['dia'],
@@ -197,6 +198,12 @@ class AsistenciaController extends Controller
             ]);
 
             $this->insertarFilas($clase->id_clase, $datos['asistencias'], $inscripcionesValidas);
+
+            AsistenciaCursoModificada::dispatch(
+                idCurso: $curso->id_curso,
+                idClase: $clase->id_clase,
+                idActor: Auth::id(),
+            );
         });
 
         return back()->with('success', 'Sesión de asistencia registrada.');
@@ -231,7 +238,7 @@ class AsistenciaController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($clase, $datos, $inscripcionesValidas) {
+        DB::transaction(function () use ($curso, $clase, $datos, $inscripcionesValidas) {
             // Actualizar datos de la clase
             $clase->update([
                 'dia'         => $datos['dia'],
@@ -264,6 +271,12 @@ class AsistenciaController extends Controller
                     ['esta_presente']
                 );
             }
+
+            AsistenciaCursoModificada::dispatch(
+                idCurso: $curso->id_curso,
+                idClase: $clase->id_clase,
+                idActor: Auth::id(),
+            );
         });
 
         return back()->with('success', 'Asistencia actualizada.');
@@ -281,7 +294,17 @@ class AsistenciaController extends Controller
         $clase = $this->resolverClase($request, $componente, $clase);
         $this->assertClaseDeComponente($componente, $clase);
 
-        $clase->delete();
+        $idClase = $clase->id_clase;
+
+        DB::transaction(function () use ($curso, $clase, $idClase) {
+            $clase->delete();
+
+            AsistenciaCursoModificada::dispatch(
+                idCurso: $curso->id_curso,
+                idClase: $idClase,
+                idActor: Auth::id(),
+            );
+        });
 
         return back()->with('success', 'Sesión eliminada.');
     }

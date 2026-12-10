@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\Curso\EstructuraEvaluativaModificada;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreComponenteRequest;
 use App\Http\Requests\UpdateComponenteRequest;
@@ -223,53 +224,78 @@ class ComponenteController extends Controller
         $validated = $request->validated();
 
         try {
-            $componente->load('curso');
-            $cursoContextoId = $componente->curso?->id_contexto;
+            $tipoAnterior = (int) $componente->id_tipo_componente;
+            $asistAnterior = $componente->porcentaje_asistencia_obligatoria;
+            $generaActaAnterior = (bool) $componente->genera_acta;
 
-            $componente->update([
-                'id_tipo_componente' => $validated['id_tipo_componente'],
-            ]);
+            DB::transaction(function () use (
+                $componente,
+                $curso,
+                $validated,
+                $tipoAnterior,
+                $asistAnterior,
+                $generaActaAnterior
+            ) {
+                $componente->load('curso');
+                $cursoContextoId = $componente->curso?->id_contexto;
 
-            // Actualizar asignación de docente si viene en el request
-            if (array_key_exists('id_docente', $validated)) {
-                $docentesPrevios = $componente->docenteComponentes()->pluck('id_docente')->all();
-                $componente->docenteComponentes()->delete();
+                $componente->update([
+                    'id_tipo_componente' => $validated['id_tipo_componente'],
+                ]);
 
-                $nuevoDocenteId = !empty($validated['id_docente']) ? (int) $validated['id_docente'] : null;
+                // Actualizar asignación de docente si viene en el request
+                if (array_key_exists('id_docente', $validated)) {
+                    $docentesPrevios = $componente->docenteComponentes()->pluck('id_docente')->all();
+                    $componente->docenteComponentes()->delete();
 
-                if ($componente->id_contexto) {
-                    foreach ($docentesPrevios as $idPrevio) {
-                        if ($nuevoDocenteId === null || (int) $idPrevio !== $nuevoDocenteId) {
-                            app(CursoService::class)->revocarRolesComponenteUsuario(
-                                (int) $idPrevio,
-                                (int) $componente->id_contexto,
-                                $cursoContextoId ? (int) $cursoContextoId : null,
-                                $componente->id_curso,
+                    $nuevoDocenteId = !empty($validated['id_docente']) ? (int) $validated['id_docente'] : null;
+
+                    if ($componente->id_contexto) {
+                        foreach ($docentesPrevios as $idPrevio) {
+                            if ($nuevoDocenteId === null || (int) $idPrevio !== $nuevoDocenteId) {
+                                app(CursoService::class)->revocarRolesComponenteUsuario(
+                                    (int) $idPrevio,
+                                    (int) $componente->id_contexto,
+                                    $cursoContextoId ? (int) $cursoContextoId : null,
+                                    $componente->id_curso,
+                                );
+                            }
+                        }
+                    }
+
+                    if ($nuevoDocenteId !== null) {
+                        DocenteComponente::create([
+                            'id_componente' => $componente->id_componente,
+                            'id_docente'    => $nuevoDocenteId,
+                            'es_titular'    => true,
+                        ]);
+
+                        if ($cursoContextoId) {
+                            $this->assignDocenteRolCurso(
+                                $nuevoDocenteId,
+                                $cursoContextoId,
+                                true,
+                                $componente->curso?->id_docente_titular,
+                                $componente->id_contexto,
                             );
                         }
                     }
                 }
 
-                if ($nuevoDocenteId !== null) {
-                    DocenteComponente::create([
-                        'id_componente' => $componente->id_componente,
-                        'id_docente'    => $nuevoDocenteId,
-                        'es_titular'    => true,
-                    ]);
+                $curso->recalcularColegiado();
 
-                    if ($cursoContextoId) {
-                        $this->assignDocenteRolCurso(
-                            $nuevoDocenteId,
-                            $cursoContextoId,
-                            true,
-                            $componente->curso?->id_docente_titular,
-                            $componente->id_contexto,
-                        );
-                    }
+                $cambioEstructural = $tipoAnterior !== (int) $componente->id_tipo_componente
+                    || $asistAnterior !== $componente->porcentaje_asistencia_obligatoria
+                    || $generaActaAnterior !== (bool) $componente->genera_acta;
+
+                if ($cambioEstructural) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $curso->id_curso,
+                        motivo: 'COMPONENTE_ACTUALIZADO',
+                        idActor: Auth::id(),
+                    );
                 }
-            }
-
-            $curso->recalcularColegiado();
+            });
 
             if ($request->wantsJson()) {
                 return response()->json([
@@ -314,11 +340,12 @@ class ComponenteController extends Controller
         try {
             // Capturar los docentes y contextos ANTES de borrar el componente
             $idsDocentes = $componente->docenteComponentes()->pluck('id_docente');
+            $eraGeneraActa = (bool) $componente->genera_acta;
             $componente->load('curso');
             $idContextoCurso = $componente->curso?->id_contexto;
             $idContextoComponente = $componente->id_contexto;
 
-            DB::transaction(function () use ($componente, $curso, $idsDocentes, $idContextoCurso, $idContextoComponente) {
+            DB::transaction(function () use ($componente, $curso, $idsDocentes, $idContextoCurso, $idContextoComponente, $eraGeneraActa) {
                 // Limpiar examen auto-generado sin uso antes de borrar el componente (FK RESTRICT).
                 $examenesSinUso = $componente->actividades()
                     ->where('tipo_actividad', \App\Enums\DB\TipoActividad::EXAMEN->value)
@@ -344,6 +371,14 @@ class ComponenteController extends Controller
                 $componente->delete();
                 $curso->recalcularColegiado();
                 app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenesParaCurso($curso);
+
+                if ($eraGeneraActa) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $curso->id_curso,
+                        motivo: 'COMPONENTE_ELIMINADO',
+                        idActor: Auth::id(),
+                    );
+                }
 
                 if ($idContextoComponente) {
                     foreach ($idsDocentes as $idDocente) {
@@ -604,11 +639,24 @@ class ComponenteController extends Controller
                 . 'Según la jerarquía (Cátedra > Taller > Laboratorio), solo el componente principal genera acta por defecto.';
         }
 
-        $componente->update(['genera_acta' => $validated['genera_acta']]);
+        $anterior = (bool) $componente->genera_acta;
+        $nuevo = (bool) $validated['genera_acta'];
 
-        if ($validated['genera_acta']) {
-            app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenParaComponente($componente);
-        }
+        DB::transaction(function () use ($curso, $componente, $anterior, $nuevo) {
+            $componente->update(['genera_acta' => $nuevo]);
+
+            if ($nuevo) {
+                app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenParaComponente($componente);
+            }
+
+            if ($anterior !== $nuevo) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    motivo: 'COMPONENTE_GENERA_ACTA',
+                    idActor: Auth::id(),
+                );
+            }
+        });
 
         return response()->json([
             'message' => 'Configuración de acta actualizada.',

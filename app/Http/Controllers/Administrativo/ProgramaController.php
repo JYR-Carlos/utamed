@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Administrativo;
 
+use App\Events\Curso\EstructuraEvaluativaModificada;
 use App\Http\Controllers\Controller;
 use App\Models\Curso\Programa;
 use App\Models\Curso\Curso;
@@ -410,8 +411,18 @@ class ProgramaController extends Controller
             return redirect()->back()->with('error', 'No hay programa para eliminar');
         }
 
+        $teniaSeccionIX = ! empty($programa->data_syllabus['secciones']['IX']['contenido']['tabla_componentes']);
+
         // Soft delete
         $programa->delete();
+
+        if ($teniaSeccionIX) {
+            EstructuraEvaluativaModificada::dispatch(
+                idCurso: $curso->id_curso,
+                motivo: 'SYLLABUS_ELIMINADO',
+                idActor: Auth::id(),
+            );
+        }
 
         return redirect()->route('docente.cursos.index')
             ->with('success', 'Programa eliminado correctamente');

@@ -7,6 +7,8 @@ use App\Enums\DB\EstadoActividadAsignada;
 use App\Enums\DB\EstadoRubrica;
 use App\Enums\DB\TipoActividad;
 use App\Enums\DB\TipoMensaje;
+use App\Events\Curso\EstructuraEvaluativaModificada;
+use App\Events\Curso\NotaCursoModificada;
 use App\Exceptions\Archive\ArchiveException;
 use App\Exceptions\Archive\CompressionException;
 use App\Exceptions\Archive\FileValidationException;
@@ -426,14 +428,26 @@ class DocenteActivityController extends Controller
         // Create the activity
         // id_contexto is handled automatically by the DB trigger tr_actividad_pre_insert
         try {
-            $actividad = Actividad::create($validated);
+            $actividad = DB::transaction(function () use ($curso, $validated) {
+                $actividad = Actividad::create($validated);
 
-            // Las actividades individuales visibles crean su grupo de 1 por
-            // estudiante inscrito; si nace oculta, los grupos se generan cuando
-            // el docente la marque visible (regla visible <-> grupos).
-            if (!$actividad->es_grupal && $actividad->visible) {
-                (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
-            }
+                // Las actividades individuales visibles crean su grupo de 1 por
+                // estudiante inscrito; si nace oculta, los grupos se generan cuando
+                // el docente la marque visible (regla visible <-> grupos).
+                if (!$actividad->es_grupal && $actividad->visible) {
+                    (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
+                }
+
+                if ($actividad->esEvaluacionNumerica() && (bool) $actividad->visible) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $curso->id_curso,
+                        motivo: 'ACTIVIDAD_CREADA',
+                        idActor: Auth::id(),
+                    );
+                }
+
+                return $actividad;
+            });
 
             Log::info('[DocenteActivity::store] Actividad creada', [
                 'id_actividad' => $actividad->id_actividad,
@@ -555,8 +569,23 @@ class DocenteActivityController extends Controller
             && (bool) $validated['visible']
             && !(bool) $actividad->visible;
 
+        $eraNumerica = $actividad->esEvaluacionNumerica();
+        $eraVisible = (bool) $actividad->visible;
+        $ponderacionPrevia = (int) $actividad->ponderacion;
+        $componentePrevio = (int) $actividad->id_componente;
+
         try {
-            DB::transaction(function () use ($actividad, $validated, $curso, $cambiaModalidad, $pasaAVisible) {
+            DB::transaction(function () use (
+                $actividad,
+                $validated,
+                $curso,
+                $cambiaModalidad,
+                $pasaAVisible,
+                $eraNumerica,
+                $eraVisible,
+                $ponderacionPrevia,
+                $componentePrevio
+            ) {
                 if ($cambiaModalidad) {
                     $this->descartarGrupos($actividad);
                 }
@@ -568,6 +597,21 @@ class DocenteActivityController extends Controller
                 // estudiantes quedan «sin asignar» para que el docente arme los grupos.
                 if (!$actividad->es_grupal && $actividad->visible && ($cambiaModalidad || $pasaAVisible)) {
                     (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
+                }
+
+                $esNumerica = $actividad->esEvaluacionNumerica();
+                $esVisible = (bool) $actividad->visible;
+                $cambioRelevante = ($eraNumerica !== $esNumerica)
+                    || ($eraVisible !== $esVisible)
+                    || ($ponderacionPrevia !== (int) $actividad->ponderacion)
+                    || ($componentePrevio !== (int) $actividad->id_componente);
+
+                if ($cambioRelevante && (($eraNumerica && $eraVisible) || ($esNumerica && $esVisible))) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $curso->id_curso,
+                        motivo: 'ACTIVIDAD_ACTUALIZADA',
+                        idActor: Auth::id(),
+                    );
                 }
             });
             $this->sincronizarEstadosDeGrupos($actividad);
@@ -634,6 +678,14 @@ class DocenteActivityController extends Controller
 
                 if ($nuevaVisibilidad && !$actividad->es_grupal) {
                     (new GrupoIndividualService)->asegurarGruposDelCurso($curso, $actividad);
+                }
+
+                if ($actividad->esEvaluacionNumerica()) {
+                    EstructuraEvaluativaModificada::dispatch(
+                        idCurso: $curso->id_curso,
+                        motivo: $nuevaVisibilidad ? 'ACTIVIDAD_VISIBLE' : 'ACTIVIDAD_OCULTA',
+                        idActor: Auth::id(),
+                    );
                 }
             });
 
@@ -719,7 +771,8 @@ class DocenteActivityController extends Controller
 
         try {
             $nombreActividad = $actividad->nombre;
-            $this->eliminarConDependencias($actividad);
+            $afectaPreActa = $actividad->esEvaluacionNumerica() && (bool) $actividad->visible;
+            $this->eliminarConDependencias($actividad, $curso->id_curso, $afectaPreActa);
 
             return redirect()->back()->with('success', "Actividad '{$nombreActividad}' eliminada correctamente.");
         } catch (\Exception $e) {
@@ -743,13 +796,13 @@ class DocenteActivityController extends Controller
      * cancelación de entrega. Si algo falla, la transacción deshace todo y los
      * archivos siguen intactos.
      */
-    private function eliminarConDependencias(Actividad $actividad): void
+    private function eliminarConDependencias(Actividad $actividad, ?int $idCurso = null, bool $emitirEventoPreActa = false): void
     {
         $idActividad = $actividad->id_actividad;
         $idContexto = $actividad->id_contexto;
         $uuidEnunciado = $actividad->uuid_archivo_enunciado;
 
-        DB::transaction(function () use ($actividad, $idActividad, $idContexto, $uuidEnunciado) {
+        DB::transaction(function () use ($actividad, $idActividad, $idContexto, $uuidEnunciado, $idCurso, $emitirEventoPreActa) {
             $idsGrupos = DB::table('agenda.actividad_asignada_grupo')
                 ->where('id_actividad', $idActividad)
                 ->pluck('id_actividad_asignada_grupo');
@@ -785,6 +838,14 @@ class DocenteActivityController extends Controller
             $uuidsArchivos = $uuidsEntregados->push($uuidEnunciado)->filter()->unique()->values();
             if ($uuidsArchivos->isNotEmpty()) {
                 Archivo::whereIn('uuid_archivo', $uuidsArchivos)->update(['pendiente_de_borrado' => true]);
+            }
+
+            if ($emitirEventoPreActa && $idCurso !== null) {
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $idCurso,
+                    motivo: 'ACTIVIDAD_ELIMINADA',
+                    idActor: Auth::id(),
+                );
             }
         });
     }
@@ -1562,7 +1623,7 @@ class DocenteActivityController extends Controller
         $this->assertActividadDeCurso($curso, $actividad);
         $this->assertPuedeEditarEvaluacion($curso, $actividad, Permissions::ACTIVIDADES_GRUPOS_EDITAR, Permissions::ACTIVIDADES_EVALUAR);
 
-        ActividadAsignadaGrupo::where('id_actividad_asignada_grupo', $grupo)
+        $grupoModel = ActividadAsignadaGrupo::where('id_actividad_asignada_grupo', $grupo)
             ->where('id_actividad', $actividad->id_actividad)
             ->firstOrFail();
 
@@ -1570,7 +1631,20 @@ class DocenteActivityController extends Controller
             ->where('id_estudiante', $estudiante)
             ->firstOrFail();
 
-        $integrante->delete();
+        $teniaNotaEfectiva = $integrante->nota_individual !== null || $grupoModel->nota !== null;
+
+        DB::transaction(function () use ($curso, $actividad, $integrante, $estudiante, $teniaNotaEfectiva) {
+            $integrante->delete();
+
+            if ($teniaNotaEfectiva && $actividad->esEvaluacionNumerica() && (bool) $actividad->visible) {
+                NotaCursoModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    idActividad: $actividad->id_actividad,
+                    idEstudiante: $estudiante,
+                    idActor: Auth::id(),
+                );
+            }
+        });
 
         return redirect()->back()->with('success', 'Estudiante quitado del grupo.');
     }
@@ -1643,6 +1717,18 @@ class DocenteActivityController extends Controller
                 origen: OrigenHistorialNota::AJUSTE_DECIMAS,
                 actor: Auth::user(),
             );
+
+            $huboCambioNota = ($notaAnterior === null) !== ($notaIndividual === null)
+                || ($notaAnterior !== null && $notaIndividual !== null && round($notaAnterior, 2) !== round($notaIndividual, 2));
+
+            if ($huboCambioNota && $actividad->esEvaluacionNumerica()) {
+                NotaCursoModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    idActividad: $actividad->id_actividad,
+                    idEstudiante: $asignado->id_estudiante,
+                    idActor: Auth::id(),
+                );
+            }
         });
 
         // La escala va de 1,0 a 7,0: un +0,1 sobre un 7,0 no cambia nada y antes
@@ -1675,7 +1761,10 @@ class DocenteActivityController extends Controller
             ->firstOrFail();
 
         DB::transaction(function () use ($curso, $actividad, $grupoModel) {
-            foreach ($grupoModel->miembros as $miembro) {
+            $miembros = $grupoModel->miembros;
+            $huboCambio = false;
+
+            foreach ($miembros as $miembro) {
                 $notaAnterior = $miembro->nota_individual !== null ? (float) $miembro->nota_individual : null;
                 $decimas      = $miembro->diferencia_decimas !== null ? (float) $miembro->diferencia_decimas : null;
                 $notaNueva    = $this->calcularNotaIndividual($grupoModel->nota, (float) ($miembro->diferencia_decimas ?? 0));
@@ -1686,6 +1775,11 @@ class DocenteActivityController extends Controller
                 }
                 $miembro->update($datos);
 
+                if (($notaAnterior === null) !== ($notaNueva === null)
+                    || ($notaAnterior !== null && $notaNueva !== null && round($notaAnterior, 2) !== round($notaNueva, 2))) {
+                    $huboCambio = true;
+                }
+
                 $curso->registrarCambioNota(
                     actividad: $actividad,
                     integrante: $miembro,
@@ -1695,6 +1789,15 @@ class DocenteActivityController extends Controller
                     decimasNuevas: $decimas,
                     origen: OrigenHistorialNota::RECALCULO_INDIVIDUAL,
                     actor: Auth::user(),
+                );
+            }
+
+            if ($huboCambio && $actividad->esEvaluacionNumerica()) {
+                NotaCursoModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    idActividad: $actividad->id_actividad,
+                    idEstudiante: $miembros->count() === 1 ? $miembros->first()->id_estudiante : null,
+                    idActor: Auth::id(),
                 );
             }
         });
@@ -1872,10 +1975,21 @@ class DocenteActivityController extends Controller
         }
 
         try {
-            IntegranteGrupo::create([
-                'id_actividad_asignada_grupo' => $grupo,
-                'id_estudiante' => $validated['id_estudiante'],
-            ]);
+            DB::transaction(function () use ($curso, $actividad, $grupo, $actividadGrupo, $validated) {
+                IntegranteGrupo::create([
+                    'id_actividad_asignada_grupo' => $grupo,
+                    'id_estudiante' => $validated['id_estudiante'],
+                ]);
+
+                if ($actividadGrupo->nota !== null && $actividad->esEvaluacionNumerica() && (bool) $actividad->visible) {
+                    NotaCursoModificada::dispatch(
+                        idCurso: $curso->id_curso,
+                        idActividad: $actividad->id_actividad,
+                        idEstudiante: (int) $validated['id_estudiante'],
+                        idActor: Auth::id(),
+                    );
+                }
+            });
 
             return redirect()->back()->with('success', 'Estudiante agregado al grupo.');
         } catch (\Exception $e) {
@@ -2443,6 +2557,9 @@ class DocenteActivityController extends Controller
 
                 // 3. Actualizar nota. El grupo se mantiene ACTIVA (no se cierra al
                 //    evaluar) para dejar espacio a apelación/reevaluación a futuro.
+                $notaGrupoAnterior = $grupoModel->nota !== null ? (float) $grupoModel->nota : null;
+                $notaGrupoNueva    = isset($validated['nota']) ? (float) $validated['nota'] : null;
+
                 $grupoModel->update([
                     'nota' => $validated['nota'] ?? null,
                 ]);
@@ -2450,7 +2567,11 @@ class DocenteActivityController extends Controller
                 // 3b. Sembrar/refrescar la nota individual de cada integrante a partir
                 //     de la nota grupal recién registrada si es evaluación numérica (SUMATIVA o EXAMEN).
                 if ($esSumativa && isset($validated['nota'])) {
-                    foreach (IntegranteGrupo::where('id_actividad_asignada_grupo', $grupo)->get() as $miembro) {
+                    $miembros = IntegranteGrupo::where('id_actividad_asignada_grupo', $grupo)->get();
+                    $huboCambioNota = ($notaGrupoAnterior === null) !== ($notaGrupoNueva === null)
+                        || ($notaGrupoAnterior !== null && $notaGrupoNueva !== null && round($notaGrupoAnterior, 2) !== round($notaGrupoNueva, 2));
+
+                    foreach ($miembros as $miembro) {
                         $notaAnterior = $miembro->nota_individual !== null ? (float) $miembro->nota_individual : null;
                         $decimas      = $miembro->diferencia_decimas !== null ? (float) $miembro->diferencia_decimas : null;
                         $notaNueva    = $this->calcularNotaIndividual($validated['nota'], (float) ($miembro->diferencia_decimas ?? 0));
@@ -2460,7 +2581,7 @@ class DocenteActivityController extends Controller
                             'nota_cierre_automatica' => false,
                         ]);
 
-                        $curso->registrarCambioNota(
+                        $historial = $curso->registrarCambioNota(
                             actividad: $actividad,
                             integrante: $miembro,
                             notaAnterior: $notaAnterior,
@@ -2469,6 +2590,19 @@ class DocenteActivityController extends Controller
                             decimasNuevas: $decimas,
                             origen: OrigenHistorialNota::EVALUACION_DOCENTE,
                             actor: Auth::user(),
+                        );
+
+                        if ($historial !== null) {
+                            $huboCambioNota = true;
+                        }
+                    }
+
+                    if ($huboCambioNota) {
+                        NotaCursoModificada::dispatch(
+                            idCurso: $curso->id_curso,
+                            idActividad: $actividad->id_actividad,
+                            idEstudiante: $miembros->count() === 1 ? $miembros->first()->id_estudiante : null,
+                            idActor: Auth::id(),
                         );
                     }
                 }
