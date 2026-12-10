@@ -1,6 +1,6 @@
 # Revisión Técnica: Cola/Workers, Backpressure y UI Planificada de Actas (`FEAT-05`)
 
-> **Estado:** Propuesta para evaluación posterior (secciones §1–§4 y §7 no implementadas aún; §6 ya aplicado en la rama).  
+> **Estado:** Propuesta para evaluación posterior (secciones §1–§4, §7 y §8 no implementadas aún; §6 ya aplicado en la rama).  
 > **Ámbito:** Ejecución en segundo plano de `App\Jobs\Curso\RecalcularPreActaCursoJob`, precondiciones del worker en servidor, y diseño planificado de interfaz y notificaciones para pre-actas, cierre con `1.0`s, envío a Intranet y monitoreo de cola.
 
 ---
@@ -119,6 +119,18 @@ Implementar únicamente si en monitoreo de producción se detecta contención re
    * **Problema encontrado:** el Test 6 de `tests/Feature/Curso/PreActaReactividadTest.php` verificaba el conteo de filas en `jobs` tras `ShouldBeUniqueUntilProcessing`, pero no ejecutaba el segundo job de convergencia ni comprobaba con notas reales en BD que `promedio_final` y `hash_preacta_actual` convergieran al último valor.
    * **Solución propuesta:** agregar el **Test 9** en `tests/Feature/Curso/PreActaReactividadTest.php` simulando ráfaga inicial (`4.5 → 5.2`) más mutación durante `handle()` (`6.4`), ejecutando ambas corridas de `queue:work --once` hasta vaciar la cola y verificar la convergencia final.
 
+3. **Separación de verbos en `CursoPolicy` (`viewTeam` vs `manageTeam`)**
+   * **Problema encontrado:** `manageTeam` se utilizaba tanto para lecturas/copia como origen (`GET docentes`, `team.index`, `team.permissions`, `searchAssistants`, `syllabusIndex`, `CopiaActividadesController::opciones/copiar` origen) como para mutaciones (`store`, `destroy`, `syncMemberPermissions`, `syllabusSync`, `updateHolgura`, destino de copia), obligando a dejar `manageTeam` habilitado en cursos cerrados.
+   * **Solución aplicada:** agregar `CursoPolicy::viewTeam()` para lecturas y curso origen de copia (permitido en cursos cerrados), bloquear `manageTeam` en `BloqueaSiCursoCerrado::before()`, actualizar las rutas/controladores de solo lectura a `viewTeam`, y condicionar `puede_delegar` en `DocenteCursoController::show()` para cursos cerrados.
+
+4. **Idempotencia de SuperAdmin por permiso `'*'` en tests (`PreActaDisparadoresTest` y `CursoLockTest`)**
+   * **Problema encontrado:** `PreActaDisparadoresTest` buscaba el rol mediante `LOWER(nombre) LIKE '%super%admin%'`, lo que en bases de datos con roles residuales (`"Super Admin"` sin permisos) asignaba un rol sin `'*'` y provocaba `403` en 6 tests.
+   * **Solución aplicada:** otorgar el permiso global `Permissions::GLOBAL_WILDCARD` (`'*'`) vía `UsuarioPermisoEspecial` sobre `GlobalContextService::getContextId()` en lugar de depender del nombre del rol.
+
+5. **Auditoría de las 9 Policies ligadas a curso en búsqueda de fallas de validación**
+   * **Resultado:** se revisaron `CursoPolicy`, `ComponentePolicy`, `ClasePolicy`, `AsistenciaPolicy`, `UnidadPolicy`, `ProgramaPolicy`, `InscripcionCursoPolicy`, `InscripcionComponentePolicy` y `DocenteComponentePolicy`, confirmando que todas ejecutan la cadena completa `BloqueaSiCursoCerrado::before()` → `HasBasePolicyMethods::before()` → `PermissionValidator::validate()` sin saltarse validaciones.
+   * **Infractores detectados (`authorize('create', Modelo::class)` sin `$curso`):** `Admin\ComponenteController::store` (línea 134), `Admin\InscripcionCursoController::create` / `storeBulk` (líneas 220 y 431) y `Administrativo\ProgramaController::store` (línea 52, ruta legacy). En esos puntos hoy protege `EnsureCursoAbierto` + `BloqueablePorCursoCerrado`, pendiente pasar `$curso` o `createForCurso` para bloquear también desde la Policy.
+
 ---
 
 ## 7. UI Planificada de Pre-Actas, Cierre, Cola y Notificaciones (Por Definir e Implementar)
@@ -180,3 +192,17 @@ Implementar únicamente si en monitoreo de producción se detecta contención re
      - Notificación por curso o consolidada para el actor cuando el worker termina lotes de cálculo: ej. *"Se terminaron de calcular las pre-actas de los siguientes cursos: [lista con código, nombre y estado resultante (`PREACTA_CALCULADA` / `DESACTUALIZADO`)]"*.
 2. **Mecanismo de entrega a la UI:**
    * En primera instancia mediante **bandeja persistente en BD + recarga parcial Inertia / polling ligero** cuando existan trabajos pendientes para el usuario/curso (sin exigir infraestructura WebSocket desde el día 1; extensible a Laravel Reverb/Echo si se requiere tiempo real estricto).
+
+---
+
+## 8. Revisión de Autorización, Policies y Permisos UPE/URA en Cursos Cerrados (Para Evaluación Posterior)
+
+1. **Chequeos directos a `PermissionValidator` en controladores y UI:**
+   * Actualmente existen puntos que consultan directamente permisos primitivos vía `$user->can(Permissions::..., $recurso)` o `PermissionValidator::resolveEffectiveSlugsFor(...)` (ej. `DocenteActivityController`, `DocenteCursoController::show`) sin pasar por una Policy.
+   * Aunque hoy las escrituras HTTP quedan frenadas por `EnsureCursoAbierto`, conviene migrar progresivamente estos chequeos a verbos específicos en Policies para evitar condicionales dispersas y reflejar fielmente en la UI el estado compuesto del curso.
+   * **Principio arquitectónico acordado:** `PermissionValidator` y `Usuario::can(Permissions::...)` se mantienen como capa **RBAC primitiva** (no se integra lógica de negocio de actas/cierre dentro del motor validador); son las **Policies** las que combinan la validación primitiva de permisos con las reglas de estado compuesto del dominio (`estaCerrado()`, `FIRMADO_INTRANET`, etc.).
+
+2. **Ciclo de vida de permisos UPE (`UsuarioPermisoEspecial`) y URA (`UsuarioRolAsignacion`) al cerrar curso (Capa de Persistencia/BD vs. Visión Pragmática):**
+   * **Estado actual (visión pragmática):** `Curso::cerrarPorFirmaExterna()` hoy no modifica UPE ni URA; los permisos previos al cierre permanecen activos en BD y las acciones bloqueadas se frenan en Policies + `EnsureCursoAbierto` + `BloqueablePorCursoCerrado`.
+   * **Requisito objetivo de ciclo de vida (por implementar en alcance posterior):** los permisos construyen el flujo de vida de las personas con los recursos de la plataforma; al cerrarse un curso (`CERRADO` / `FIRMADO_INTRANET`), el proceso de cierre **debe cancelar/revocar la vigencia de los permisos operativos (UPE y URA)** en el contexto del curso y sus descendientes (estudiantes y docentes), **sin perder el acceso de lectura histórica**. La lectura histórica debe resolverse explícitamente mediante validaciones compuestas en las Policies a partir del historial de participación (`inscripcion_curso`, `docente_componente`, `id_docente_titular`), de forma análoga a `CursoPolicy::verArchivosBiblioteca()`.
+   * **Seguridad en capa de persistencia/BD (alcance mayor, pendiente de evaluación):** hoy `UsuarioPermisoEspecial` y `UsuarioRolAsignacion` no usan `BloqueablePorCursoCerrado`, y existen vías genéricas por `id_contexto` (`Admin\UsuarioController::syncPermissions`, `Admin\AssignmentWizardController`) además de `Model::where(...)->update(...)` masivos (`CourseTeamController`, `UsuarioController`) que saltan eventos Eloquent y `EnsureCursoAbierto`. Si más adelante se congela también cualquier nueva mutación de UPE/URA sobre contextos de un curso cerrado (`curso`, `componente`, `actividad`), deberá cubrir tanto los eventos Eloquent como los `update()` masivos.
