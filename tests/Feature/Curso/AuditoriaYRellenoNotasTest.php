@@ -31,6 +31,7 @@ use App\Services\Curso\ExamenActividadService;
 use App\Services\CursoService;
 use App\Services\IntranetService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\DB;
 
 uses(DatabaseTransactions::class);
@@ -333,6 +334,8 @@ it('audita evaluaciones de sumativa y examen en historial_nota y limpia nota_cie
 });
 
 it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN de forma idempotente y auditable', function () {
+    Queue::fake();
+
     $curso = audCrearCurso($this);
     $compPrincipal = $curso->componentes()->where('genera_acta', true)->firstOrFail();
     $unidad = Unidad::create([
