@@ -7,6 +7,7 @@ use App\Enums\Curso\EstadoCurso;
 use App\Enums\Curso\OrigenHistorialNota;
 use App\Enums\Curso\SituacionActa;
 use App\Enums\DB\TipoActividad;
+use App\Events\Curso\NotasMinimasRellenadas;
 use App\Exceptions\CursoCerradoException;
 use App\Models\Agenda\Actividad;
 use App\Models\Agenda\HistorialNota;
@@ -516,6 +517,13 @@ class Curso extends BaseCurso
                         'examenes_rellenados'  => $examenesRellenados,
                         'total_rellenadas'     => $totalRellenadas,
                     ],
+                );
+
+                NotasMinimasRellenadas::dispatch(
+                    idCurso: $this->id_curso,
+                    idActor: $actor->id_usuario,
+                    ejecutadoPorAdmin: $ejecutadoPorAdmin,
+                    totalRellenadas: $totalRellenadas,
                 );
             }
 
