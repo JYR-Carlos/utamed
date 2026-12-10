@@ -22,15 +22,20 @@ use App\Models\Curso\TipoComponente;
 use App\Models\Curso\Unidad;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Estudiante;
+use App\Models\Usuario\Permiso;
 use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
+use App\Models\Usuario\UsuarioPermisoEspecial;
 use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Services\Agenda\CopiaActividadesService;
 use App\Services\Agenda\GrupoIndividualService;
+use App\Services\Authorization\GlobalContextService;
+use App\Services\Authorization\PermissionCache;
 use App\Services\Curso\ExamenActividadService;
 use App\Services\CursoService;
 use App\Services\IntranetService;
 use App\Services\ProgramaService;
+use App\Support\Permissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
@@ -104,18 +109,28 @@ beforeEach(function () {
     $this->tipoCatedra = TipoComponente::firstOrCreate(['tipo' => 'Cátedra']);
 
     $this->adminUser = lockUsuario('19222001-1', 'lock_admin');
-    $rolSuperAdmin = Rol::firstOrCreate(['nombre' => 'SuperAdmin'], ['creado_por' => $this->adminUser->id_usuario]);
-    UsuarioRolAsignacion::firstOrCreate(
-        ['id_usuario' => $this->adminUser->id_usuario, 'id_rol' => $rolSuperAdmin->id_rol, 'id_contexto' => 1],
+    $permisoWildcard = Permiso::firstOrCreate(
+        ['slug' => Permissions::GLOBAL_WILDCARD->value],
+        ['nombre' => 'SuperAdmin Wildcard', 'descripcion' => 'Acceso total del sistema']
+    );
+    UsuarioPermisoEspecial::updateOrCreate(
         [
-            'asignado_por'             => $this->adminUser->id_usuario,
+            'id_usuario'  => $this->adminUser->id_usuario,
+            'id_permiso'  => $permisoWildcard->id_permiso,
+            'id_contexto' => app(GlobalContextService::class)->getContextId(),
+        ],
+        [
+            'esta_permitido'           => true,
+            'puede_delegar'            => true,
+            'esta_activo'              => true,
+            'fue_borrado'              => false,
             'fecha_inicio_planificada' => now()->subMinute(),
             'fecha_fin_planificada'    => now()->addYears(100),
-            'esta_activo'              => true,
-            'fue_eliminado'            => false,
+            'fecha_fin_real'           => null,
             'creado_por'               => $this->adminUser->id_usuario,
         ]
     );
+    app(PermissionCache::class)->olvidarUsuario((int) $this->adminUser->id_usuario);
     Docente::firstOrCreate(
         ['id_usuario' => $this->adminUser->id_usuario],
         ['grado' => 'Doctor', 'titulo' => 'Admin', 'cargo' => 'Admin']
@@ -491,6 +506,8 @@ it('niega en Policies (incluyendo SuperAdmin) mutaciones sobre cursos cerrados y
     ]);
 
     expect($this->adminUser->can('update', $curso))->toBeTrue()
+        ->and($this->adminUser->can('manageTeam', $curso))->toBeTrue()
+        ->and($this->adminUser->can('viewTeam', $curso))->toBeTrue()
         ->and($this->adminUser->can('update', $programa))->toBeTrue();
 
     $curso->cerrarPorFirmaExterna($this->adminUser);
@@ -499,6 +516,7 @@ it('niega en Policies (incluyendo SuperAdmin) mutaciones sobre cursos cerrados y
     expect($this->adminUser->can('update', $curso))->toBeFalse()
         ->and($this->adminUser->can('delete', $curso))->toBeFalse()
         ->and($this->adminUser->can('editarBibliografia', $curso))->toBeFalse()
+        ->and($this->adminUser->can('manageTeam', $curso))->toBeFalse()
         ->and($this->adminUser->can('create', [Programa::class, $curso]))->toBeFalse()
         ->and($this->adminUser->can('update', $programa))->toBeFalse()
         ->and($this->adminUser->can('approve', $programa))->toBeFalse()
@@ -506,5 +524,5 @@ it('niega en Policies (incluyendo SuperAdmin) mutaciones sobre cursos cerrados y
         ->and($this->adminUser->can('createForCurso', [InscripcionCurso::class, $curso->id_curso]))->toBeFalse()
         ->and($this->adminUser->can('view', $curso))->toBeTrue()
         ->and($this->adminUser->can('view', $programa))->toBeTrue()
-        ->and($this->adminUser->can('manageTeam', $curso))->toBeTrue();
+        ->and($this->adminUser->can('viewTeam', $curso))->toBeTrue();
 });
