@@ -18,6 +18,7 @@ class Acta extends BaseActa
         return [
             'version_actual'                    => 'integer',
             'cba_id_oracle'                     => 'integer',
+            'cur_codigo_oracle'                 => 'integer',
             'fecha_primer_envio'                => 'datetime',
             'fecha_ultimo_envio'                => 'datetime',
             'fecha_ultima_preacta'              => 'datetime',

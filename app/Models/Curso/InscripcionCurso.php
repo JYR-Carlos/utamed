@@ -20,6 +20,7 @@ class InscripcionCurso extends BaseInscripcionCurso
     protected function casts(): array
     {
         return [
+            'promedio_parcial'       => 'float',
             'nota_presentacion'      => 'float',
             'nota_examen'            => 'float',
             'porcentaje_asistencia'  => 'float',
