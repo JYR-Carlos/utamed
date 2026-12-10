@@ -4,6 +4,7 @@ namespace App\Models\Curso;
 
 use App\Models\Base\Curso\BaseActaEnvio;
 use App\Models\Usuario\Usuario;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -14,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ActaEnvio extends BaseActaEnvio
 {
+    public const ESTADO_ENVIADO = 'ENVIADO';
+    public const ESTADO_FALLIDO = 'FALLIDO';
+
     protected function casts(): array
     {
         return [
@@ -21,6 +25,11 @@ class ActaEnvio extends BaseActaEnvio
             'cba_id_oracle' => 'integer',
             'fecha_envio'   => 'datetime',
         ];
+    }
+
+    public function scopeExitosos(Builder $query): Builder
+    {
+        return $query->where('estado_envio', self::ESTADO_ENVIADO);
     }
 
     public function actor(): BelongsTo

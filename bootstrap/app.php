@@ -134,6 +134,39 @@ return Application::configure(basePath: dirname(__DIR__))
             return response($e->getMessage(), 423);
         });
 
+        // Precondiciones insatisfechas al intentar emitir o reenviar un acta (sumativas != 100%, notas pendientes, etc.):
+        $exceptions->render(function (\App\Exceptions\ActaNoEnviableException $e, $request) {
+            if ($request->header('X-Inertia')) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json($e->toArray(), 422);
+            }
+
+            return response($e->getMessage(), 422);
+        });
+
+        // Fallo de conectividad o disponibilidad al consultar/sincronizar el acta en Oracle:
+        // en Inertia devuelve flash error sin romper la vista; en JSON/HTTP responde 503 Service Unavailable.
+        $exceptions->render(function (\App\Exceptions\Intranet\OracleActaUnavailableException $e, $request) {
+            if ($request->header('X-Inertia')) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message'           => $e->getMessage(),
+                    'code'              => 'ORACLE_ACTA_UNAVAILABLE',
+                    'id_curso'          => $e->idCurso,
+                    'cba_id_oracle'     => $e->cbaIdOracle,
+                    'cur_codigo_oracle' => $e->curCodigoOracle,
+                ], 503);
+            }
+
+            return response($e->getMessage(), 503);
+        });
+
         // Un formulario enviado después de que la sesión venció por inactividad
         // falla el token CSRF (419). En vez de la página «Page Expired», se vuelve
         // al login con un aviso que explica por qué hay que ingresar de nuevo.

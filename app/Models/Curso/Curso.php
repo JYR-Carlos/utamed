@@ -271,7 +271,7 @@ class Curso extends BaseCurso
             return false;
         }
 
-        return $actor->isSuperAdmin() || $actor->hasAnyRole(['SuperAdmin', 'Administrador']);
+        return $actor->isSuperAdmin() || $actor->hasAnyRole(Usuario::ROLES_ADMINISTRATIVOS);
     }
 
     /**

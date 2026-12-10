@@ -85,6 +85,19 @@ final class Rut
     }
 
     /**
+     * Normaliza el RUT al formato canónico únicamente si es válido según {@see esCanonico()}.
+     *
+     * Útil para flujos de dominio/integración (como envío de actas) donde un valor
+     * malformado debe tratarse como ausente/inválido (`null`) en lugar de propagarse.
+     */
+    public static function normalizarSiValido(int|string|null $valor): ?string
+    {
+        $normalizado = self::normalizar($valor);
+
+        return self::esCanonico($normalizado) ? $normalizado : null;
+    }
+
+    /**
      * Sólo dígitos y la K, sin separadores. Para comparar contra datos antiguos
      * que todavía puedan tener otro formato (búsquedas, login).
      */
