@@ -31,7 +31,7 @@ class CopiaActividadesController extends Controller
      */
     public function opciones(Curso $curso): JsonResponse
     {
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         $curso->loadMissing('asignacionPlan');
         $destinos = $this->copia->cursosHermanos($curso);
@@ -46,7 +46,7 @@ class CopiaActividadesController extends Controller
      */
     public function copiar(Request $request, Curso $curso): RedirectResponse
     {
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         $validated = $request->validate([
             'actividades'      => 'required|array|min:1',
@@ -74,8 +74,8 @@ class CopiaActividadesController extends Controller
             throw ValidationException::withMessages(['destinos' => 'Sólo se puede copiar a otros grupos de la misma asignatura y período donde seas titular.']);
         }
         foreach ($destinos as $destino) {
-            $this->authorize('manageTeam', $destino);
             $destino->asegurarAbierto("El curso destino «{$destino->etiqueta()}» está cerrado y no puede recibir actividades copiadas.");
+            $this->authorize('manageTeam', $destino);
         }
 
         $resultado = $this->copia->copiar(

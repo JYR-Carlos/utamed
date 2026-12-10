@@ -316,7 +316,8 @@ class DocenteCursoController extends Controller
             [$curso->id_contexto],
             $misComponentes->pluck('id_contexto')->all()
         )));
-        $puedeDelegarPermisos = $user->can('manageTeam', $curso)
+        $puedeDelegarPermisos = !$curso->estaCerrado() && (
+            $user->can('manageTeam', $curso)
             || !empty(array_filter(app(PermissionValidator::class)->resolveDelegableSlugsByContexts(
                 $user,
                 $delegableCheckContextos,
@@ -326,7 +327,8 @@ class DocenteCursoController extends Controller
                     Permissions::COMPONENTES_EDITAR,
                     Permissions::COMPONENTES_ASISTENCIA_VER,
                 ]
-            )));
+            )))
+        );
         return Inertia::render('docente/CursoDetalle', [
             'curso' => [
                 'id_curso' => $curso->id_curso,
@@ -381,7 +383,7 @@ class DocenteCursoController extends Controller
      */
     public function docentes(Curso $curso)
     {
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         /** @var Usuario $user */
         $user = Auth::user();
@@ -1074,7 +1076,7 @@ class DocenteCursoController extends Controller
     public function getMemberPermissions(Curso $curso, Usuario $usuario)
     {
         // Security: Ensure the teacher owns the course
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         if (!$curso->id_contexto) {
             return response()->json(['roles' => [], 'special_permissions' => []]);

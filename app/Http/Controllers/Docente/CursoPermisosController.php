@@ -72,7 +72,7 @@ class CursoPermisosController extends Controller
      */
     public function syllabusIndex(Curso $curso)
     {
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         $slugsDisponibles = $this->resolvePermisos(self::SYLLABUS_SLUGS);
 

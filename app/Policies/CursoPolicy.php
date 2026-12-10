@@ -23,13 +23,14 @@ class CursoPolicy extends BaseCursoPolicy
     use BloqueaSiCursoCerrado;
 
     /**
-     * Determina si el usuario puede gestionar el equipo o estructura del curso.
+     * Determina si el usuario puede consultar el equipo, permisos o usar el curso
+     * como origen de copia (permitido incluso cuando el curso está cerrado).
      *
      * Requiere permiso efectivo de edición/gestión en el curso (`CURSOS_EDITAR`
      * o `USUARIOS_PERMISOS_INDIVIDUALES_GESTIONAR`), además de la validación de
      * SuperAdmin cubierta por `BaseCursoPolicy::before()`.
      */
-    public function manageTeam(Usuario $user, Curso $curso): bool
+    public function viewTeam(Usuario $user, Curso $curso): bool
     {
         $validator = $this->validator();
 
@@ -59,6 +60,15 @@ class CursoPolicy extends BaseCursoPolicy
         }
 
         return $autorizado;
+    }
+
+    /**
+     * Determina si el usuario puede modificar el equipo, permisos o configuración
+     * del curso. Bloqueado en cursos cerrados vía {@see BloqueaSiCursoCerrado}.
+     */
+    public function manageTeam(Usuario $user, Curso $curso): bool
+    {
+        return $this->viewTeam($user, $curso);
     }
 
     /**

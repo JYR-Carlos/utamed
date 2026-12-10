@@ -49,7 +49,7 @@ class CourseTeamController extends Controller
      */
     public function index(Curso $curso)
     {
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         // Get assignments in this context
         $assignments = UsuarioRolAsignacion::where('id_contexto', $curso->id_contexto)
@@ -274,7 +274,7 @@ class CourseTeamController extends Controller
      */
     public function getMemberPermissions(Curso $curso, Usuario $usuario)
     {
-        $this->authorize('manageTeam', $curso);
+        $this->authorize('viewTeam', $curso);
 
         if (!$curso->id_contexto) {
             return response()->json(['roles' => [], 'special_permissions' => []]);
@@ -635,7 +635,7 @@ class CourseTeamController extends Controller
     public function searchAssistants(Request $request, Curso $curso)
     {
         try {
-            $this->authorize('manageTeam', $curso);
+            $this->authorize('viewTeam', $curso);
         } catch (\Exception $e) {
             return response()->json(['error' => 'No autorizado'], 403);
         }
