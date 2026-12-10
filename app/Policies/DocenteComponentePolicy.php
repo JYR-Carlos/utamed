@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Policies\Base\BaseDocenteComponentePolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 use App\Models\Usuario\Usuario;
 use App\Models\Curso\DocenteComponente;
 
@@ -17,5 +18,7 @@ use App\Models\Curso\DocenteComponente;
  */
 class DocenteComponentePolicy extends BaseDocenteComponentePolicy
 {
+    use BloqueaSiCursoCerrado;
+
     // Sobrescribir métodos customXXX() o CRUD según sea necesario
 }

@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Policies\Base\BaseClasePolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 use App\Models\Usuario\Usuario;
 use App\Models\Curso\Clase;
 use App\Support\Permissions;
@@ -18,6 +19,8 @@ use App\Support\Permissions;
  */
 class ClasePolicy extends BaseClasePolicy
 {
+    use BloqueaSiCursoCerrado;
+
     /**
      * Patrón 3: Usa el verbo de dominio ':registrar' (en lugar de ':crear').
      */

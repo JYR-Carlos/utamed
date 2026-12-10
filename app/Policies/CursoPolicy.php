@@ -6,6 +6,7 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseCursoPolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 use App\Services\SyllabusWizardPresenter;
 use App\Support\Permissions;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,8 @@ use Illuminate\Support\Facades\Log;
  */
 class CursoPolicy extends BaseCursoPolicy
 {
+    use BloqueaSiCursoCerrado;
+
     /**
      * Determina si el usuario puede gestionar el equipo o estructura del curso.
      *

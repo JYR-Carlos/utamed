@@ -6,6 +6,7 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\Programa;
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseProgramaPolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 use App\Services\Authorization\JefaturaCarreraResolver;
 use App\Support\Permissions;
 
@@ -15,6 +16,8 @@ use App\Support\Permissions;
  */
 class ProgramaPolicy extends BaseProgramaPolicy
 {
+    use BloqueaSiCursoCerrado;
+
     private const MODULO_PERMS = [
         Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_1,
         Permissions::CURSOS_PROGRAMAS_MODIFICAR_MODULO_2,

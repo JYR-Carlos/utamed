@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseUnidadPolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 
 /**
  * Policy para Unidad basada estrictamente en permisos efectivos (`BaseUnidadPolicy`
@@ -12,6 +13,8 @@ use App\Policies\Base\BaseUnidadPolicy;
  */
 class UnidadPolicy extends BaseUnidadPolicy
 {
+    use BloqueaSiCursoCerrado;
+
     protected function customView(Usuario $user, $model): bool
     {
         return false;

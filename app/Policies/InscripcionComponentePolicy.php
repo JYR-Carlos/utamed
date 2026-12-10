@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Policies\Base\BaseInscripcionComponentePolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 use App\Models\Usuario\Usuario;
 use App\Models\Curso\InscripcionComponente;
 
@@ -17,5 +18,7 @@ use App\Models\Curso\InscripcionComponente;
  */
 class InscripcionComponentePolicy extends BaseInscripcionComponentePolicy
 {
+    use BloqueaSiCursoCerrado;
+
     // Sobrescribir métodos customXXX() o CRUD según sea necesario
 }

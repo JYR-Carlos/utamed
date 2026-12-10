@@ -44,6 +44,11 @@ trait BloqueablePorCursoCerrado
         }
     }
 
+    public function idCursoParaBloqueo(): ?int
+    {
+        return $this->resolverIdCursoParaBloqueo(false);
+    }
+
     /**
      * Resuelve el `id_curso` dueño del registro. Los modelos sin columna directa
      * `id_curso` sobrescriben este método usando los helpers del trait.

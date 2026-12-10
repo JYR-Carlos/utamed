@@ -6,6 +6,7 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\InscripcionCurso;
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseInscripcionCursoPolicy;
+use App\Policies\Traits\BloqueaSiCursoCerrado;
 use App\Support\Permissions;
 
 /**
@@ -13,6 +14,8 @@ use App\Support\Permissions;
  */
 class InscripcionCursoPolicy extends BaseInscripcionCursoPolicy
 {
+    use BloqueaSiCursoCerrado;
+
     public function viewAny(Usuario $user): bool
     {
         return $this->validator()->isSuperAdmin($user)
