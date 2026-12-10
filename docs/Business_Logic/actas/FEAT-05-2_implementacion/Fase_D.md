@@ -82,8 +82,7 @@ Verificado directamente en los archivos del repositorio (recordando que `Base*` 
    - **Conclusión**: Todos los campos JSONB, enteros y fechas de `ActaEnvio` ya están correctamente casteados. Solo agregaremos constantes de dominio (`ESTADO_ENVIADO`, `ESTADO_FALLIDO`) y el scope `scopeExitosos()` en `ActaEnvio.php`.
 2. **`BaseActa` + `Acta`**:
    - `BaseActa::$casts` declara `cabecera_oracle_cache => 'array'`.
-   - `Acta::casts()` agrega `version_actual => 'integer'`, `cba_id_oracle => 'integer'` y las 6 fechas como `'datetime'`.
-   - **Ajuste necesario**: Falta `'cur_codigo_oracle' => 'integer'` en `Acta::casts()` (en `Componente::$casts` sí existe `'intranet_cur_codigo' => 'integer'`). Agregarlo evita inconsistencias de tipo (`string` vs `int`) al comparar o pasar `curCodigoOracle` a DTOs estrictamente tipados.
+   - `Acta::casts()` ya incluye `'cur_codigo_oracle' => 'integer'`, `version_actual => 'integer'`, `cba_id_oracle => 'integer'` y las 6 fechas como `'datetime'` (sin cambios pendientes en `Acta.php`).
 3. **`BaseActaEventoLog` + `ActaEventoLog`**:
    - Todos los casts (`titulares_firmantes_ids => 'array'`, `ejecutado_por_admin => 'boolean'`, `payload => 'array'`, `fecha_evento => 'datetime'`) están completos.
 4. **Inmunidad frente al trait `BloqueablePorCursoCerrado`**:
@@ -109,7 +108,7 @@ Verificado directamente en los archivos del repositorio (recordando que `Base*` 
 ### 3.5. Estructura de Componentes, `SeccionIXContenido` y Actividades
 
 - `TipoComponente::ordenarCTL(Collection $componentes)` ordena componentes por prioridad institucional `Cátedra (1) > Taller (2) > Laboratorio (3)` y desempata por `id_componente`.
-- `Programa::where('id_curso', $idCurso)->where('es_actual', true)->first()?->getSecciones()->get('IX')` entrega `SeccionIXContenido`, cuya propiedad `$tablaComponentes` contiene instancias de `ComponenteEvaluacion` (`$componente` string, `$porcentaje` float, `$generaActa` bool, `$aprobacionObligatoria` bool, `$asistenciaObligatoria` ?float).
+- `Programa` (`SeccionIXContenido`): debe resolverse con el mismo criterio defensivo que `CalculoActaCursoService::cargarPesosSeccionIX()` (priorizando `es_actual = true`, ordenando por estado `APROBADO > PUBLICADO > COMPLETO > BASICO_COMPLETO` y `version_programa DESC`, con fallback sin `es_actual`, llamando a `$programa->getSecciones()->seccionIX()` dentro de `try/catch`). `SeccionIXContenido::$tablaComponentes` contiene instancias de `ComponenteEvaluacion` (`$componente` string, `$porcentaje` float, `$generaActa` bool, `$aprobacionObligatoria` bool, `$asistenciaObligatoria` ?float).
 - En `agenda.actividad`, las evaluaciones tienen `tipo_actividad` (`TipoActividad::SUMATIVA`, `FORMATIVA`, `EXAMEN`), `visible` (`bool`) y `ponderacion` (`0..100`). La actividad `EXAMEN` siempre tiene `ponderacion = 0` y no participa en la suma `100%` de sumativas.
 
 ---
@@ -339,10 +338,10 @@ Excepción de dominio HTTP `422 Unprocessable Entity`, coherente con `CursoCerra
   - `sugiereRellenoMinimas(): bool`: retorna `true` si existen errores en `notas_sumativas_faltantes` o `examenes_pendientes`.
   - `construirMensajeResumen(array $errores): string`: arma un mensaje legible en español listando los motivos detectados; cuando `sugiereRellenoMinimas()` es `true`, añade explícitamente: *"Complete las calificaciones pendientes manualmente o ejecute la acción de relleno con nota mínima 1.0 (rellenarNotasFaltantesConMinima) antes de enviar el acta."*
   - `toArray(): array`: retorna `['code' => 'ACTA_NO_ENVIABLE', 'id_curso' => $this->curso->id_curso, 'message' => $this->getMessage(), 'sugiere_relleno_minimas' => $this->sugiereRellenoMinimas(), 'errores' => $this->errores]`.
-- **Render en `bootstrap/app.php`**: agregar un handler junto al de `CursoCerradoException`:
+- **Render en `bootstrap/app.php`**: agregar un handler para `ActaNoEnviableException` (`422`) y asegurar el handler para `OracleActaUnavailableException` (`503`) junto al de `CursoCerradoException` (`423`):
   - `X-Inertia` → `back()->with('error', $e->getMessage())`
-  - `expectsJson()` → `response()->json($e->toArray(), 422)`
-  - Otros HTTP → `response($e->getMessage(), 422)`
+  - `expectsJson()` → `response()->json($e->toArray(), 422)` (o payload con `code: ORACLE_ACTA_UNAVAILABLE` y `503`)
+  - Otros HTTP → `response($e->getMessage(), 422)` (o `503`)
 
 ### 4.8. Ajustes Menores en Modelos Existentes (`Acta.php` y `ActaEnvio.php`)
 
@@ -399,15 +398,16 @@ Secuencia paso a paso:
 1. **Verificación local rápida de curso cerrado**:
    - Recargar estado mínimo o evaluar `$curso->estaCerrado()`.
    - Si ya está cerrado localmente (`CERRADO` o `FIRMADO_INTRANET`) → lanzar `new CursoCerradoException($curso)` (`423`). No hace llamadas innecesarias a Oracle.
-2. **Verificación externa en vivo (Fase B)**:
-   - Ejecutar `$estadoExterno = $this->oracleStatusService->sincronizarEstadoExterno($curso, $actor)`.
+2. **Verificación externa en vivo (Fase B, actúa además como healthcheck previo a escritura)**:
+   - Capturar `$estadoAnterior = $curso->estado_acta;` **antes** de sincronizar para conservar el estado previo real en `acta_evento_log`.
+   - Ejecutar `$estadoExterno = $this->oracleStatusService->sincronizarEstadoExterno($curso, $actor)`. (Si Oracle no responde, lanza `OracleActaUnavailableException` antes de abrir locks o invocar al writer).
    - Si `$estadoExterno->estaCerradaOficialmente()`:
      - Refrescar `$curso->refresh()` (Fase B ya transicionó atómicamente a `FIRMADO_INTRANET` + `CERRADO` y despachó `ActaFirmaExternaDetectada`).
      - Por defensa en profundidad, si por cualquier razón el curso aún no estuviera cerrado, invocar `$curso->cerrarPorFirmaExterna($actor)`.
      - Registrar evento **`RECHAZADO_FIRMADA`** en `curso.acta_evento_log` mediante `$curso->registrarEventoActa(...)`:
        - `tipoEvento`: `'RECHAZADO_FIRMADA'`
        - `actor`: `$actor` (internamente persiste `id_usuario_actor`, `titulares_firmantes_ids`, `ejecutado_por_admin`)
-       - `estadoAnterior`: `$curso->estado_acta`
+       - `estadoAnterior`: `$estadoAnterior` (capturado antes de `sincronizarEstadoExterno()`)
        - `estadoNuevo`: `EstadoActa::FIRMADO_INTRANET->value`
        - `mensaje`: `'Envío rechazado: el acta ya se encuentra firmada o cerrada oficialmente en Intranet/Oracle.'`
        - `payload`: `['cba_id_oracle' => $estadoExterno->cbaIdOracle, 'cur_codigo_oracle' => $estadoExterno->curCodigoOracle, 'firmada_en_intranet' => $estadoExterno->firmadaEnIntranet, 'enviada_a_registraduria' => $estadoExterno->enviadaARegistraduria, 'fecha_firma_externa' => $estadoExterno->fechaFirmaExterna?->toIso8601String(), 'fecha_envio_registraduria' => $estadoExterno->fechaEnvioRegistraduria?->toIso8601String(), 'ip_emisor' => $ipEmisor]`
@@ -576,7 +576,7 @@ Dado que `REGISTRADURIA.REG_CAB_ACTA.CBA_USUARIO` es escalar y `usuario.docente`
 3. **Prioridad 3 — Primer titular de cualquier otro componente del curso**:
    - Usar `$curso->titularesFirmantesIds()` (ya ordenado ascendentemente por `id_usuario`) y tomar el primero cuyo `usuario.rut` no sea nulo/vacío.
 4. **Normalización y validación**:
-   - Pasar el valor obtenido por `Rut::normalizar($rut)`. Si resulta `null` o cadena vacía → agregar error en `errores['titular_firmante']` y rechazar con `ActaNoEnviableException`.
+   - Usar `Rut::normalizarSiValido($rut)` (que normaliza y valida contra `Rut::esCanonico()`, retornando `null` si el texto no cumple `^\d{7,8}-[0-9K]$`). Si resulta `null` → agregar error en `errores['titular_firmante']` y rechazar con `ActaNoEnviableException`.
 5. **Cursos colegiados / múltiples titulares**:
    - `rutTitularPrincipal` siempre transporta el escalar único resuelto por las prioridades 1–3 para `CBA_USUARIO` en Oracle.
    - `titularesFirmantesIds` siempre transporta el arreglo completo `$curso->titularesFirmantesIds()` (todos los `id_usuario` de titulares del curso y sus componentes) para la trazabilidad legal interna en `curso.acta_envio` y `curso.acta_evento_log`.
@@ -593,7 +593,7 @@ Dado que `REGISTRADURIA.REG_CAB_ACTA.CBA_USUARIO` es escalar y `usuario.docente`
 | **Reversión de nota tras v1 (`v1 -> edición -> DESACTUALIZADO -> reversión -> ENVIADO`)** | El recálculo síncrono de Fase A compara `hash_preacta_actual === hash_ultimo_envio` y restaura automáticamente `estado_acta = ENVIADO` sin necesidad de reenviar. |
 | **Alumno con examen anulado (`examen_anulado = true`)** | No bloquea el envío: su `situacion_acta` es `EXIMIDO`, `REPROBADO_NOTA` o `REPROBADO_INASISTENCIA` (no `A_EXAMEN`), su `promedio_final` está definido, y el snapshot conserva `nota_examen`, `examen_anulado = true` y `motivo_anulacion_examen` para auditoría. |
 | **Docente titular que además tiene rol `Administrador` o `SuperAdmin`** | `Curso::esEjecutadoPorAdmin($actor)` verifica primero si `$actor->id_usuario` está en `titularesFirmantesIds()`, retornando `false` (`enviado_por_admin = false`): actúa por derecho propio como titular. |
-| **`cur_codigo_oracle` nulo en tests locales sin sincronización Intranet** | Permitido como `?int` en `PayloadEnvioActaExterna` y `curso.acta.cur_codigo_oracle` (el adapter real de Oracle validará su presencia en producción; los fakes de Fase D operan sin requerir sincronización previa con Intranet). |
+| **`cur_codigo_oracle` nulo en tests locales sin sincronización Intranet** | Permitido como `?int` en `PayloadEnvioActaExterna` y `curso.acta.cur_codigo_oracle`. El adapter real de Oracle (`FEAT-05` Sub-bloques 2–4) deberá validar explícitamente que `curCodigoOracle` e `ins_id_oracle` no sean nulos en producción lanzando una excepción clara y legible, y ser idempotente en `v1` verificando si ya existe `REG_CAB_ACTA` abierta para ese `CUR_CODIGO`. |
 
 ---
 
