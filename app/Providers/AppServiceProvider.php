@@ -39,6 +39,12 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(PermissionCache::class)
             );
         });
+
+        // Escritura de actas hacia Oracle/Intranet (fallback seguro hasta FEAT-05 Sub-bloques 2–4)
+        $this->app->bind(
+            \App\Contracts\Intranet\ActaExternaWriter::class,
+            \App\Services\Intranet\UnconfiguredActaExternaWriter::class,
+        );
     }
 
     /**
