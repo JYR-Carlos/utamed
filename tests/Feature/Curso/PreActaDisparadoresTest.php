@@ -488,7 +488,8 @@ test('13: Admin\\ComponenteController filtra toggleGeneraActa, update (tipo vs d
         ])->assertOk();
     Event::assertDispatchedTimes(EstructuraEvaluativaModificada::class, 2);
 
-    // destroy componente genera_acta = true -> SÍ dispara (total 3)
+    // destroy componente secundario (genera_acta = false) -> SÍ dispara (total 3)
+    $taller->update(['genera_acta' => false]);
     $this->actingAs($this->adminUser)
         ->deleteJson("/admin/cursos/{$curso->id_curso}/componentes/{$taller->id_componente}")
         ->assertOk();

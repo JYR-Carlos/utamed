@@ -340,12 +340,11 @@ class ComponenteController extends Controller
         try {
             // Capturar los docentes y contextos ANTES de borrar el componente
             $idsDocentes = $componente->docenteComponentes()->pluck('id_docente');
-            $eraGeneraActa = (bool) $componente->genera_acta;
             $componente->load('curso');
             $idContextoCurso = $componente->curso?->id_contexto;
             $idContextoComponente = $componente->id_contexto;
 
-            DB::transaction(function () use ($componente, $curso, $idsDocentes, $idContextoCurso, $idContextoComponente, $eraGeneraActa) {
+            DB::transaction(function () use ($componente, $curso, $idsDocentes, $idContextoCurso, $idContextoComponente) {
                 // Limpiar examen auto-generado sin uso antes de borrar el componente (FK RESTRICT).
                 $examenesSinUso = $componente->actividades()
                     ->where('tipo_actividad', \App\Enums\DB\TipoActividad::EXAMEN->value)
@@ -372,13 +371,11 @@ class ComponenteController extends Controller
                 $curso->recalcularColegiado();
                 app(\App\Services\Curso\ExamenActividadService::class)->asegurarExamenesParaCurso($curso);
 
-                if ($eraGeneraActa) {
-                    EstructuraEvaluativaModificada::dispatch(
-                        idCurso: $curso->id_curso,
-                        motivo: 'COMPONENTE_ELIMINADO',
-                        idActor: Auth::id(),
-                    );
-                }
+                EstructuraEvaluativaModificada::dispatch(
+                    idCurso: $curso->id_curso,
+                    motivo: 'COMPONENTE_ELIMINADO',
+                    idActor: Auth::id(),
+                );
 
                 if ($idContextoComponente) {
                     foreach ($idsDocentes as $idDocente) {
