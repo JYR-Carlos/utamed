@@ -17,7 +17,6 @@ use App\Models\Curso\ActaEnvio;
 use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Curso\InscripcionCurso;
-use App\Models\Curso\Programa;
 use App\Models\Curso\TipoComponente;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Usuario;
@@ -416,7 +415,7 @@ class ActaEnvioService
             return [];
         }
 
-        $pesosSeccionIX = $this->resolverPesosSeccionIX((int) $curso->id_curso);
+        $pesosSeccionIX = $this->calculoActaService->cargarPesosSeccionIX((int) $curso->id_curso);
         $sumativasPorComponente = Actividad::whereIn('id_componente', $componentes->pluck('id_componente')->all())
             ->where('tipo_actividad', TipoActividad::SUMATIVA->value)
             ->where('visible', true)
@@ -428,7 +427,7 @@ class ActaEnvioService
         foreach ($componentes as $componente) {
             $idComp = (int) $componente->id_componente;
             $nombreTipo = (string) ($componente->tipoComponente?->tipo ?? "Componente #{$idComp}");
-            $claveTipo = $this->normalizarTipoComponente($nombreTipo);
+            $claveTipo = $this->calculoActaService->normalizarTipoComponente($nombreTipo);
             $pesoSyllabus = (float) ($pesosSeccionIX[$claveTipo] ?? 0.0);
 
             /** @var Collection<int, Actividad> $sumativas */
@@ -460,70 +459,6 @@ class ActaEnvioService
         }
 
         return $evaluables;
-    }
-
-    /**
-     * Resuelve pesos por componente desde SeccionIXContenido replicando exactamente
-     * el criterio defensivo de CalculoActaCursoService::cargarPesosSeccionIX().
-     *
-     * @return array<string, float>
-     */
-    private function resolverPesosSeccionIX(int $idCurso): array
-    {
-        $programa = Programa::where('id_curso', $idCurso)
-            ->where('es_actual', true)
-            ->orderByRaw("CASE estado
-                WHEN 'APROBADO' THEN 0
-                WHEN 'PUBLICADO' THEN 1
-                WHEN 'COMPLETO' THEN 2
-                WHEN 'BASICO_COMPLETO' THEN 3
-                ELSE 4
-            END")
-            ->orderByDesc('version_programa')
-            ->first();
-
-        if ($programa === null) {
-            $programa = Programa::where('id_curso', $idCurso)
-                ->orderByDesc('version_programa')
-                ->first();
-        }
-
-        if ($programa === null || ! is_array($programa->data_syllabus)) {
-            return [];
-        }
-
-        try {
-            $seccionIX = $programa->getSecciones()->seccionIX();
-        } catch (Throwable) {
-            return [];
-        }
-
-        if ($seccionIX === null) {
-            return [];
-        }
-
-        $pesos = [];
-        foreach ($seccionIX->tablaComponentes as $item) {
-            $clave = $this->normalizarTipoComponente((string) $item->componente);
-            if ($clave !== '') {
-                $pesos[$clave] = (float) $item->porcentaje;
-            }
-        }
-
-        return $pesos;
-    }
-
-    private function normalizarTipoComponente(string $nombre): string
-    {
-        $sinTildes = strtr(mb_strtoupper(trim($nombre)), [
-            'Á' => 'A',
-            'É' => 'E',
-            'Í' => 'I',
-            'Ó' => 'O',
-            'Ú' => 'U',
-        ]);
-
-        return preg_replace('/\s+/', ' ', $sinTildes) ?? $sinTildes;
     }
 
     /**

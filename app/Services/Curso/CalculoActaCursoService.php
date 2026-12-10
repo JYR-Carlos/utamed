@@ -652,7 +652,7 @@ class CalculoActaCursoService
      * @param  array<int, string>  $advertenciasCurso
      * @return array<string, float>
      */
-    private function cargarPesosSeccionIX(int $idCurso, array &$advertenciasCurso): array
+    public function cargarPesosSeccionIX(int $idCurso, array &$advertenciasCurso = []): array
     {
         $programa = Programa::where('id_curso', $idCurso)
             ->where('es_actual', true)
