@@ -127,9 +127,12 @@ Implementar únicamente si en monitoreo de producción se detecta contención re
    * **Problema encontrado:** `PreActaDisparadoresTest` buscaba el rol mediante `LOWER(nombre) LIKE '%super%admin%'`, lo que en bases de datos con roles residuales (`"Super Admin"` sin permisos) asignaba un rol sin `'*'` y provocaba `403` en 6 tests.
    * **Solución aplicada:** otorgar el permiso global `Permissions::GLOBAL_WILDCARD` (`'*'`) vía `UsuarioPermisoEspecial` sobre `GlobalContextService::getContextId()` en lugar de depender del nombre del rol.
 
-5. **Auditoría de las 9 Policies ligadas a curso en búsqueda de fallas de validación**
+5. **Auditoría de las 9 Policies ligadas a curso y corrección de infractores**
    * **Resultado:** se revisaron `CursoPolicy`, `ComponentePolicy`, `ClasePolicy`, `AsistenciaPolicy`, `UnidadPolicy`, `ProgramaPolicy`, `InscripcionCursoPolicy`, `InscripcionComponentePolicy` y `DocenteComponentePolicy`, confirmando que todas ejecutan la cadena completa `BloqueaSiCursoCerrado::before()` → `HasBasePolicyMethods::before()` → `PermissionValidator::validate()` sin saltarse validaciones.
-   * **Infractores detectados (`authorize('create', Modelo::class)` sin `$curso`):** `Admin\ComponenteController::store` (línea 134), `Admin\InscripcionCursoController::create` / `storeBulk` (líneas 220 y 431) y `Administrativo\ProgramaController::store` (línea 52, ruta legacy). En esos puntos hoy protege `EnsureCursoAbierto` + `BloqueablePorCursoCerrado`, pendiente pasar `$curso` o `createForCurso` para bloquear también desde la Policy.
+   * **Infractores corregidos:** `Admin\ComponenteController::store` ahora autoriza `['create', [Componente::class, $curso]]`; `Admin\InscripcionCursoController::storeBulk` y `create` (cuando recibe `id_curso`) ahora autorizan `createForCurso` con el `id_curso`; y se eliminó el método huérfano legacy `Administrativo\ProgramaController::store()` (reemplazado por `Admin\ProgramaController::store`).
+
+6. **Creación de `ActaPolicy` para Pre-Actas y Actas (`FEAT-05`)**
+   * **Solución aplicada:** creada `app/Policies/ActaPolicy.php` (registrada en `AuthServiceProvider` para `Acta::class`) con `BloqueaSiCursoCerrado` + `HasBasePolicyMethods` + `PermissionValidator`, exponiendo verbos de lectura/sincronización externa permitidos en cursos cerrados (`view`, `verificarEstadoExterno`) y verbos de mutación bloqueados en cursos cerrados (`recalcular`, `rellenarMinimas`, `enviar`), soportando tanto instancia `Acta` (vía `Acta::idCursoParaBloqueo()`) como `[Acta::class, $curso]`, cubierta por `tests/Feature/Curso/ActaPolicyTest.php`.
 
 ---
 
