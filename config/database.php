@@ -64,6 +64,9 @@ return [
             'charset'        => 'AL32UTF8',
             'prefix'         => '',
             'service_name'   => env('ORACLE_DB_SERVICE_NAME', ''),
+            'options'        => [
+                \PDO::ATTR_TIMEOUT => (int) env('ORACLE_DB_TIMEOUT', 10),
+            ],
             // Si usan TNS, puedes configurar 'tns' => env('DB_TNS', ''),
         ],
 

@@ -59,4 +59,27 @@ return [
         'carreras' => array_filter(explode(',', (string) env('SGEQ_SSO_CARRERAS', ''))),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Intranet / Oracle — Verificación externa de actas (REG_CAB_ACTA)
+    |--------------------------------------------------------------------------
+    */
+    'intranet_actas' => [
+        'connection' => env('ORACLE_ACTAS_CONNECTION', 'oracle'),
+        'tabla_cabecera' => env('ORACLE_ACTAS_TABLA_CABECERA', 'REGISTRADURIA.REG_CAB_ACTA'),
+        'registraduria' => [
+            'enabled' => (bool) env('ORACLE_ACTAS_REGISTRADURIA_ENABLED', false),
+            'strategy' => env('ORACLE_ACTAS_REGISTRADURIA_STRATEGY', 'column'), // 'column' | 'table'
+            'column_fecha' => env('ORACLE_ACTAS_REGISTRADURIA_COLUMN_FECHA'),
+            'column_flag' => env('ORACLE_ACTAS_REGISTRADURIA_COLUMN_FLAG'),
+            'flag_values' => array_values(array_filter(array_map(
+                static fn (string $v): string => strtoupper(trim($v)),
+                explode(',', (string) env('ORACLE_ACTAS_REGISTRADURIA_FLAG_VALUES', 'S,1,E,ENVIADA'))
+            ))),
+            'table' => env('ORACLE_ACTAS_REGISTRADURIA_TABLE'),
+            'table_fk_column' => env('ORACLE_ACTAS_REGISTRADURIA_FK_COLUMN', 'CBA_ID'),
+            'table_fecha_column' => env('ORACLE_ACTAS_REGISTRADURIA_TABLE_FECHA_COLUMN'),
+        ],
+    ],
+
 ];

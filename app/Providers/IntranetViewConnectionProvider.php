@@ -10,7 +10,9 @@ use App\Models\External\VwAlumno;
 use App\DTOs\External\ComponenteCursoData;
 use App\DTOs\External\InscripcionData;
 use App\DTOs\External\AlumnoIntranetData;
+use App\Contracts\Intranet\ActaExternaStatusChecker;
 use App\Enums\External\TipoAsignatura;
+use App\Services\Intranet\OracleActaExternaChecker;
 
 /**
  * LO QUE HACE ESTE PROVIDER
@@ -161,6 +163,8 @@ class IntranetViewConnectionProvider extends ServiceProvider
                 }
             };
         });
+
+        $this->app->bind(ActaExternaStatusChecker::class, OracleActaExternaChecker::class);
     }
 
 
