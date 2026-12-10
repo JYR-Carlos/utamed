@@ -113,6 +113,23 @@ class DocenteActivityController extends Controller
     }
 
     /**
+     * Poner o cambiar una nota: el permiso de evaluar y, si es el examen, ser
+     * docente del curso ({@see AutorizaSobreActividad::puedeCalificarExamen()}).
+     */
+    private function assertPuedeCalificar(Curso $curso, Actividad $actividad): void
+    {
+        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+
+        /** @var Usuario $user */
+        $user = Auth::user();
+        abort_unless(
+            $this->puedeCalificarExamen($user, $curso, $actividad),
+            403,
+            'La nota del examen va al acta y sólo la pone un docente del curso.'
+        );
+    }
+
+    /**
      * Resuelve los slugs efectivos del usuario sobre el contexto del componente
      * (si aplica) o sobre el curso.
      *
@@ -1556,7 +1573,7 @@ class DocenteActivityController extends Controller
         $this->assertActividadDeCurso($curso, $actividad);
         // Las décimas cambian la nota individual: es calificar, no gestionar
         // grupos (antes bastaba `actividades/grupos:editar`).
-        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+        $this->assertPuedeCalificar($curso, $actividad);
 
         if ($asignado->id_actividad_asignada_grupo !== $grupo) {
             abort(404, 'Integrante no encontrado en este grupo.');
@@ -1620,7 +1637,7 @@ class DocenteActivityController extends Controller
     {
         $this->authorize('entrar', $curso);
         $this->assertActividadDeCurso($curso, $actividad);
-        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+        $this->assertPuedeCalificar($curso, $actividad);
 
         $grupoModel = ActividadAsignadaGrupo::where('id_actividad_asignada_grupo', $grupo)
             ->where('id_actividad', $actividad->id_actividad)
@@ -2351,7 +2368,7 @@ class DocenteActivityController extends Controller
         $this->authorize('verSeccion', [$curso, SeccionesCurso::ACTIVIDADES]);
 
         $this->assertActividadDeCurso($curso, $actividad);
-        $this->assertPuedeEditarEvaluacion($curso, $actividad);
+        $this->assertPuedeCalificar($curso, $actividad);
 
         $grupoModel = ActividadAsignadaGrupo::where('id_actividad_asignada_grupo', $grupo)
             ->where('id_actividad', $actividad->id_actividad)

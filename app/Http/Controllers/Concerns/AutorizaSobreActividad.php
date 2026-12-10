@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Models\Agenda\Actividad;
 use App\Models\Curso\Curso;
+use App\Models\Curso\DocenteComponente;
 use App\Models\Usuario\Usuario;
 use App\Policies\CursoPolicy;
 use App\Services\Authorization\PermissionValidator;
@@ -43,7 +44,7 @@ trait AutorizaSobreActividad
             'descargar_entregas' => [Permissions::ACTIVIDADES_DESCARGAR_ENTREGAS, Permissions::ACTIVIDADES_EVALUAR],
         ];
 
-        return array_map(
+        $puede = array_map(
             fn (array $permisos) => $this->puedeEnActividad($user, $curso, $actividad, $permisos),
             $capacidades
         ) + [
@@ -52,6 +53,34 @@ trait AutorizaSobreActividad
             'holgura_curso' => app(PermissionValidator::class)
                 ->hasAny($user, CursoPolicy::PERMISOS_GESTIONAR_EQUIPO, $curso),
         ];
+
+        $puede['evaluar'] = $puede['evaluar'] && $this->puedeCalificarExamen($user, $curso, $actividad);
+
+        return $puede;
+    }
+
+    /**
+     * La nota del examen va al acta, y al acta la pone sólo el docente: además
+     * del permiso de evaluar, quien califica un EXAMEN tiene que ser el titular
+     * del curso o un docente de la componente del examen. Un ayudante, o alguien
+     * a quien se le delegó el permiso, evalúa las demás actividades pero no el
+     * examen. Para cualquier otra actividad no agrega nada.
+     */
+    protected function puedeCalificarExamen(Usuario $user, Curso $curso, Actividad $actividad): bool
+    {
+        if (!$actividad->esExamen() || $user->isSuperAdmin()) {
+            return true;
+        }
+
+        $idDocente = $user->docente?->id_docente;
+        if ($idDocente === null) {
+            return false;
+        }
+
+        return (int) $curso->id_docente_titular === (int) $idDocente
+            || DocenteComponente::where('id_componente', $actividad->id_componente)
+                ->where('id_docente', $idDocente)
+                ->exists();
     }
 
     /**
