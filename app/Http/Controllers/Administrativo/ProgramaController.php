@@ -33,67 +33,6 @@ class ProgramaController extends Controller
     use ParsesSyllabus;
 
     /**
-     * @deprecated Sin uso: método huérfano no registrado en `routes/web.php`
-     *             (`POST docente/cursos/{curso}/programa` apunta a `Admin\ProgramaController::store`).
-     *             Se conserva solo como referencia legacy.
-     */
-    public function store(Request $request, Curso $curso): RedirectResponse
-    {
-        /** @var \App\Models\Usuario\Usuario $user */
-        $user = Auth::user();
-
-        // Validar que el docente tiene acceso a este curso
-        $this->authorize('viewPrograma', $curso);
-
-        // Validar que el docente tiene permiso para crear programa en este curso
-        // Esto incluye: ser docente asignado + tener permisos específicos
-        if (!$user->is_admin) {
-            // Para docentes, validar directamente via policy
-            $this->authorize('create', Programa::class);
-        }
-
-        // Validar si se envían secciones
-        //
-        // Nota: esta ruta no está registrada en routes/web.php y su forma
-        // (`secciones.*.nombre_seccion`) es la legacy, incompatible con los DTO de
-        // App\Syllabus, que esperan claves romanas. Se mantiene acotada por
-        // higiene: lo que llega al JSONB son las claves validadas, no el input
-        // crudo del request.
-        if ($request->has('secciones')) {
-            $validated = $request->validate([
-                'secciones.*.nombre_seccion' => 'required|string|max:255',
-                'secciones.*.orden' => 'required|integer|min:0|max:1000',
-                'secciones.*.contenidos' => 'nullable|array|max:200',
-                'secciones.*.contenidos.*.texto_contenido' => 'nullable|string|max:20000',
-                'secciones.*.contenidos.*.orden_item' => 'required|integer|min:0|max:1000',
-            ]);
-
-            // Generar con secciones customizadas
-            $overrides = [
-                'secciones' => $validated['secciones']
-            ];
-        } else {
-            $overrides = null;
-        }
-
-        try {
-            /** @var \App\Models\Usuario\Usuario $user */
-            $user = Auth::user();
-            $programa = ProgramaService::generateProgramaWithSyllabus(
-                $curso,
-                $user,
-                $overrides
-            );
-
-            return Redirect::route('docente.cursos.programa.show', $curso->id_curso)
-                ->with('success', 'Programa generado correctamente.');
-
-        } catch (\Exception $e) {
-            return Redirect::back()->with('error', 'Error al generar el programa: ' . $e->getMessage());
-        }
-    }
-
-    /**
      * Muestra el programa actual del curso y los permisos del usuario sobre él.
      */
     public function show(Curso $curso): Response

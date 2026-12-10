@@ -215,11 +215,15 @@ class InscripcionCursoController extends Controller
     public function create(Request $request)
     {
         $user = Auth::user();
-
-        // Autorizar creación
-        $this->authorize('create', InscripcionCurso::class);
-
         $idCursoSelected = $request->query('id_curso');
+
+        // Autorizar creación (acotada al curso cuando llega id_curso en query)
+        if (is_numeric($idCursoSelected)) {
+            $this->authorize('createForCurso', [InscripcionCurso::class, (int) $idCursoSelected]);
+        } else {
+            $this->authorize('create', InscripcionCurso::class);
+        }
+
         $idDocente = $user->docente?->id_docente;
 
         // Obtener cursos disponibles
@@ -428,13 +432,13 @@ class InscripcionCursoController extends Controller
      */
     public function storeBulk(Request $request)
     {
-        $this->authorize('create', InscripcionCurso::class);
-
         $validated = $request->validate([
             'id_curso'         => ['required', 'integer', Rule::exists(\App\Models\Curso\Curso::class, 'id_curso')],
             'id_estudiantes'   => ['required', 'array', 'min:1'],
             'id_estudiantes.*' => ['integer', Rule::exists(\App\Models\Usuario\Estudiante::class, 'id_estudiante')],
         ]);
+
+        $this->authorize('createForCurso', [InscripcionCurso::class, (int) $validated['id_curso']]);
 
         $created = [];
         $skipped = [];

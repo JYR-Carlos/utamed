@@ -131,7 +131,7 @@ class ComponenteController extends Controller
      */
     public function store(StoreComponenteRequest $request, Curso $curso)
     {
-        $this->authorize('create', Componente::class);
+        $this->authorize('create', [Componente::class, $curso]);
         $validated = $request->validated();
 
         try {
