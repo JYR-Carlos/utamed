@@ -11,6 +11,7 @@ use App\Models\Administrativo\Carrera;
 use App\Models\Administrativo\Plan;
 use App\Models\Administrativo\Asignatura;
 use App\Models\Administrativo\AsignacionPlan;
+use App\Models\Curso\Acta;
 use App\Models\Curso\Programa;
 use App\Models\Curso\Curso;
 use App\Models\Curso\Componente;
@@ -35,6 +36,7 @@ use App\Policies\CarreraPolicy;
 use App\Policies\PlanPolicy;
 use App\Policies\AsignaturaPolicy;
 use App\Policies\AsignacionPlanPolicy;
+use App\Policies\ActaPolicy;
 use App\Policies\ProgramaPolicy;
 use App\Policies\CursoPolicy;
 use App\Policies\ComponentePolicy;
@@ -73,6 +75,7 @@ class AuthServiceProvider extends ServiceProvider
         Plan::class => PlanPolicy::class,
         Asignatura::class => AsignaturaPolicy::class,
         AsignacionPlan::class => AsignacionPlanPolicy::class,
+        Acta::class => ActaPolicy::class,
         Programa::class => ProgramaPolicy::class,
         Curso::class => CursoPolicy::class,
         Componente::class => ComponentePolicy::class,

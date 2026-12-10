@@ -32,4 +32,9 @@ class Acta extends BaseActa
     {
         return EstadoActa::fromRaw($this->estado_acta);
     }
+
+    public function idCursoParaBloqueo(): ?int
+    {
+        return is_numeric($this->id_curso) ? (int) $this->id_curso : null;
+    }
 }

@@ -13,7 +13,7 @@ trait BloqueaSiCursoCerrado
 {
     public function before(Usuario $user, string $ability, mixed ...$arguments): ?bool
     {
-        if (in_array($ability, ['create', 'update', 'delete', 'approve', 'reject', 'editarBibliografia', 'createForCurso', 'manageTeam'], true)) {
+        if (in_array($ability, ['create', 'update', 'delete', 'approve', 'reject', 'editarBibliografia', 'createForCurso', 'manageTeam', 'recalcular', 'rellenarMinimas', 'enviar'], true)) {
             foreach ($arguments as $arg) {
                 if ($arg instanceof Curso) {
                     if ($arg->estaCerrado()) {
@@ -32,6 +32,11 @@ trait BloqueaSiCursoCerrado
             }
         }
 
-        return parent::before($user, $ability);
+        $parent = get_parent_class($this);
+        if ($parent !== false && method_exists($parent, 'before')) {
+            return parent::before($user, $ability);
+        }
+
+        return $user->isSuperAdmin() ? true : null;
     }
 }
