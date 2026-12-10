@@ -477,3 +477,34 @@ it('bloquea mutaciones directas en capa de dominio/modelos sobre cursos cerrados
     expect(fn () => app(CopiaActividadesService::class)->copiar(collect([$actAbierta]), collect([$curso]), false, false))
         ->toThrow(CursoCerradoException::class);
 });
+
+it('niega en Policies (incluyendo SuperAdmin) mutaciones sobre cursos cerrados y mantiene lecturas', function () {
+    $curso = lockCrearCurso($this);
+    $programa = ProgramaService::generateProgramaWithSyllabus($curso, $this->adminUser);
+    $inscripcion = InscripcionCurso::create([
+        'id_curso'            => $curso->id_curso,
+        'id_estudiante'       => $this->estudiante->id_estudiante,
+        'cod_inscripcion_uta' => 'LOCK-INS-POL',
+        'num_intento'         => 1,
+        'fecha_inscripcion'   => now()->toDateString(),
+        'estado_inscripcion'  => 'INSCRITO',
+    ]);
+
+    expect($this->adminUser->can('update', $curso))->toBeTrue()
+        ->and($this->adminUser->can('update', $programa))->toBeTrue();
+
+    $curso->cerrarPorFirmaExterna($this->adminUser);
+    $curso->refresh();
+
+    expect($this->adminUser->can('update', $curso))->toBeFalse()
+        ->and($this->adminUser->can('delete', $curso))->toBeFalse()
+        ->and($this->adminUser->can('editarBibliografia', $curso))->toBeFalse()
+        ->and($this->adminUser->can('create', [Programa::class, $curso]))->toBeFalse()
+        ->and($this->adminUser->can('update', $programa))->toBeFalse()
+        ->and($this->adminUser->can('approve', $programa))->toBeFalse()
+        ->and($this->adminUser->can('update', $inscripcion))->toBeFalse()
+        ->and($this->adminUser->can('createForCurso', [InscripcionCurso::class, $curso->id_curso]))->toBeFalse()
+        ->and($this->adminUser->can('view', $curso))->toBeTrue()
+        ->and($this->adminUser->can('view', $programa))->toBeTrue()
+        ->and($this->adminUser->can('manageTeam', $curso))->toBeTrue();
+});

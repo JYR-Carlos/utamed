@@ -2,6 +2,7 @@
 
 use App\Enums\Curso\EstadoActa;
 use App\Enums\Curso\EstadoCurso;
+use App\Enums\Curso\SituacionActa;
 use App\Enums\DB\TipoActividad;
 use App\Events\Curso\ActaFirmaExternaDetectada;
 use App\Events\Curso\AsistenciaCursoModificada;
@@ -343,4 +344,105 @@ test('8: idempotencia con curso CERRADO y curso inexistente retorna limpio sin m
 
     expect(Acta::where('id_curso', $cursoCerrado->id_curso)->exists())->toBeFalse();
     Event::assertNotDispatched(PreActaRecalculada::class);
+});
+
+test('9: convergencia E2E en cola database calcula la última nota tras ráfaga y ejecuta 2da corrida hasta vaciar cola', function () {
+    $curso = reactCrearCurso($this, 'Curso Convergencia E2E');
+    $componente = $curso->componentes()->firstOrFail();
+    $componente->update(['genera_acta' => true]);
+
+    $estUser = reactUsuario('77777779-8', 'react_est_conv');
+    $est = Estudiante::firstOrCreate(
+        ['id_usuario' => $estUser->id_usuario],
+        ['id_carrera' => $this->carrera->id_carrera, 'agno_ingreso' => 2025]
+    );
+
+    $inscripcion = InscripcionCurso::create([
+        'id_curso'           => $curso->id_curso,
+        'id_estudiante'      => $est->id_estudiante,
+        'estado_inscripcion' => 'INSCRITO',
+    ]);
+
+    $unidad = Unidad::create([
+        'id_curso'   => $curso->id_curso,
+        'nombre'     => 'Unidad 1',
+        'num_unidad' => 1,
+    ]);
+
+    $sumativa = Actividad::create([
+        'nombre'          => 'Certamen Convergencia',
+        'tipo_actividad'  => TipoActividad::SUMATIVA,
+        'tipo_entrega'    => 'online',
+        'es_grupal'       => false,
+        'max_integrantes' => 1,
+        'ponderacion'     => 100,
+        'exigencia'       => 60,
+        'es_plantilla'    => false,
+        'id_componente'   => $componente->id_componente,
+        'id_unidad'       => $unidad->id_unidad,
+        'id_contexto'     => $curso->id_contexto,
+        'fecha_limite'    => now()->addDays(5),
+        'visible'         => true,
+    ]);
+
+    $grupo = ActividadAsignadaGrupo::create([
+        'id_actividad' => $sumativa->id_actividad,
+        'nota'         => 4.5,
+    ]);
+    $integrante = IntegranteGrupo::create([
+        'id_actividad_asignada_grupo' => $grupo->id_actividad_asignada_grupo,
+        'id_estudiante'               => $est->id_estudiante,
+        'nota_individual'             => 4.5,
+    ]);
+
+    $originalDefault = config('queue.default');
+    config(['queue.default' => 'database']);
+    DB::table('jobs')->delete();
+    Cache::flush();
+
+    try {
+        // Ráfaga inicial antes de correr el worker: 4.5 -> 5.2 colapsada en 1 solo job
+        NotaCursoModificada::dispatch($curso->id_curso, $sumativa->id_actividad, $est->id_estudiante, $this->actor->id_usuario);
+        $grupo->update(['nota' => 5.2]);
+        $integrante->update(['nota_individual' => 5.2]);
+        NotaCursoModificada::dispatch($curso->id_curso, $sumativa->id_actividad, $est->id_estudiante, $this->actor->id_usuario);
+
+        expect(DB::table('jobs')->count())->toBe(1);
+
+        // Mutación que llega durante la corrida del Job #1 (6.4)
+        $hashTrasJob1 = null;
+        $disparoDuranteProceso = false;
+        Event::listen(PreActaRecalculada::class, function (PreActaRecalculada $e) use ($curso, $sumativa, $est, $grupo, $integrante, &$hashTrasJob1, &$disparoDuranteProceso) {
+            if (! $disparoDuranteProceso && $e->idCurso === $curso->id_curso) {
+                $disparoDuranteProceso = true;
+                $hashTrasJob1 = $e->hashPreacta;
+                $grupo->update(['nota' => 6.4]);
+                $integrante->update(['nota_individual' => 6.4]);
+                NotaCursoModificada::dispatch($curso->id_curso, $sumativa->id_actividad, $est->id_estudiante, $this->actor->id_usuario);
+            }
+        });
+
+        // 1ra corrida: procesa la ráfaga inicial (5.2, no 4.5) y deja 1 job de convergencia
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true]);
+
+        $inscripcion->refresh();
+        expect($disparoDuranteProceso)->toBeTrue()
+            ->and($hashTrasJob1)->not->toBeNull()
+            ->and($inscripcion->promedio_final)->toBe(5.2)
+            ->and(DB::table('jobs')->count())->toBe(1);
+
+        // 2da corrida: converge a 6.4, actualiza hash y vacía la cola
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true]);
+
+        $inscripcion->refresh();
+        $acta = Acta::where('id_curso', $curso->id_curso)->firstOrFail();
+
+        expect(DB::table('jobs')->count())->toBe(0)
+            ->and($inscripcion->promedio_final)->toBe(6.4)
+            ->and($inscripcion->situacionActaEnum())->toBe(SituacionActa::EXIMIDO)
+            ->and($acta->hash_preacta_actual)->not->toBe($hashTrasJob1);
+    } finally {
+        DB::table('jobs')->delete();
+        config(['queue.default' => $originalDefault]);
+    }
 });
