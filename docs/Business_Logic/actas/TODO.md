@@ -7,7 +7,7 @@
 ## 1. Backend / Lógica de Actas
 
 - [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Recálculo intermedio antes de `EXAMEN`:** ejecutar `CalculoActaCursoService::recalcularParaCurso($this, $actor)` entre la pasada de sumativas y la pasada de `EXAMEN` para que alumnos `INCOMPLETO` que pasen a `A_EXAMEN` (o con `RecalcularPreActaCursoJob` aún en cola) se rellenen en una sola ejecución, con su test.
-- [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Sumativas grupales sin grupo asignado:** definir e implementar criterio para alumnos `INSCRITO` sin fila en `integrante_grupo` dentro de actividades `es_grupal = true` (Opción A: crear grupo individual de respaldo con `1.0` y auditarlo; u Opción B: bloquear en pre-chequeo/UI exigiendo asignar grupos antes de rellenar).
+- [x] **`Curso::rellenarNotasFaltantesConMinima()` — Sumativas grupales sin grupo asignado:** ya resuelto con **Opción A** (definición confirmada).
 - [ ] **Lock PG durante I/O Oracle en `ActaEnvioService::enviar()`:** evaluar si se mantiene `lockForUpdate()` durante la llamada a `ActaExternaWriter::enviar()` (hasta `ORACLE_DB_TIMEOUT = 10s`) o se migra a `Cache::lock(...)` + transacción PostgreSQL corta.
 - [ ] **Regresión global:** ejecutar `php artisan test` completo fuera de `tests/Feature/Curso/` (donde ya pasan 70 tests / 681 assertions) para descartar regresiones en otros módulos.
 - [ ] **Cron semanal (postergado):** implementar comando `actas:verificar-estado-externo` para sincronización masiva periódica contra Oracle.
@@ -16,8 +16,8 @@
 
 ## 2. Integración Externa (Oracle / Intranet)
 
-- [ ] **Adaptador físico `ActaExternaWriter`:** implementar la escritura real en las 5 tablas Oracle (`FEAT-05` Sub-bloques 2–4) y reemplazar el binding `UnconfiguredActaExternaWriter` en `AppServiceProvider`.
-- [ ] **Hook "Enviada a Registraduría":** confirmar con TI columna/tabla en Oracle y habilitar `ORACLE_ACTAS_REGISTRADURIA_ENABLED=true` con su estrategia (`column` o `table`).
+- [x] **Adaptador físico `ActaExternaWriter` y Checker unificado (0-drift):** implementados modelos Eloquent externos (`RegCabActa`, `RegDetActa`, `RegHistoriaDenota`, `DocPeriodo`, `RegFolioDcto`), `OracleActaExternaWriter` y refactorización de `OracleActaExternaChecker` sobre `RegCabActa`, validados contra `_DESA` (falta activar `ORACLE_ACTAS_WRITER_DRIVER=oracle` y verificar `F_OBTENERFOLIODOCTO` en producción).
+- [x] **Hook "Enviada a Registraduría":** descartado (no necesario según revisión con TI/negocio).
 
 ---
 
