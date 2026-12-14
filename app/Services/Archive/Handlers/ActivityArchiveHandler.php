@@ -115,10 +115,12 @@ class ActivityArchiveHandler
         "Actividad (id={$actividad->id_actividad}) missing Componente relationship"
       );
 
-    $unidad = $actividad->unidad
-      ?? throw new InvalidArgumentException(
+    $unidad = $actividad->unidad;
+    if ($unidad === null && !$actividad->esExamen()) {
+      throw new InvalidArgumentException(
         "Actividad (id={$actividad->id_actividad}) missing Unidad relationship"
       );
+    }
 
     return self::formatPath(
       $curso,
@@ -132,25 +134,29 @@ class ActivityArchiveHandler
    * Format path components into final directory path.
    *
    * Format:
-   * - actividad/{curso}/{componente}/{unidad}/{actividad}/
+   * - actividad/{curso}/{componente}/{unidad|examen|general}/{actividad}/
    *
    * @param Curso $curso
    * @param Componente $componente
-   * @param Unidad $unidad
+   * @param ?Unidad $unidad
    * @param Actividad $actividad
    * @return string
    */
   private static function formatPath(
     Curso $curso,
     Componente $componente,
-    Unidad $unidad,
+    ?Unidad $unidad,
     Actividad $actividad
   ): string {
+    $unidadSegment = $unidad !== null
+      ? Str::slug($unidad->nombre)
+      : ($actividad->esExamen() ? 'examen' : 'general');
+
     return implode('/', [
       'actividad',
       Str::slug($curso->nombre),
       Str::slug($componente->tipoComponente->tipo),
-      Str::slug($unidad->nombre),
+      $unidadSegment,
       Str::slug($actividad->nombre),
     ]);
   }
