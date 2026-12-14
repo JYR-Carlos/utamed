@@ -8,6 +8,8 @@
   interface Props {
     open: boolean;
     idCurso: number;
+    rutaBase?: string;
+    esRepresentacion?: boolean;
     precondiciones: ActaPrecondiciones;
     onCompletado: (mensaje: string) => void | Promise<void>;
     onCerrado: (mensaje: string) => void | Promise<void>;
@@ -16,10 +18,15 @@
   let {
     open = $bindable(),
     idCurso,
+    rutaBase,
+    esRepresentacion = false,
     precondiciones,
     onCompletado,
     onCerrado,
   }: Props = $props();
+
+  const urlBase = $derived(rutaBase ?? `/docente/cursos/${idCurso}/acta`);
+  const titularesFirmantes = $derived(precondiciones.titulares_firmantes ?? []);
 
   let motivo = $state('');
   let enviando = $state(false);
@@ -44,7 +51,7 @@
     errorMsg = null;
 
     try {
-      const res = await csrfFetch(`/docente/cursos/${idCurso}/acta/rellenar-minimas`, {
+      const res = await csrfFetch(`${urlBase}/rellenar-minimas`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -131,6 +138,22 @@
       <div class="{aviso} {avisoTono.info}">
         <Info size={18} class="mt-0.5 shrink-0 text-inst-info" />
         <div class="min-w-0 flex-1 space-y-1 text-inst-ink-2">
+          {#if esRepresentacion}
+            <p class="m-0 font-bold text-inst-ink">
+              Ejecución por Admin en representación{#if titularesFirmantes.length > 0} de:{:else}.{/if}
+            </p>
+            {#if titularesFirmantes.length > 0}
+              <ul class="m-0 list-disc space-y-0.5 pl-4 text-xs">
+                {#each titularesFirmantes as tit (tit.id_usuario)}
+                  <li>
+                    {tit.nombre_completo}
+                    {#if tit.rut}({tit.rut}){/if}
+                    {#if tit.es_principal}· Titular principal{/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
           <p class="m-0">
             Cada nota asignada quedará auditada en el historial de notas y en la bitácora del acta.
           </p>

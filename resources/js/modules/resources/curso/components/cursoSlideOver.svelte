@@ -13,7 +13,9 @@
    * La tabla de fondo queda oscurecida (backdrop) con blur mínimo.
    */
   import { ordenarComponentesCTL } from '@/lib/componentes';
-  import { X, Plus, Edit2, Trash2, Users, BookOpen, ChevronRight, Calendar, Copy, UserPlus, Search, Loader2, ArrowUpRight } from 'lucide-svelte';
+  import { etiquetaEstadoActa } from '@/lib/actaDocente';
+  import { chip, tono } from '@/lib/inst';
+  import { X, Plus, Edit2, Trash2, Users, BookOpen, ChevronRight, Calendar, Copy, UserPlus, Search, Loader2, ArrowUpRight, FileCheck2 } from 'lucide-svelte';
   import { router } from '@inertiajs/svelte';
   import { untrack } from 'svelte';
   import type { Curso, Componente } from '../types/curso.types';
@@ -135,6 +137,11 @@
   );
 
   const programaEstado = $derived(curso?.programa_estado ?? null);
+  const actaEstado = $derived(
+    curso
+      ? etiquetaEstadoActa(curso.estado_acta, curso.acta_version_actual ?? 0, Boolean(curso.esta_cerrado))
+      : null,
+  );
 
   const basicoYaCreado = $derived.by(() => {
     return (
@@ -720,6 +727,39 @@
                 <BookOpen size={13} />
                 {hasPrograma ? 'Ver programa' : 'Crear programa'}
               </button>
+            </div>
+          </div>
+
+          <!-- Pre-Acta y cierre -->
+          <div class="p-4 rounded-xl border border-gray-200 space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-sm font-semibold text-gray-900">Pre-Acta y cierre</p>
+                  {#if actaEstado}
+                    <span class="{chip} {tono[actaEstado.tono]} text-[11px]">{actaEstado.texto}</span>
+                  {/if}
+                </div>
+                <p class="text-xs text-gray-500 leading-relaxed">
+                  Revisa calificaciones finales, verifica cierre en Intranet o emite el acta en representación del titular.
+                </p>
+              </div>
+              <a
+                href={`/admin/cursos/${curso.id_curso}/acta`}
+                onclick={(e) => {
+                  if (e.metaKey || e.ctrlKey) return;
+                  e.preventDefault();
+                  const target = `/admin/cursos/${curso!.id_curso}/acta`;
+                  quitarEntradaPropia();
+                  isOpen = false;
+                  onClose();
+                  router.visit(target);
+                }}
+                class="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-100 rounded-lg hover:bg-blue-100 transition"
+              >
+                <FileCheck2 size={13} />
+                Abrir Pre-Acta
+              </a>
             </div>
           </div>
 

@@ -83,6 +83,14 @@ export interface ActaPrecondicionesErrores {
   [key: string]: unknown;
 }
 
+export interface ActaTitularFirmante {
+  id_usuario: number;
+  id_docente: number | null;
+  nombre_completo: string;
+  rut: string | null;
+  es_principal: boolean;
+}
+
 export interface ActaPrecondiciones {
   enviable: boolean;
   sugiere_relleno_minimas: boolean;
@@ -90,6 +98,7 @@ export interface ActaPrecondiciones {
   cur_codigo_oracle: number | null;
   rut_titular_principal: string | null;
   titulares_firmantes_ids: number[];
+  titulares_firmantes?: ActaTitularFirmante[];
   componentes_evaluables: ComponenteEvaluablePrecondicion[];
   total_inscritos: number;
   errores: ActaPrecondicionesErrores;
@@ -182,6 +191,53 @@ export interface ActaShowPayload {
   eventos: ActaEventoItem[];
   cola: ActaColaCurso;
   permisos: ActaPermisos;
+  es_admin_representacion?: boolean;
+}
+
+export interface ActaColaCursoResumen {
+  id_curso: number;
+  cod_curso: string | null;
+  nombre: string;
+  etiqueta: string;
+}
+
+export interface ActaColaGlobalPendiente {
+  id: number;
+  uuid: string | null;
+  queue: string;
+  job: string;
+  es_acta: boolean;
+  id_curso: number | null;
+  curso: ActaColaCursoResumen | null;
+  estado: 'pendiente' | 'procesando';
+  attempts: number;
+  created_at: string;
+  reserved_at: string | null;
+  available_at: string;
+}
+
+export interface ActaColaGlobalFallido {
+  id: number;
+  uuid: string;
+  queue: string;
+  connection: string;
+  job: string;
+  es_acta: boolean;
+  id_curso: number | null;
+  curso: ActaColaCursoResumen | null;
+  error_resumen: string;
+  failed_at: string | null;
+}
+
+export interface ActaColaGlobalPayload {
+  solo_actas: boolean;
+  resumen: {
+    pendientes: number;
+    procesando: number;
+    fallidos: number;
+  };
+  pendientes: ActaColaGlobalPendiente[];
+  fallidos: ActaColaGlobalFallido[];
 }
 
 export interface EtiquetaTono {
@@ -256,6 +312,19 @@ export function etiquetaTipoEventoActa(tipo: string): EtiquetaTono {
       return { texto: 'Examen rehabilitado', tono: 'info' };
     default:
       return { texto: tipo, tono: 'off' };
+  }
+}
+
+export function etiquetaMotivoAnulacion(motivo: string | null | undefined): string {
+  switch (motivo) {
+    case 'REPROBADO_POR_INASISTENCIA':
+      return 'Anulado por inasistencia';
+    case 'REPROBADO_POR_NOTA_MINIMA':
+      return 'Anulado por nota de presentación (< 3.2)';
+    case 'EXIMIDO_SIN_EXAMEN':
+      return 'Anulado por eximición';
+    default:
+      return motivo?.trim() ? motivo : 'Anulado automáticamente';
   }
 }
 

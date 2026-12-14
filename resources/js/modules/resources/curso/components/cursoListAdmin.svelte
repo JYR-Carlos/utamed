@@ -12,6 +12,8 @@
   import DataTable from '@/components/custom/admin/DataTable.svelte';
   import type { Curso, PaginatedResponse } from '../types/curso.types';
   import { router, page } from '@inertiajs/svelte';
+  import { etiquetaEstadoActa } from '@/lib/actaDocente';
+  import { chip, tono } from '@/lib/inst';
   import { tonoGrupo, limpiarNombreGrupo } from '@/utils/grupoColor';
 
   interface Props {
@@ -130,6 +132,12 @@
               class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold {tonoGrupo(item.letra_grupo).chip}"
             >
               Grupo {item.letra_grupo}
+            </span>
+          {/if}
+          {#if item.esta_cerrado || (item.estado_acta && item.estado_acta !== 'NO_ENVIADO')}
+            {@const actaBadge = etiquetaEstadoActa(item.estado_acta, item.acta_version_actual ?? 0, Boolean(item.esta_cerrado))}
+            <span class="{chip} {tono[actaBadge.tono]} text-[11px]">
+              {actaBadge.texto}
             </span>
           {/if}
         </div>

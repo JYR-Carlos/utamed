@@ -234,6 +234,10 @@ export interface Curso {
   has_programa?: boolean;
   programa_estado?: string;
   id_programa?: number;
+  // Pre-Acta y cierre
+  estado_acta?: string | null;
+  acta_version_actual?: number;
+  esta_cerrado?: boolean;
   // Fechas límite de entrega
   fecha_limite_entrega_basico?: string | null;
   fecha_limite_entrega_syllabus?: string | null;

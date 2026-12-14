@@ -13,6 +13,8 @@
   interface Props {
     open: boolean;
     idCurso: number;
+    rutaBase?: string;
+    esRepresentacion?: boolean;
     versionActual: number;
     precondiciones: ActaPrecondiciones;
     estudiantes: ActaEstudianteFila[];
@@ -26,6 +28,8 @@
   let {
     open = $bindable(),
     idCurso,
+    rutaBase,
+    esRepresentacion = false,
     versionActual,
     precondiciones,
     estudiantes,
@@ -35,6 +39,15 @@
     onCerrado,
     onRefrescar,
   }: Props = $props();
+
+  const urlBase = $derived(rutaBase ?? `/docente/cursos/${idCurso}/acta`);
+  const titularesFirmantes = $derived(precondiciones.titulares_firmantes ?? []);
+  const titularPrincipal = $derived(
+    titularesFirmantes.find((t) => t.es_principal) ?? titularesFirmantes[0] ?? null,
+  );
+  const coTitulares = $derived(
+    titularesFirmantes.filter((t) => !titularPrincipal || t.id_usuario !== titularPrincipal.id_usuario),
+  );
 
   let enviando = $state(false);
   let errorMsg = $state<string | null>(null);
@@ -104,7 +117,7 @@
     errorEs503 = false;
 
     try {
-      const res = await csrfFetch(`/docente/cursos/${idCurso}/acta/enviar`, {
+      const res = await csrfFetch(`${urlBase}/enviar`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -201,11 +214,39 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-inst-linea px-3 py-2 text-xs">
-        <span class="text-inst-ink-2">RUT titular firmante en Oracle:</span>
-        <span class="{chip} {precondiciones.rut_titular_principal ? tono.info : tono.error}">
-          {precondiciones.rut_titular_principal ?? 'No disponible'}
-        </span>
+      <div class="space-y-2 rounded-md border border-inst-linea px-3 py-2.5 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-medium text-inst-ink-2">Titular firmante principal en Oracle:</span>
+          <span class="{chip} {precondiciones.rut_titular_principal ? tono.info : tono.error}">
+            {#if titularPrincipal}
+              {titularPrincipal.nombre_completo} · {precondiciones.rut_titular_principal ?? titularPrincipal.rut ?? 'Sin RUT'}
+            {:else}
+              {precondiciones.rut_titular_principal ?? 'No disponible'}
+            {/if}
+          </span>
+        </div>
+
+        {#if coTitulares.length > 0}
+          <div class="border-t border-inst-linea pt-2 text-inst-ink-2">
+            <span class="font-medium">Co-titulares firmantes ({coTitulares.length}):</span>
+            <ul class="mt-1 mb-0 list-disc space-y-0.5 pl-4">
+              {#each coTitulares as co (co.id_usuario)}
+                <li>
+                  {co.nombre_completo}
+                  {#if co.rut}
+                    <span class="text-inst-ink-3">({co.rut})</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        {#if esRepresentacion}
+          <div class="border-t border-inst-linea pt-2 font-medium text-inst-info">
+            Envío por Administrador en representación del titular firmante (en Oracle figura el RUT del titular y en la bitácora UTAMED queda registrada tu actuación como Admin).
+          </div>
+        {/if}
       </div>
 
       {#if !precondiciones.enviable}

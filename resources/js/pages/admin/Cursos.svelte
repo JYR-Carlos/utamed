@@ -16,7 +16,7 @@
    */
   import AdminLayout from '@/layouts/AdminLayout.svelte';
   import PageHeader from '@/components/admin/PageHeader.svelte';
-  import { page, router } from '@inertiajs/svelte';
+  import { Link, page, router } from '@inertiajs/svelte';
 
   import SyllabusTypeSelector from '@/modules/resources/programa/components/SyllabusTypeSelector.svelte';
   import { CourseTeamModal, CursoWizardModal } from '@/modules/resources/curso/components';
@@ -467,6 +467,9 @@
     <!-- TODO: FALTA FILTRAR POR DEPARTAMENTO/CARRERA -->
     <PageHeader title="Cursos ofertados" subtitle="Gestión de cursos del sistema completo">
       {#snippet secondaryActions()}
+        <Link href="/admin/actas/cola" class="btn btn-neutral">
+          Cola de actas
+        </Link>
         <button onclick={() => (showSyncMasivoModal = true)} class="btn btn-neutral">
           Sincronizar con Intranet
         </button>
