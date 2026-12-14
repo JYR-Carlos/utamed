@@ -55,20 +55,22 @@ class ActaPolicy
 
     /**
      * Ejecutar el relleno explícito de notas faltantes con 1.0 (`rellenarNotasFaltantesConMinima`).
+     * Restringido a titulares firmantes del curso (SuperAdmin pasa por `before()` en representación).
      * Bloqueado en cursos cerrados vía {@see BloqueaSiCursoCerrado}.
      */
     public function rellenarMinimas(Usuario $user, Acta|Curso $target): bool
     {
-        return $this->puedeGestionarActa($user, $target);
+        return $this->puedeFirmarOAlterarActa($user, $target);
     }
 
     /**
      * Enviar o reenviar el acta a Intranet/Oracle (`ActaEnvioService::enviar`).
+     * Restringido a titulares firmantes del curso (SuperAdmin pasa por `before()` en representación).
      * Bloqueado en cursos cerrados vía {@see BloqueaSiCursoCerrado}.
      */
     public function enviar(Usuario $user, Acta|Curso $target): bool
     {
-        return $this->puedeGestionarActa($user, $target);
+        return $this->puedeFirmarOAlterarActa($user, $target);
     }
 
     /**
@@ -78,6 +80,20 @@ class ActaPolicy
     public function verificarEstadoExterno(Usuario $user, Acta|Curso $target): bool
     {
         return $this->puedeGestionarActa($user, $target);
+    }
+
+    private function puedeFirmarOAlterarActa(Usuario $user, Acta|Curso $target): bool
+    {
+        $curso = $this->resolverCurso($target);
+        if (!$curso) {
+            return false;
+        }
+
+        if (!in_array((int) $user->id_usuario, $curso->titularesFirmantesIds(), true)) {
+            return false;
+        }
+
+        return $this->validator()->validate($user, Permissions::CURSOS_EDITAR, $curso);
     }
 
     private function puedeGestionarActa(Usuario $user, Acta|Curso $target): bool

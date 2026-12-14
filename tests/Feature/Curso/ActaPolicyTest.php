@@ -180,3 +180,19 @@ it('bloquea mutaciones de ActaPolicy en cursos cerrados (incluyendo SuperAdmin) 
             ->and($actor->can('verificarEstadoExterno', [Acta::class, $this->curso]))->toBeTrue();
     }
 });
+
+it('deniega enviar y rellenarMinimas a un ayudante con cursos:editar delegado y los permite al titular firmante', function () {
+    $ayudante = actaPolUsuario('19777004-4', 'actpol_ayudante');
+    actaPolDarPermiso($ayudante, Permissions::CURSOS_EDITAR, (int) $this->curso->id_contexto);
+    actaPolDarPermiso($this->docenteUser, Permissions::CURSOS_EDITAR, (int) $this->curso->id_contexto);
+
+    expect($ayudante->can('enviar', $this->acta))->toBeFalse()
+        ->and($ayudante->can('enviar', [Acta::class, $this->curso]))->toBeFalse()
+        ->and($ayudante->can('rellenarMinimas', $this->acta))->toBeFalse()
+        ->and($ayudante->can('rellenarMinimas', [Acta::class, $this->curso]))->toBeFalse()
+        ->and($ayudante->can('view', $this->acta))->toBeTrue()
+        ->and($ayudante->can('recalcular', $this->acta))->toBeTrue()
+        ->and($ayudante->can('verificarEstadoExterno', $this->acta))->toBeTrue()
+        ->and($this->docenteUser->can('enviar', $this->acta))->toBeTrue()
+        ->and($this->docenteUser->can('rellenarMinimas', $this->acta))->toBeTrue();
+});
