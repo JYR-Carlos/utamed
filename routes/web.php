@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ActaColaController;
 use App\Http\Controllers\Admin\AsignacionPlanController;
 use App\Http\Controllers\Admin\AsignaturaController;
 use App\Http\Controllers\Admin\AssignmentWizardController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Admin\UsuarioController;
 use App\Http\Controllers\Administrativo\ProgramaController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\BibliografiaController;
+use App\Http\Controllers\Curso\ActaCursoController;
 use App\Http\Controllers\Docente\AsistenciaController;
 use App\Http\Controllers\Docente\CalendarioController;
 use App\Http\Controllers\Docente\CopiaActividadesController;
@@ -360,6 +362,26 @@ Route::prefix('admin')->middleware(['auth', 'is_admin', 'curso.abierto'])->name(
     Route::put('cursos/{curso}/componentes/{componente}/genera-acta', [AdminSeccionController::class, 'toggleGeneraActa'])
         ->name('cursos.componentes.genera-acta');
 
+    // Pre-Actas y Emisión de Actas por Curso (FEAT-05.3)
+    Route::get('cursos/{curso}/acta', [ActaCursoController::class, 'show'])
+        ->name('cursos.acta.show');
+    Route::post('cursos/{curso}/acta/recalcular', [ActaCursoController::class, 'recalcular'])
+        ->name('cursos.acta.recalcular');
+    Route::post('cursos/{curso}/acta/rellenar-minimas', [ActaCursoController::class, 'rellenarMinimas'])
+        ->name('cursos.acta.rellenarMinimas');
+    Route::post('cursos/{curso}/acta/enviar', [ActaCursoController::class, 'enviar'])
+        ->name('cursos.acta.enviar');
+    Route::post('cursos/{curso}/acta/verificar-estado', [ActaCursoController::class, 'verificarEstado'])
+        ->name('cursos.acta.verificarEstado');
+
+    // Monitor de Cola de Actas (jobs / failed_jobs)
+    Route::get('actas/cola', [ActaColaController::class, 'index'])
+        ->name('actas.cola.index');
+    Route::post('actas/cola/fallidos/{uuid}/reintentar', [ActaColaController::class, 'reintentar'])
+        ->name('actas.cola.reintentar');
+    Route::delete('actas/cola/fallidos/{uuid}', [ActaColaController::class, 'descartar'])
+        ->name('actas.cola.descartar');
+
     // Helper endpoints for cascading selects
     Route::get('facultades/{facultad}/departamentos', [DepartamentoController::class, 'byFacultad'])
         ->name('facultades.departamentos');
@@ -479,6 +501,18 @@ Route::prefix('docente')->middleware(['auth', 'is_docente', 'curso.abierto'])->n
     // ── Cambio de titular del componente por el DT del curso (sin acceso admin)
     Route::put('cursos/{curso}/componentes/{componente}/titular', [ComponenteController::class, 'setTitularByDt'])
         ->name('cursos.componentes.titular.docente');
+
+    // ── Pre-Actas y Emisión de Actas por Curso (FEAT-05.3)
+    Route::get('cursos/{curso}/acta', [ActaCursoController::class, 'show'])
+        ->name('cursos.acta.show');
+    Route::post('cursos/{curso}/acta/recalcular', [ActaCursoController::class, 'recalcular'])
+        ->name('cursos.acta.recalcular');
+    Route::post('cursos/{curso}/acta/rellenar-minimas', [ActaCursoController::class, 'rellenarMinimas'])
+        ->name('cursos.acta.rellenarMinimas');
+    Route::post('cursos/{curso}/acta/enviar', [ActaCursoController::class, 'enviar'])
+        ->name('cursos.acta.enviar');
+    Route::post('cursos/{curso}/acta/verificar-estado', [ActaCursoController::class, 'verificarEstado'])
+        ->name('cursos.acta.verificarEstado');
 
     // ── Centro de asistencia (transversal): elegir curso → componente → tomar asistencia
     Route::get('asistencia', [AsistenciaController::class, 'centro'])

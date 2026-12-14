@@ -30,7 +30,9 @@ class EnsureCursoAbierto
     private const RUTAS_EXENTAS = [
         'admin.cursos.copiar',
         'admin.cursos.syllabus.replicar',
+        'admin.cursos.acta.verificarEstado',
         'docente.cursos.actividades.copiar',
+        'docente.cursos.acta.verificarEstado',
         'estudiante.actividades.agenda.marcarLeida',
     ];
 
