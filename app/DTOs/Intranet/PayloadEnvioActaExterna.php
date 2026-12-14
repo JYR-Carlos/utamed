@@ -40,6 +40,9 @@ final readonly class PayloadEnvioActaExterna
         public bool $enviadoPorAdmin,
         public string $hashContenido,
         public array $alumnos,
+        public ?int $agnoReal = null,
+        public ?int $semestreReal = null,
+        public ?string $ipEmisor = null,
     ) {}
 
     public function esPrimerEnvio(): bool
@@ -74,6 +77,9 @@ final readonly class PayloadEnvioActaExterna
             'enviado_por_admin'       => $this->enviadoPorAdmin,
             'hash_contenido'          => $this->hashContenido,
             'alumnos'                 => $this->alumnos,
+            'agno_real'               => $this->agnoReal,
+            'semestre_real'           => $this->semestreReal,
+            'ip_emisor'               => $this->ipEmisor,
         ];
     }
 }
