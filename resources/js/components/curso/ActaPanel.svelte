@@ -229,7 +229,9 @@
       }
 
       if (data?.estado_externo?.cerrada_oficialmente) {
-        toast.success(data?.message ?? 'Se detectó cierre oficial en Intranet; el curso quedó cerrado.');
+        toast.success(
+          data?.message ?? 'Se detectó cierre oficial en Intranet; el curso quedó cerrado.',
+        );
       } else {
         toast.info(data?.message ?? 'El acta aún figura abierta en Intranet.');
       }
@@ -334,9 +336,7 @@
               Solo lectura
             </span>
           {/if}
-          {#if esRepresentacion && !datos.curso.esta_cerrado}
-            <span class="{chip} {tono.info}">Modo representación Admin</span>
-          {/if}
+          
         </div>
         <p class="mt-1 mb-0 text-xs text-inst-ink-2">
           Último cálculo: {formatearFechaHora(datos.acta?.fecha_ultima_preacta)} · Último envío:
@@ -345,7 +345,9 @@
             · CBA_ID Oracle: <strong>{datos.acta.cba_id_oracle}</strong>
           {/if}
           {#if datos.acta?.cur_codigo_oracle ?? datos.precondiciones.cur_codigo_oracle}
-            · CUR_CODIGO: <strong>{datos.acta?.cur_codigo_oracle ?? datos.precondiciones.cur_codigo_oracle}</strong>
+            · CUR_CODIGO: <strong>
+              {datos.acta?.cur_codigo_oracle ?? datos.precondiciones.cur_codigo_oracle}
+            </strong>
           {/if}
         </p>
       </div>
@@ -361,13 +363,28 @@
     </div>
 
     <div class="space-y-3 p-4.5">
+      {#if titularesFirmantes.length > 0 && esRepresentacion}
+        <ul class="m-0 list-disc space-y-0.5 pl-4 text-xs">
+          <span class="">Titulares Firmantes</span>
+          {#each titularesFirmantes as tit (tit.id_usuario)}
+            <li>
+              <strong>{tit.nombre_completo}</strong>
+              {#if tit.rut}({tit.rut}){/if}
+              {#if tit.es_principal}· Titular principal{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
       {#if datos.curso.esta_cerrado}
         <div class="{aviso} {avisoTono.info}">
           <Lock size={18} class="mt-0.5 shrink-0 text-inst-info" />
           <div class="min-w-0 flex-1">
             <p class="m-0 font-bold text-inst-ink">Curso cerrado por firma oficial en Intranet</p>
             <p class="mt-0.5 mb-0 text-inst-ink-2">
-              Cerrado el {formatearFechaHora(datos.curso.fecha_cierre ?? datos.acta?.fecha_firma_externa)}. No se admiten nuevos recálculos, rellenos ni reenvíos.
+              Cerrado el {formatearFechaHora(
+                datos.curso.fecha_cierre ?? datos.acta?.fecha_firma_externa,
+              )}. No se admiten nuevos recálculos, rellenos ni reenvíos.
             </p>
           </div>
         </div>
@@ -381,19 +398,9 @@
               Operación administrativa en representación del docente titular
             </p>
             <p class="m-0">
-              Las acciones de relleno con 1.0 y emisión hacia Intranet se ejecutarán en representación de los titulares firmantes, quedando tu usuario registrado en la auditoría local (`ejecutado_por_admin` / `enviado_por_admin`).
+              OJO! Las acciones de relleno con 1.0 y emisión hacia Intranet se ejecutarán en
+              representación de los titulares firmantes.
             </p>
-            {#if titularesFirmantes.length > 0}
-              <ul class="m-0 list-disc space-y-0.5 pl-4 text-xs">
-                {#each titularesFirmantes as tit (tit.id_usuario)}
-                  <li>
-                    <strong>{tit.nombre_completo}</strong>
-                    {#if tit.rut}({tit.rut}){/if}
-                    {#if tit.es_principal}· Titular principal Oracle{/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
           </div>
         </div>
       {/if}
@@ -402,7 +409,9 @@
         <div class="{aviso} {avisoTono.info}">
           <Info size={18} class="mt-0.5 shrink-0 text-inst-info" />
           <p class="m-0 text-inst-ink-2">
-            Estás viendo la pre-acta en <strong>modo consulta</strong>. El relleno de notas mínimas y la emisión del acta hacia Intranet corresponden exclusivamente a los docentes titulares firmantes del curso.
+            Estás viendo la pre-acta en <strong>modo consulta</strong>. El relleno de notas mínimas
+            y la emisión del acta hacia Intranet corresponden exclusivamente a los docentes
+            titulares firmantes del curso.
           </p>
         </div>
       {/if}
@@ -412,10 +421,13 @@
           <Loader2 size={18} class="mt-0.5 shrink-0 animate-spin text-inst-info" />
           <div class="min-w-0 flex-1">
             <p class="m-0 font-bold text-inst-ink">
-              Recalculando pre-acta en cola ({datos.cola.en_proceso ? 'procesando ahora' : 'en espera'})...
+              Recalculando pre-acta en cola ({datos.cola.en_proceso
+                ? 'procesando ahora'
+                : 'en espera'})...
             </p>
             <p class="mt-0.5 mb-0 text-xs text-inst-ink-2">
-              Hay {datos.cola.pendientes_count} trabajo(s) pendiente(s) para este curso. La tabla se actualizará automáticamente al finalizar.
+              Hay {datos.cola.pendientes_count} trabajo(s) pendiente(s) para este curso. La tabla se actualizará
+              automáticamente al finalizar.
             </p>
           </div>
           {#if hrefMonitorCola}
@@ -436,7 +448,8 @@
             </p>
             {#if datos.cola.fallidos[0]}
               <p class="mt-0.5 mb-0 text-xs text-inst-ink-2">
-                Último error ({formatearFechaHora(datos.cola.fallidos[0].failed_at)}): {datos.cola.fallidos[0].error_resumen}
+                Último error ({formatearFechaHora(datos.cola.fallidos[0].failed_at)}): {datos.cola
+                  .fallidos[0].error_resumen}
               </p>
             {/if}
           </div>
@@ -454,14 +467,17 @@
           <div class="{aviso} {avisoTono.ok}">
             <CheckCircle2 size={18} class="mt-0.5 shrink-0 text-inst-ok" />
             <p class="m-0 text-inst-ink">
-              Todas las precondiciones locales están completas (sumativas al 100%, sin notas faltantes). El acta está lista para enviarse a Intranet.
+              Todas las precondiciones locales están completas (sumativas al 100%, sin notas
+              faltantes). El acta está lista para enviarse a Intranet.
             </p>
           </div>
         {:else}
           <div class="{aviso} {avisoTono.warn}">
             <AlertTriangle size={18} class="mt-0.5 shrink-0 text-inst-warn" />
             <div class="min-w-0 flex-1 space-y-2">
-              <p class="m-0 font-bold text-inst-ink">Requisitos pendientes antes de emitir el acta:</p>
+              <p class="m-0 font-bold text-inst-ink">
+                Requisitos pendientes antes de emitir el acta:
+              </p>
               <ul class="m-0 list-disc space-y-0.5 pl-4 text-inst-ink-2">
                 {#each mensajesPrecondiciones as msg (msg)}
                   <li>{msg}</li>
@@ -496,7 +512,10 @@
 
       <div class="flex flex-wrap items-center gap-2">
         <div class="relative min-w-[210px]">
-          <Search size={15} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-inst-ink-3" />
+          <Search
+            size={15}
+            class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-inst-ink-3"
+          />
           <input
             type="search"
             bind:value={busqueda}
@@ -570,7 +589,9 @@
                       >
                         Anulado
                       </span>
-                      <span class="mt-0.5 block max-w-[160px] text-right text-[11px] leading-tight text-inst-ink-2 md:hidden">
+                      <span
+                        class="mt-0.5 block max-w-[160px] text-right text-[11px] leading-tight text-inst-ink-2 md:hidden"
+                      >
                         {etiquetaMotivoAnulacion(est.motivo_anulacion_examen)}
                       </span>
                     </div>
@@ -614,7 +635,9 @@
 
     <div class="p-4.5">
       {#if datos.envios.length === 0}
-        <p class="m-0 text-inst-ink-2">Aún no se han registrado envíos ni intentos de emisión para este curso.</p>
+        <p class="m-0 text-inst-ink-2">
+          Aún no se han registrado envíos ni intentos de emisión para este curso.
+        </p>
       {:else}
         <div class="space-y-2.5">
           {#each datos.envios as envio (envio.id_acta_envio)}
@@ -626,7 +649,9 @@
                     v{envio.version} · {exitoso ? 'Enviado' : 'Fallido'}
                   </span>
                   {#if envio.cba_id_oracle}
-                    <span class="text-xs text-inst-ink-2">CBA_ID: <strong>{envio.cba_id_oracle}</strong></span>
+                    <span class="text-xs text-inst-ink-2">
+                      CBA_ID: <strong>{envio.cba_id_oracle}</strong>
+                    </span>
                   {/if}
                   {#if envio.enviado_por_admin}
                     <span class="{chip} {tono.info}">Enviado por Admin en representación</span>
