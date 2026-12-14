@@ -286,6 +286,9 @@ class ActaEnvioService
                     enviadoPorAdmin: $enviadoPorAdmin,
                     hashContenido: $hashContenido,
                     alumnos: $snapshotAlumnos,
+                    agnoReal: $cursoLocked->agno_real !== null ? (int) $cursoLocked->agno_real : null,
+                    semestreReal: $cursoLocked->semestre_real !== null ? (int) $cursoLocked->semestre_real : null,
+                    ipEmisor: $ipEmisor,
                 );
 
                 $contextoFallo = [

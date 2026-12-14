@@ -40,10 +40,12 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
-        // Escritura de actas hacia Oracle/Intranet (fallback seguro hasta FEAT-05 Sub-bloques 2–4)
+        // Escritura de actas hacia Oracle/Intranet (default seguro 'unconfigured' hasta activar en .env)
         $this->app->bind(
             \App\Contracts\Intranet\ActaExternaWriter::class,
-            \App\Services\Intranet\UnconfiguredActaExternaWriter::class,
+            fn ($app) => config('services.intranet_actas.writer.driver') === \App\Services\Intranet\OracleActaExternaWriter::DRIVER_ORACLE
+                ? $app->make(\App\Services\Intranet\OracleActaExternaWriter::class)
+                : $app->make(\App\Services\Intranet\UnconfiguredActaExternaWriter::class),
         );
     }
 

@@ -80,6 +80,15 @@ return [
             'table_fk_column' => env('ORACLE_ACTAS_REGISTRADURIA_FK_COLUMN', 'CBA_ID'),
             'table_fecha_column' => env('ORACLE_ACTAS_REGISTRADURIA_TABLE_FECHA_COLUMN'),
         ],
+        'writer' => [
+            'driver'         => env('ORACLE_ACTAS_WRITER_DRIVER', 'unconfigured'), // 'unconfigured' | 'oracle'
+            'server_ip'      => env('ORACLE_ACTAS_SERVER_IP'),
+            'tabla_periodo'  => env('ORACLE_ACTAS_TABLA_PERIODO', \App\Models\External\DocPeriodo::TABLA_DEFAULT),
+            'tabla_folio'    => env('ORACLE_ACTAS_TABLA_FOLIO', \App\Models\External\RegFolioDcto::TABLA_DEFAULT),
+            'funcion_folio'  => env('ORACLE_ACTAS_FUNCION_FOLIO', \App\Models\External\RegFolioDcto::FUNCION_DEFAULT),
+            'tabla_detalle'  => env('ORACLE_ACTAS_TABLA_DETALLE', \App\Models\External\RegDetActa::TABLA_DEFAULT),
+            'tabla_historia' => env('ORACLE_ACTAS_TABLA_HISTORIA', \App\Models\External\RegHistoriaDenota::TABLA_DEFAULT),
+        ],
     ],
 
 ];
