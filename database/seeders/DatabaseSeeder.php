@@ -50,5 +50,9 @@ class DatabaseSeeder extends Seeder
 
         // 4. Usuarios de prueba multirol
         $this->call(UsuariosMultirolSeeder::class);
+
+        // 5. Roles de componente de todos los docentes sembrados (la migración
+        //    25 corre antes de la siembra y no los alcanza)
+        $this->call(RolesDeComponenteSeeder::class);
     }
 }
