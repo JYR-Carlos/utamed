@@ -636,6 +636,24 @@ test('Gestion docente expone resumen de acta segun ActaPolicy::view y no se abre
     $this->actingAs($soloLecturaUser)
         ->get(route('docente.cursos.gestion', $this->curso))
         ->assertForbidden();
+
+    // 4. Quien sólo ve el acta (aquí, por la nómina, como el Docente
+    //    Visualizador) entra a Gestión por la tarjeta del acta.
+    $nominaUser = actaHttpUsuario('15555555-5', 'aht_nomina', 'Nomina');
+    Docente::firstOrCreate(
+        ['id_usuario' => $nominaUser->id_usuario],
+        ['grado' => 'Lic.', 'titulo' => 'Licenciado', 'cargo' => 'Visitante']
+    );
+    actaHttpDarPermiso($nominaUser, Permissions::CURSOS_INSCRIPCIONES_VER, (int) $this->curso->id_contexto);
+
+    $this->actingAs($nominaUser)
+        ->get(route('docente.cursos.gestion', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('docente/Gestion')
+            ->where('acta.estado_acta', EstadoActa::NO_ENVIADO->value)
+            ->where('curso.puede_gestionar_equipo', false)
+        );
 });
 
 test('GET /docente/cursos/{curso}/acta renderiza Inertia docente/Acta en navegacion web y conserva JSON en getJson', function () {

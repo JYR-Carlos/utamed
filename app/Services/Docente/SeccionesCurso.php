@@ -2,6 +2,7 @@
 
 namespace App\Services\Docente;
 
+use App\Models\Curso\Acta;
 use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Usuario\Usuario;
@@ -175,9 +176,10 @@ final class SeccionesCurso
      *
      * La de Ayudantes se abre a quien puede tenerlos en el curso (es docente
      * titular del curso o de alguna de sus componentes) y a quien gestiona el
-     * equipo, que los ve aunque no tenga propios.
+     * equipo, que los ve aunque no tenga propios. La del acta, a quien
+     * ActaPolicy::view deja ver el acta del curso.
      *
-     * @return array{equipo: bool, ayudantes: bool, delegacion: bool, grupos: bool, syllabus: bool}
+     * @return array{equipo: bool, ayudantes: bool, delegacion: bool, grupos: bool, syllabus: bool, acta: bool}
      */
     public function gestion(Usuario $user, Curso $curso): array
     {
@@ -197,6 +199,7 @@ final class SeccionesCurso
                     && $this->validator->hasAnyDelegableInCourse($user, $curso, CoursePermissionGraph::delegableSlugs()),
                 'grupos' => self::tiene($this->todos($slugs), self::GRUPOS),
                 'syllabus' => self::tiene($slugs['curso'], self::ESCRIBIR_PROGRAMA),
+                'acta' => $user->can('view', [Acta::class, $curso]),
             ];
         })();
     }

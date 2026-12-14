@@ -22,7 +22,6 @@ use App\Services\FotoIntranetService;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use \Illuminate\Support\Facades\Auth;
@@ -720,7 +719,7 @@ class DocenteCursoController extends Controller
             ? \App\Models\Curso\Programa::where('id_curso', $curso->id_curso)->where('es_actual', true)->first()
             : null;
 
-        $puedeVerActa = Gate::forUser($user)->allows('view', [Acta::class, $curso]);
+        $puedeVerActa = $tarjetas['acta'];
         $acta = $puedeVerActa ? $curso->acta()->first() : null;
 
         return Inertia::render('docente/Gestion', [
