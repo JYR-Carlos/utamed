@@ -10,6 +10,7 @@ use App\Enums\DB\TipoActividad;
 use App\Events\Curso\NotasMinimasRellenadas;
 use App\Exceptions\CursoCerradoException;
 use App\Models\Agenda\Actividad;
+use App\Models\Agenda\ActividadAsignadaGrupo;
 use App\Models\Agenda\HistorialNota;
 use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Base\Curso\BaseCurso;
@@ -400,6 +401,8 @@ class Curso extends BaseCurso
                     ->get();
 
                 foreach ($sumativasVisibles as $actividad) {
+                    $gruposRespaldoIds = [];
+
                     if (!$actividad->es_grupal) {
                         $grupoIndividualService->asegurarGruposDelCurso($this, $actividad);
                     }
@@ -409,40 +412,44 @@ class Curso extends BaseCurso
                         ->with('actividadAsignadaGrupo')
                         ->get();
 
+                    // Opción A: si la actividad es grupal, crear grupo individual de respaldo
+                    // para cada estudiante INSCRITO sin fila en agenda.integrante_grupo.
+                    if ($actividad->es_grupal) {
+                        $conGrupoIds = $integrantes->pluck('id_estudiante')->map(fn ($id) => (int) $id)->all();
+                        $sinGrupoIds = array_values(array_diff($inscritosIds, $conGrupoIds));
+
+                        foreach ($sinGrupoIds as $idEstudiante) {
+                            $grupoRespaldo = $grupoIndividualService->asegurarGrupo($actividad, $idEstudiante);
+                            $gruposRespaldoIds[(int) $grupoRespaldo->id_actividad_asignada_grupo] = true;
+                        }
+
+                        if ($sinGrupoIds !== []) {
+                            $integrantes = IntegranteGrupo::whereIn('id_estudiante', $inscritosIds)
+                                ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $actividad->id_actividad))
+                                ->with('actividadAsignadaGrupo')
+                                ->get();
+                        }
+                    }
+
                     foreach ($integrantes as $integrante) {
                         $grupo = $integrante->actividadAsignadaGrupo;
-                        $notaActual = $integrante->nota_individual ?? $grupo?->nota;
+                        $esGrupoRespaldo = $grupo !== null && isset($gruposRespaldoIds[(int) $grupo->id_actividad_asignada_grupo]);
+                        $motivoIntegrante = $esGrupoRespaldo
+                            ? ($motivo !== null && trim($motivo) !== ''
+                                ? "{$motivo} (grupo individual de respaldo)"
+                                : 'Relleno mínimo con grupo individual de respaldo (actividad grupal sin grupo asignado)')
+                            : $motivo;
 
-                        if ($notaActual !== null) {
-                            continue;
-                        }
-
-                        $decimas = $integrante->diferencia_decimas !== null
-                            ? (float) $integrante->diferencia_decimas
-                            : null;
-
-                        $integrante->nota_individual = 1.0;
-                        $integrante->nota_cierre_automatica = true;
-                        $integrante->save();
-
-                        if (!$actividad->es_grupal && $grupo && $grupo->nota === null) {
-                            $grupo->nota = 1.0;
-                            $grupo->save();
-                        }
-
-                        $this->registrarCambioNota(
+                        if ($this->aplicarRellenoMinimoIntegrante(
                             actividad: $actividad,
                             integrante: $integrante,
-                            notaAnterior: null,
-                            notaNueva: 1.0,
-                            decimasAnteriores: $decimas,
-                            decimasNuevas: $decimas,
-                            origen: OrigenHistorialNota::RELLENO_MINIMA,
+                            grupo: $grupo,
+                            actualizarNotaGrupo: !$actividad->es_grupal || $esGrupoRespaldo,
                             actor: $actor,
-                            motivo: $motivo,
-                        );
-
-                        $sumativasRellenadas++;
+                            motivo: $motivoIntegrante,
+                        )) {
+                            $sumativasRellenadas++;
+                        }
                     }
                 }
 
@@ -469,37 +476,16 @@ class Curso extends BaseCurso
                                 continue;
                             }
 
-                            $notaActual = $integrante->nota_individual ?? $grupo->nota;
-                            if ($notaActual !== null) {
-                                continue;
-                            }
-
-                            $decimas = $integrante->diferencia_decimas !== null
-                                ? (float) $integrante->diferencia_decimas
-                                : null;
-
-                            $integrante->nota_individual = 1.0;
-                            $integrante->nota_cierre_automatica = true;
-                            $integrante->save();
-
-                            if ($grupo->nota === null) {
-                                $grupo->nota = 1.0;
-                                $grupo->save();
-                            }
-
-                            $this->registrarCambioNota(
+                            if ($this->aplicarRellenoMinimoIntegrante(
                                 actividad: $examen,
                                 integrante: $integrante,
-                                notaAnterior: null,
-                                notaNueva: 1.0,
-                                decimasAnteriores: $decimas,
-                                decimasNuevas: $decimas,
-                                origen: OrigenHistorialNota::RELLENO_MINIMA,
+                                grupo: $grupo,
+                                actualizarNotaGrupo: true,
                                 actor: $actor,
                                 motivo: $motivo,
-                            );
-
-                            $examenesRellenados++;
+                            )) {
+                                $examenesRellenados++;
+                            }
                         }
                     }
                 }
@@ -535,6 +521,50 @@ class Curso extends BaseCurso
                 'titulares_firmantes_ids' => $titularesIds,
             ];
         });
+    }
+
+    /**
+     * Aplica nota mínima `1.0` a un integrante sin calificación previa y deja trazabilidad.
+     */
+    private function aplicarRellenoMinimoIntegrante(
+        Actividad $actividad,
+        IntegranteGrupo $integrante,
+        ?ActividadAsignadaGrupo $grupo,
+        bool $actualizarNotaGrupo,
+        Usuario $actor,
+        ?string $motivo,
+    ): bool {
+        $notaActual = $integrante->nota_individual ?? $grupo?->nota;
+        if ($notaActual !== null) {
+            return false;
+        }
+
+        $decimas = $integrante->diferencia_decimas !== null
+            ? (float) $integrante->diferencia_decimas
+            : null;
+
+        $integrante->nota_individual = 1.0;
+        $integrante->nota_cierre_automatica = true;
+        $integrante->save();
+
+        if ($actualizarNotaGrupo && $grupo && $grupo->nota === null) {
+            $grupo->nota = 1.0;
+            $grupo->save();
+        }
+
+        $this->registrarCambioNota(
+            actividad: $actividad,
+            integrante: $integrante,
+            notaAnterior: null,
+            notaNueva: 1.0,
+            decimasAnteriores: $decimas,
+            decimasNuevas: $decimas,
+            origen: OrigenHistorialNota::RELLENO_MINIMA,
+            actor: $actor,
+            motivo: $motivo,
+        );
+
+        return true;
     }
 
     /**

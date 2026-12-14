@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 /**
  * Monitor HTTP de la cola de Actas (`jobs` y `failed_jobs`) para Administración (`FEAT-05.3`).
@@ -26,13 +28,19 @@ class ActaColaController extends Controller
 
     /**
      * Lista trabajos pendientes/procesando y fallidos de la cola.
+     * Devuelve vista Inertia `admin/ActaCola` en navegación web o JSON en polling/API.
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|InertiaResponse
     {
         $soloActas = $request->boolean('solo_actas', true);
         $limite = min(max((int) $request->integer('limite', 50), 1), 200);
+        $payload = $this->colaQueryService->listarColaGlobal($soloActas, $limite);
 
-        return response()->json($this->colaQueryService->listarColaGlobal($soloActas, $limite));
+        if ($request->header('X-Inertia') || ! $request->expectsJson()) {
+            return Inertia::render('admin/ActaCola', $payload);
+        }
+
+        return response()->json($payload);
     }
 
     /**

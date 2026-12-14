@@ -36,6 +36,10 @@ class ActaPolicy
             return false;
         }
 
+        if ($user->esAdministradorGlobal()) {
+            return true;
+        }
+
         $validator = $this->validator();
 
         return $validator->validate($user, Permissions::CURSOS_EDITAR, $curso)
@@ -89,6 +93,10 @@ class ActaPolicy
             return false;
         }
 
+        if ($user->esAdministradorGlobal()) {
+            return true;
+        }
+
         if (!in_array((int) $user->id_usuario, $curso->titularesFirmantesIds(), true)) {
             return false;
         }
@@ -101,6 +109,10 @@ class ActaPolicy
         $curso = $this->resolverCurso($target);
         if (!$curso) {
             return false;
+        }
+
+        if ($user->esAdministradorGlobal()) {
+            return true;
         }
 
         return $this->validator()->validate($user, Permissions::CURSOS_EDITAR, $curso);

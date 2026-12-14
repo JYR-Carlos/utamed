@@ -85,7 +85,9 @@ class ActaEnvioService
 
         // 2. Titulares firmantes y RUT del titular principal
         $titularesIds = $curso->titularesFirmantesIds();
-        $rutTitularPrincipal = $this->resolverRutTitularPrincipal($curso, $componenteActa, $titularesIds);
+        $resolucionTitulares = $this->resolverTitularesFirmantes($curso, $componenteActa, $titularesIds);
+        $rutTitularPrincipal = $resolucionTitulares['rut_principal'];
+        $titularesFirmantes = $resolucionTitulares['firmantes'];
         if ($rutTitularPrincipal === null) {
             $errores['titular_firmante'] = [
                 'mensaje' => 'No se encontró un docente titular firmante con RUT válido para emitir el acta.',
@@ -161,6 +163,7 @@ class ActaEnvioService
             'cur_codigo_oracle'       => $curCodigoOracle,
             'rut_titular_principal'   => $rutTitularPrincipal,
             'titulares_firmantes_ids' => $titularesIds,
+            'titulares_firmantes'     => $titularesFirmantes,
             'componentes_evaluables'  => $componentesEvaluables,
             'total_inscritos'         => $inscritos->count(),
             'errores'                 => $errores,
@@ -465,31 +468,55 @@ class ActaEnvioService
     }
 
     /**
-     * Resuelve el RUT canónico del docente titular principal en orden determinístico:
+     * Resuelve el RUT canónico del docente titular principal y el detalle completo de todos
+     * los titulares firmantes del curso en orden determinístico:
      * 1) curso.id_docente_titular
      * 2) titular de componente genera_acta = true
      * 3) primer titular en titularesFirmantesIds()
      *
      * @param  array<int, int>  $titularesIds
+     * @return array{
+     *   rut_principal: ?string,
+     *   firmantes: array<int, array{
+     *     id_usuario: int,
+     *     id_docente: ?int,
+     *     nombre_completo: string,
+     *     rut: ?string,
+     *     es_principal: bool
+     *   }>
+     * }
      */
-    private function resolverRutTitularPrincipal(Curso $curso, ?Componente $componenteActa, array $titularesIds): ?string
+    private function resolverTitularesFirmantes(Curso $curso, ?Componente $componenteActa, array $titularesIds): array
     {
+        if ($titularesIds === []) {
+            return ['rut_principal' => null, 'firmantes' => []];
+        }
+
+        $usuarios = Usuario::whereIn('id_usuario', $titularesIds)
+            ->get()
+            ->keyBy('id_usuario');
+
+        $docentesPorUsuario = Docente::whereIn('id_usuario', $titularesIds)
+            ->orderBy('id_docente')
+            ->get()
+            ->keyBy('id_usuario');
+
+        $rutPrincipal = null;
+        $idUsuarioPrincipal = null;
+
         // Prioridad 1: docente titular directo del curso
         if ($curso->id_docente_titular) {
-            $rut = Docente::with('usuario')
-                ->find($curso->id_docente_titular)
-                ?->usuario
-                ?->rut;
-
-            $valido = Rut::normalizarSiValido($rut);
-            if ($valido !== null) {
-                return $valido;
+            $docenteTitular = Docente::with('usuario')->find($curso->id_docente_titular);
+            $valido = Rut::normalizarSiValido($docenteTitular?->usuario?->rut);
+            if ($valido !== null && $docenteTitular?->id_usuario) {
+                $rutPrincipal = $valido;
+                $idUsuarioPrincipal = (int) $docenteTitular->id_usuario;
             }
         }
 
         // Prioridad 2: titular del componente genera_acta = true
-        if ($componenteActa !== null) {
-            $rutComp = DB::table('curso.docente_componente as dc')
+        if ($rutPrincipal === null && $componenteActa !== null) {
+            $filaComp = DB::table('curso.docente_componente as dc')
                 ->join('usuario.docente as d', 'd.id_docente', '=', 'dc.id_docente')
                 ->join('usuario.usuario as u', 'u.id_usuario', '=', 'd.id_usuario')
                 ->where('dc.id_componente', $componenteActa->id_componente)
@@ -497,28 +524,59 @@ class ActaEnvioService
                 ->whereNotNull('u.rut')
                 ->whereRaw("TRIM(u.rut) <> ''")
                 ->orderBy('dc.id_docente_componente')
-                ->value('u.rut');
+                ->first(['u.id_usuario', 'u.rut']);
 
-            $valido = Rut::normalizarSiValido($rutComp);
-            if ($valido !== null) {
-                return $valido;
+            $valido = Rut::normalizarSiValido($filaComp?->rut);
+            if ($valido !== null && $filaComp?->id_usuario) {
+                $rutPrincipal = $valido;
+                $idUsuarioPrincipal = (int) $filaComp->id_usuario;
             }
         }
 
         // Prioridad 3: primer titular en titularesFirmantesIds() con RUT válido
-        if ($titularesIds !== []) {
-            $ruts = Usuario::whereIn('id_usuario', $titularesIds)
-                ->pluck('rut', 'id_usuario');
-
+        if ($rutPrincipal === null) {
             foreach ($titularesIds as $idUsuario) {
-                $valido = Rut::normalizarSiValido($ruts->get($idUsuario));
+                $valido = Rut::normalizarSiValido($usuarios->get($idUsuario)?->rut);
                 if ($valido !== null) {
-                    return $valido;
+                    $rutPrincipal = $valido;
+                    $idUsuarioPrincipal = (int) $idUsuario;
+                    break;
                 }
             }
         }
 
-        return null;
+        $firmantes = [];
+        foreach ($titularesIds as $idUsuario) {
+            /** @var Usuario|null $usuario */
+            $usuario = $usuarios->get($idUsuario);
+            if (! $usuario) {
+                continue;
+            }
+
+            /** @var Docente|null $docente */
+            $docente = $docentesPorUsuario->get($idUsuario);
+            $rutNormalizado = Rut::normalizarSiValido($usuario->rut);
+            $rutBruto = trim((string) ($usuario->rut ?? ''));
+
+            $firmantes[] = [
+                'id_usuario'      => (int) $usuario->id_usuario,
+                'id_docente'      => $docente?->id_docente !== null ? (int) $docente->id_docente : null,
+                'nombre_completo' => (string) $usuario->nombre_completo,
+                'rut'             => $rutNormalizado ?? ($rutBruto !== '' ? $rutBruto : null),
+                'es_principal'    => $idUsuarioPrincipal !== null && (int) $usuario->id_usuario === $idUsuarioPrincipal,
+            ];
+        }
+
+        usort(
+            $firmantes,
+            static fn (array $a, array $b): int => ($b['es_principal'] <=> $a['es_principal'])
+                ?: strcmp($a['nombre_completo'], $b['nombre_completo'])
+        );
+
+        return [
+            'rut_principal' => $rutPrincipal,
+            'firmantes'     => $firmantes,
+        ];
     }
 
     /**

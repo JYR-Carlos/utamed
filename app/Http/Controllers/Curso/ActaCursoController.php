@@ -44,8 +44,9 @@ class ActaCursoController extends Controller
      * Lista el estado completo de la pre-acta del curso: cabecera, precondiciones,
      * tabla de inscritos, envíos (exitosos/fallidos), bitácora, cola del curso y permisos.
      *
-     * Para navegación web/Inertia en `/docente/cursos/{curso}/acta` renderiza `docente/Acta`;
-     * en peticiones JSON puras (API/polling/tests) y bajo `/admin` devuelve JSON.
+     * Para navegación web/Inertia en `/docente/cursos/{curso}/acta` y `/admin/cursos/{curso}/acta`
+     * renderiza `docente/Acta` o `admin/Acta`; en peticiones JSON puras (API/polling/tests)
+     * devuelve `JsonResponse`.
      */
     public function show(Request $request, Curso $curso): JsonResponse|InertiaResponse
     {
@@ -56,8 +57,13 @@ class ActaCursoController extends Controller
         $limiteEventos = min(max((int) $request->integer('limite_eventos', 50), 1), 200);
         $payload = $this->buildShowPayload($curso, $actor, $limiteEventos);
 
-        if ($request->routeIs('docente.cursos.acta.show') && ($request->header('X-Inertia') || ! $request->expectsJson())) {
-            return Inertia::render('docente/Acta', $payload);
+        if (
+            ($request->routeIs('docente.cursos.acta.show') || $request->routeIs('admin.cursos.acta.show'))
+            && ($request->header('X-Inertia') || ! $request->expectsJson())
+        ) {
+            $vista = $request->routeIs('admin.cursos.acta.show') ? 'admin/Acta' : 'docente/Acta';
+
+            return Inertia::render($vista, $payload);
         }
 
         return response()->json($payload);
@@ -232,8 +238,9 @@ class ActaCursoController extends Controller
             'estudiantes'    => $estudiantes,
             'envios'         => $envios,
             'eventos'        => $eventos,
-            'cola'           => $this->colaQueryService->estadoColaParaCurso((int) $curso->id_curso),
-            'permisos'       => $this->buildPermisos($curso, $actor),
+            'cola'                    => $this->colaQueryService->estadoColaParaCurso((int) $curso->id_curso),
+            'permisos'                => $this->buildPermisos($curso, $actor),
+            'es_admin_representacion' => $curso->esEjecutadoPorAdmin($actor),
         ];
     }
 

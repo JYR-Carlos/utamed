@@ -24,6 +24,10 @@ class CursoResource extends JsonResource
             ? $this->programas->first()
             : $this->programas()->where('es_actual', true)->first();
 
+        $acta = $this->relationLoaded('acta')
+            ? $this->acta
+            : $this->acta()->first();
+
         // Docente del componente Cátedra (para mostrar en tabla)
         $componenteCatedra = $this->relationLoaded('componentes')
             ? $this->componentes->first(fn($c) => optional($c?->tipoComponente)->tipo === 'Cátedra')
@@ -68,6 +72,11 @@ class CursoResource extends JsonResource
             'has_programa' => $programa !== null,
             'programa_estado' => $programa?->estado,
             'id_programa' => $programa?->id_programa,
+
+            // Pre-Acta y cierre
+            'estado_acta' => $acta?->estado_acta ?? $this->estado_acta,
+            'acta_version_actual' => (int) ($acta?->version_actual ?? 0),
+            'esta_cerrado' => $this->estaCerrado(),
             
             // Fechas límite de entrega del programa y sincronización
             'fecha_limite_entrega_basico'   => $this->fecha_limite_entrega_basico?->toIso8601String(),
