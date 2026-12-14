@@ -444,14 +444,14 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
     // Ejecutar acción explícita de relleno con 1.0 como SuperAdmin
     $res = $curso->rellenarNotasFaltantesConMinima($this->adminUser, 'Relleno previo a cierre');
 
-    // Esperado:
+    // Esperado (con Opción A para sumativas grupales sin grupo asignado):
     // - sumVisible: est2, est3, est4 = 3
-    // - sumGrupal: est1, est2 = 2
-    // => sumativas_rellenadas = 5
+    // - sumGrupal: est1, est2 (en grupoD) + est3, est4 (grupos individuales de respaldo) = 4
+    // => sumativas_rellenadas = 7
     // - EXAMEN: solo est2 (A_EXAMEN sin nota) = 1 (est1 EXIMIDO, est3 ya 4.7, est4 REPROBADO_NOTA)
-    expect($res['sumativas_rellenadas'])->toBe(5)
+    expect($res['sumativas_rellenadas'])->toBe(7)
         ->and($res['examenes_rellenados'])->toBe(1)
-        ->and($res['total_rellenadas'])->toBe(6)
+        ->and($res['total_rellenadas'])->toBe(8)
         ->and($res['ejecutado_por_admin'])->toBeTrue()
         ->and($res['titulares_firmantes_ids'])->toBe([(int) $this->docenteUser1->id_usuario]);
 
@@ -470,6 +470,20 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
     foreach ($intsGrupal as $ig) {
         expect((float) $ig->nota_individual)->toBe(1.0)
             ->and($ig->nota_cierre_automatica)->toBeTrue();
+    }
+
+    // Opción A: est3 y est4 recibieron grupos individuales de respaldo en sumGrupal con 1.0 y traza
+    foreach ([$est3, $est4] as $estSinGrupo) {
+        $intRespaldo = IntegranteGrupo::where('id_estudiante', $estSinGrupo->id_estudiante)
+            ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $sumGrupal->id_actividad))
+            ->with('actividadAsignadaGrupo')
+            ->first();
+
+        expect($intRespaldo)->not->toBeNull()
+            ->and((int) $intRespaldo->id_actividad_asignada_grupo)->not->toBe((int) $grupoD->id_actividad_asignada_grupo)
+            ->and((float) $intRespaldo->nota_individual)->toBe(1.0)
+            ->and((float) $intRespaldo->actividadAsignadaGrupo->nota)->toBe(1.0)
+            ->and($intRespaldo->nota_cierre_automatica)->toBeTrue();
     }
 
     // Verificar EXAMEN: est2 tiene 1.0 automático, est3 conserva 4.7, est1 y est4 sin registro
@@ -494,11 +508,11 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         ->and($intExEst1)->toBeNull()
         ->and($intExEst4)->toBeNull();
 
-    // Auditoría: 6 filas en historial_nota (origen RELLENO_MINIMA) + 1 evento hito en acta_evento_log
+    // Auditoría: 8 filas en historial_nota (origen RELLENO_MINIMA) + 1 evento hito en acta_evento_log
     $historial = HistorialNota::where('id_curso', $curso->id_curso)
         ->where('origen', OrigenHistorialNota::RELLENO_MINIMA->value)
         ->get();
-    expect($historial)->toHaveCount(6);
+    expect($historial)->toHaveCount(8);
     expect($historial->every(fn ($h) => $h->nota_anterior === null && $h->nota_nueva === 1.0 && $h->ejecutado_por_admin === true))->toBeTrue();
 
     $eventos = ActaEventoLog::where('id_curso', $curso->id_curso)
@@ -506,13 +520,13 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         ->get();
     expect($eventos)->toHaveCount(1)
         ->and($eventos[0]->ejecutado_por_admin)->toBeTrue()
-        ->and($eventos[0]->payload['sumativas_rellenadas'])->toBe(5)
+        ->and($eventos[0]->payload['sumativas_rellenadas'])->toBe(7)
         ->and($eventos[0]->payload['examenes_rellenados'])->toBe(1);
 
     // Idempotencia: segunda ejecución no agrega nada ni duplica eventos
     $res2 = $curso->rellenarNotasFaltantesConMinima($this->adminUser);
     expect($res2['total_rellenadas'])->toBe(0)
-        ->and(HistorialNota::where('id_curso', $curso->id_curso)->count())->toBe(6)
+        ->and(HistorialNota::where('id_curso', $curso->id_curso)->count())->toBe(8)
         ->and(ActaEventoLog::where('id_curso', $curso->id_curso)->count())->toBe(1);
 
     // Reemplazo posterior del 1.0 automático en EXAMEN con nota real (5.2) vía storeEvaluacion

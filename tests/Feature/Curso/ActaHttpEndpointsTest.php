@@ -29,8 +29,10 @@ use App\Models\Curso\Unidad;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Estudiante;
 use App\Models\Usuario\Permiso;
+use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioPermisoEspecial;
+use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Services\Agenda\GrupoIndividualService;
 use App\Services\Authorization\GlobalContextService;
 use App\Services\Authorization\PermissionCache;
@@ -675,5 +677,71 @@ test('GET /docente/cursos/{curso}/acta renderiza Inertia docente/Acta en navegac
         ->getJson(route('docente.cursos.acta.show', $this->curso))
         ->assertOk()
         ->assertJsonPath('curso.id_curso', (int) $this->curso->id_curso)
+        ->assertJsonPath('precondiciones.titulares_firmantes.0.id_usuario', (int) $this->titularUser->id_usuario)
+        ->assertJsonPath('precondiciones.titulares_firmantes.0.es_principal', true)
+        ->assertJsonPath('es_admin_representacion', false)
         ->assertJsonPath('permisos.puede_enviar', true);
+});
+
+test('GET /admin/cursos/{curso}/acta y /admin/actas/cola renderizan Inertia admin/Acta y admin/ActaCola y autorizan rol Admin global', function () {
+    actaHttpInscribir($this->curso, $this->estudiante);
+    actaHttpCrearSumativa100($this->curso, 6.0);
+    actaHttpInsertarJobPendiente((int) $this->curso->id_curso);
+    actaHttpInsertarJobFallido((int) $this->curso->id_curso, 'Fallo cola test');
+
+    // Admin global con rol 'Admin' (sin wildcard `*`)
+    $rolAdminUser = actaHttpUsuario('20222333-4', 'aht_rol_admin', 'Gestor');
+    $rolAdmin = Rol::firstOrCreate(['nombre' => 'Admin'], ['creado_por' => $this->adminUser->id_usuario]);
+    UsuarioRolAsignacion::create([
+        'id_usuario'               => $rolAdminUser->id_usuario,
+        'id_rol'                   => $rolAdmin->id_rol,
+        'id_contexto'              => $this->globalCtx,
+        'asignado_por'             => $this->adminUser->id_usuario,
+        'creado_por'               => $this->adminUser->id_usuario,
+        'fecha_inicio_planificada' => now()->subMinute(),
+        'fecha_fin_planificada'    => now()->addYears(10),
+        'esta_activo'              => true,
+        'fue_borrado'              => false,
+    ]);
+    app(PermissionCache::class)->olvidarUsuario((int) $rolAdminUser->id_usuario);
+
+    // 1. Pre-Acta Admin via Inertia
+    $this->actingAs($rolAdminUser)
+        ->get(route('admin.cursos.acta.show', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Acta')
+            ->where('curso.id_curso', (int) $this->curso->id_curso)
+            ->where('es_admin_representacion', true)
+            ->where('permisos.puede_enviar', true)
+            ->where('permisos.puede_rellenar_minimas', true)
+            ->has('precondiciones.titulares_firmantes', 1)
+        );
+
+    // 2. Pre-Acta Admin JSON
+    $this->actingAs($rolAdminUser)
+        ->getJson(route('admin.cursos.acta.show', $this->curso))
+        ->assertOk()
+        ->assertJsonPath('es_admin_representacion', true)
+        ->assertJsonPath('permisos.puede_enviar', true);
+
+    // 3. Monitor de Cola via Inertia
+    $this->actingAs($rolAdminUser)
+        ->get(route('admin.actas.cola.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/ActaCola')
+            ->where('solo_actas', true)
+            ->where('resumen.pendientes', 1)
+            ->where('resumen.fallidos', 1)
+            ->has('pendientes', 1)
+            ->has('fallidos', 1)
+        );
+
+    // 4. Monitor de Cola JSON sigue funcionando igual
+    $this->actingAs($rolAdminUser)
+        ->getJson(route('admin.actas.cola.index'))
+        ->assertOk()
+        ->assertJsonPath('resumen.pendientes', 1)
+        ->assertJsonPath('resumen.fallidos', 1);
 });

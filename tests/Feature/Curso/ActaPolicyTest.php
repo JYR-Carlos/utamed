@@ -12,8 +12,10 @@ use App\Models\Curso\Curso;
 use App\Models\Curso\TipoComponente;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Permiso;
+use App\Models\Usuario\Rol;
 use App\Models\Usuario\Usuario;
 use App\Models\Usuario\UsuarioPermisoEspecial;
+use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Services\Authorization\GlobalContextService;
 use App\Services\Authorization\PermissionCache;
 use App\Services\CursoService;
@@ -195,4 +197,42 @@ it('deniega enviar y rellenarMinimas a un ayudante con cursos:editar delegado y 
         ->and($ayudante->can('verificarEstadoExterno', $this->acta))->toBeTrue()
         ->and($this->docenteUser->can('enviar', $this->acta))->toBeTrue()
         ->and($this->docenteUser->can('rellenarMinimas', $this->acta))->toBeTrue();
+});
+
+it('autoriza a un administrador global sin wildcard (*) en curso abierto y bloquea mutaciones en curso cerrado', function () {
+    $globalCtx = app(GlobalContextService::class)->getContextId();
+    $adminGlobal = actaPolUsuario('19777005-5', 'actpol_adminglobal');
+    $rolAdmin = Rol::firstOrCreate(['nombre' => 'Admin'], ['creado_por' => $this->superAdmin->id_usuario]);
+
+    UsuarioRolAsignacion::create([
+        'id_usuario'               => $adminGlobal->id_usuario,
+        'id_rol'                   => $rolAdmin->id_rol,
+        'id_contexto'              => $globalCtx,
+        'asignado_por'             => $this->superAdmin->id_usuario,
+        'creado_por'               => $this->superAdmin->id_usuario,
+        'fecha_inicio_planificada' => now()->subMinute(),
+        'fecha_fin_planificada'    => now()->addYears(10),
+        'esta_activo'              => true,
+        'fue_borrado'              => false,
+    ]);
+
+    app(PermissionCache::class)->olvidarUsuario((int) $adminGlobal->id_usuario);
+
+    expect($adminGlobal->isSuperAdmin())->toBeFalse()
+        ->and($adminGlobal->esAdministradorGlobal())->toBeTrue()
+        ->and($adminGlobal->can('view', $this->acta))->toBeTrue()
+        ->and($adminGlobal->can('recalcular', $this->acta))->toBeTrue()
+        ->and($adminGlobal->can('rellenarMinimas', $this->acta))->toBeTrue()
+        ->and($adminGlobal->can('enviar', $this->acta))->toBeTrue()
+        ->and($adminGlobal->can('verificarEstadoExterno', $this->acta))->toBeTrue();
+
+    $this->curso->cerrarPorFirmaExterna($adminGlobal);
+    $this->curso->refresh();
+    $this->acta->refresh();
+
+    expect($adminGlobal->can('recalcular', $this->acta))->toBeFalse()
+        ->and($adminGlobal->can('rellenarMinimas', $this->acta))->toBeFalse()
+        ->and($adminGlobal->can('enviar', $this->acta))->toBeFalse()
+        ->and($adminGlobal->can('view', $this->acta))->toBeTrue()
+        ->and($adminGlobal->can('verificarEstadoExterno', $this->acta))->toBeTrue();
 });
