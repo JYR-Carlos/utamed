@@ -7,7 +7,7 @@
 ## 1. Backend / Lógica de Actas
 
 - [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Recálculo intermedio antes de `EXAMEN`:** ejecutar `CalculoActaCursoService::recalcularParaCurso($this, $actor)` entre la pasada de sumativas y la pasada de `EXAMEN` para que alumnos `INCOMPLETO` que pasen a `A_EXAMEN` (o con `RecalcularPreActaCursoJob` aún en cola) se rellenen en una sola ejecución, con su test.
-- [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Sumativas grupales sin grupo asignado:** definir e implementar criterio para alumnos `INSCRITO` sin fila en `integrante_grupo` dentro de actividades `es_grupal = true` (Opción A: crear grupo individual de respaldo con `1.0` y auditarlo; u Opción B: bloquear en pre-chequeo/UI exigiendo asignar grupos antes de rellenar).
+- [x] **`Curso::rellenarNotasFaltantesConMinima()` — Sumativas grupales sin grupo asignado:** ya resuelto con **Opción A** (definición confirmada).
 - [ ] **Lock PG durante I/O Oracle en `ActaEnvioService::enviar()`:** evaluar si se mantiene `lockForUpdate()` durante la llamada a `ActaExternaWriter::enviar()` (hasta `ORACLE_DB_TIMEOUT = 10s`) o se migra a `Cache::lock(...)` + transacción PostgreSQL corta.
 - [ ] **Regresión global:** ejecutar `php artisan test` completo fuera de `tests/Feature/Curso/` (donde ya pasan 70 tests / 681 assertions) para descartar regresiones en otros módulos.
 - [ ] **Cron semanal (postergado):** implementar comando `actas:verificar-estado-externo` para sincronización masiva periódica contra Oracle.
@@ -16,8 +16,8 @@
 
 ## 2. Integración Externa (Oracle / Intranet)
 
-- [ ] **Adaptador físico `ActaExternaWriter`:** implementar la escritura real en las 5 tablas Oracle (`FEAT-05` Sub-bloques 2–4) y reemplazar el binding `UnconfiguredActaExternaWriter` en `AppServiceProvider`.
-- [ ] **Hook "Enviada a Registraduría":** confirmar con TI columna/tabla en Oracle y habilitar `ORACLE_ACTAS_REGISTRADURIA_ENABLED=true` con su estrategia (`column` o `table`).
+- [x] **Adaptador físico `ActaExternaWriter` y Checker unificado (0-drift):** implementados modelos Eloquent externos (`RegCabActa`, `RegDetActa`, `RegHistoriaDenota`, `DocPeriodo`, `RegFolioDcto`), `OracleActaExternaWriter`, refactorización de `OracleActaExternaChecker` sobre `RegCabActa` y test de recuperación de `cba_id_oracle` tras fallo PG en rama `feat/oracle-acta-writer`, validados contra `_DESA` (falta integrar rama, activar `ORACLE_ACTAS_WRITER_DRIVER=oracle` y verificar `F_OBTENERFOLIODOCTO` en producción).
+- [x] **Hook "Enviada a Registraduría":** descartado (no necesario según revisión con TI/negocio).
 
 ---
 
@@ -49,3 +49,19 @@
 - [ ] **UI Admin de Actas y Monitor de Cola (`FEAT-05.5`):** acceso desde cursos en Admin (`/admin/cursos/{curso}/acta` con aviso explícito de representación legal) y pantalla/modal para `/admin/actas/cola` (`jobs` y `failed_jobs` con reintentar/descartar y filtro `solo_actas`).
 - [ ] **Modo solo lectura en UI cuando el curso está `CERRADO` (`FEAT-05.5`):** banner informativo y deshabilitación/ocultamiento de acciones de escritura en las demás vistas del curso (Actividades, Evaluación, Rúbrica, Asistencia, Mensajería, Gestión, Admin) para evitar choques inesperados con HTTP `423`.
 - [ ] **Consistencia visual de `EXAMEN` en Estudiante (`FEAT-05.5`):** verificar y adaptar vistas de Estudiante (`student/Courses/`) para mostrar la actividad `EXAMEN` (cuando sea visible) con su etiqueta y calificación correctas.
+
+---
+
+## 6. Revisión de `feat/permisos-fase-2-sin-ficha-docente` (`feat/permisos-fase-2-revision`)
+
+- [ ] **Bug de contexto en `ProgramaPolicy::puedeResolverPrograma()` (`app/Policies/ProgramaPolicy.php:180`):** `$this->validator()->validate($user, Permissions::CURSOS_PROGRAMAS_AGREGAR)` omite `$curso` y termina validando en contexto global; corregir el alcance y confirmar si quien agrega programa en un curso debe poder aprobarlo/rechazarlo.
+- [ ] **Ayudantes (`PERM-14`) — Policy, curso cerrado y persistencia:**
+  - `AyudantesCursoController` (`index`, `buscar`, `store`, `destroy`) autoriza manualmente vía `alcanceDe()` sin pasar por Policy + `PermissionValidator`.
+  - `SeccionesCurso::gestion()['ayudantes']` no evalúa `!$curso->estaCerrado()` (a diferencia de `'delegacion'`), exponiendo la tarjeta editable en UI aunque `curso.abierto` bloquee mutaciones.
+  - `AyudantesCurso::quitar()` hace `update()` masivo directo sobre `UsuarioRolAsignacion` y `UsuarioPermisoEspecial` saltándose eventos Eloquent, y busca el rol por nombre literal `'Ayudante'`.
+- [ ] **Fallos y colisiones en tests / dependencias (`permisos-fase-2`):**
+  - `ProgramaPdfTest`: 3 fallos por `Class "Barryvdh\DomPDF\Facade\Pdf" not found` (`barryvdh/laravel-dompdf` falta en `vendor/` respecto de `composer.json`).
+  - Colisión global de helper `gruposDe()` entre `tests/Feature/Docente/CopiarGruposTest.php:114` y `tests/Feature/Docente/EliminarYCambiarModalidadActividadTest.php:99`.
+  - `ContextResolverTest`: 2 tests omitidos (`clearCache` / `invalidateCache` sin implementar).
+- [ ] **Auditoría pendiente de commits `6c7d5f7d..f40fe21e`:** revisar `Admin/Administrativo/Ayudante\ProgramaController`, `InscripcionCursoController`, `Ayudante/CourseController` / `DashboardController`, `Admin\CourseTeamController`, migración `29_ampliar_rol_ayudante.php`, y seeders `BaseCursosSeeder` / `RolesDeComponenteSeeder`.
+- [ ] **Fallo previo en `ActaHttpEndpointsTest.php:600-602` (`0705883e`):** `GET /admin/actas/cola` responde `200` a `$this->titularUser` en lugar de redirigir a `dashboard` por `is_admin`.
