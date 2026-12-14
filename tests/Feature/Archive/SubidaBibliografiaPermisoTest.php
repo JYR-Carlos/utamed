@@ -293,17 +293,29 @@ test('el rol Estudiante en el contexto global no abre la Biblioteca de cursos aj
     $alumno = alumnoDeOtroCurso($this, $f['curso']);
     $uuid = lecturaEnLaBiblioteca($this, $f);
 
-    // Trae cursos:ver y cursos/programas:ver_ultimo en todos los cursos.
-    UsuarioRolAsignacion::create([
-        'id_usuario'               => $alumno->id_usuario,
-        'id_rol'                   => Rol::where('nombre', 'Estudiante')->value('id_rol'),
-        'id_contexto'              => 1,
-        'asignado_por'             => $f['titular']->id_usuario,
-        'fecha_inicio_planificada' => now()->subMinute(),
-        'fecha_fin_planificada'    => now()->addYear(),
-        'esta_activo'              => true,
-        'creado_por'               => $f['titular']->id_usuario,
-    ]);
+    // Trae cursos:ver y cursos/programas:ver_ultimo en todos los cursos. Los
+    // alumnos sembrados suelen tenerlo ya, y uno repetido choca con
+    // `uq_no_solapar_roles`: sólo se crea si falta.
+    $idRolEstudiante = Rol::where('nombre', 'Estudiante')->value('id_rol');
+    $yaLoTiene = UsuarioRolAsignacion::where('id_usuario', $alumno->id_usuario)
+        ->where('id_rol', $idRolEstudiante)
+        ->where('id_contexto', 1)
+        ->where('esta_activo', true)
+        ->where('fue_eliminado', false)
+        ->exists();
+
+    if (!$yaLoTiene) {
+        UsuarioRolAsignacion::create([
+            'id_usuario'               => $alumno->id_usuario,
+            'id_rol'                   => $idRolEstudiante,
+            'id_contexto'              => 1,
+            'asignado_por'             => $f['titular']->id_usuario,
+            'fecha_inicio_planificada' => now()->subMinute(),
+            'fecha_fin_planificada'    => now()->addYear(),
+            'esta_activo'              => true,
+            'creado_por'               => $f['titular']->id_usuario,
+        ]);
+    }
 
     $this->actingAs($alumno->fresh())->get("/api/bibliografias/{$uuid}/archivo")->assertForbidden();
     $this->actingAs($alumno->fresh())->get("/api/bibliografias/{$uuid}/descarga")->assertForbidden();
