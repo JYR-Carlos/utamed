@@ -18,6 +18,8 @@ use App\Services\Intranet\OracleActaStatusService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 /**
  * Controlador HTTP unificado para Pre-Actas y Emisión de Actas por Curso (`FEAT-05.3`).
@@ -41,16 +43,24 @@ class ActaCursoController extends Controller
     /**
      * Lista el estado completo de la pre-acta del curso: cabecera, precondiciones,
      * tabla de inscritos, envíos (exitosos/fallidos), bitácora, cola del curso y permisos.
+     *
+     * Para navegación web/Inertia en `/docente/cursos/{curso}/acta` renderiza `docente/Acta`;
+     * en peticiones JSON puras (API/polling/tests) y bajo `/admin` devuelve JSON.
      */
-    public function show(Request $request, Curso $curso): JsonResponse
+    public function show(Request $request, Curso $curso): JsonResponse|InertiaResponse
     {
         $this->authorize('view', [Acta::class, $curso]);
 
         /** @var Usuario $actor */
         $actor = $request->user();
         $limiteEventos = min(max((int) $request->integer('limite_eventos', 50), 1), 200);
+        $payload = $this->buildShowPayload($curso, $actor, $limiteEventos);
 
-        return response()->json($this->buildShowPayload($curso, $actor, $limiteEventos));
+        if ($request->routeIs('docente.cursos.acta.show') && ($request->header('X-Inertia') || ! $request->expectsJson())) {
+            return Inertia::render('docente/Acta', $payload);
+        }
+
+        return response()->json($payload);
     }
 
     /**
@@ -206,6 +216,7 @@ class ActaCursoController extends Controller
                 'id_curso'          => (int) $curso->id_curso,
                 'cod_curso'         => $curso->cod_curso,
                 'nombre'            => $curso->nombre,
+                'etiqueta'          => $curso->etiqueta(),
                 'letra_grupo'       => $curso->letra_grupo,
                 'agno_real'         => $curso->agno_real,
                 'semestre_real'     => $curso->semestre_real,

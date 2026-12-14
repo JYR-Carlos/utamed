@@ -50,6 +50,7 @@ export function seccionDeUrl(url: string, idCurso: number | string): SeccionCurs
         case 'biblioteca':
             return 'biblioteca';
         case 'gestion':
+        case 'acta':
         case 'docentes':
         case 'team':
         case 'delegacion-permisos':

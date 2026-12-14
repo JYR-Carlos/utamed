@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Docente;
 
 use App\Services\Agenda\AvanceEvaluacionService;
+use App\Enums\Curso\EstadoActa;
 use App\Http\Controllers\Controller;
+use App\Models\Curso\Acta;
 use App\Models\Curso\Bibliografia;
 use App\Models\Curso\Curso;
 use App\Models\Curso\DocenteComponente;
@@ -20,6 +22,7 @@ use App\Services\FotoIntranetService;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use \Illuminate\Support\Facades\Auth;
@@ -689,10 +692,14 @@ class DocenteCursoController extends Controller
     {
         $this->authorize('viewPrograma', $curso);
 
-        $idDocente = Auth::user()?->docente?->id_docente;
+        $usuario = Auth::user();
+        $idDocente = $usuario?->docente?->id_docente;
         $programa = \App\Models\Curso\Programa::where('id_curso', $curso->id_curso)
             ->where('es_actual', true)
             ->first();
+
+        $puedeVerActa = $usuario !== null && Gate::forUser($usuario)->allows('view', [Acta::class, $curso]);
+        $acta = $puedeVerActa ? $curso->acta()->first() : null;
 
         return Inertia::render('docente/Gestion', [
             'curso' => [
@@ -705,6 +712,11 @@ class DocenteCursoController extends Controller
                 ['estado' => $programa->estado],
                 \App\Services\SyllabusViewerPresenter::ultimoRechazo($programa),
             ) : null,
+            'acta' => $puedeVerActa ? [
+                'estado_acta'    => $acta?->estado_acta ?? $curso->estado_acta ?? EstadoActa::NO_ENVIADO->value,
+                'version_actual' => (int) ($acta?->version_actual ?? 0),
+                'esta_cerrado'   => $curso->estaCerrado(),
+            ] : null,
         ]);
     }
 

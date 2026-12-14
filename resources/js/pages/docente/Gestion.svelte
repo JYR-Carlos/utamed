@@ -7,16 +7,18 @@
    * grupos de trabajo y el syllabus, con su estado a la vista.
    */
   import { Link } from '@inertiajs/svelte';
-  import { BookOpen, ChevronRight, Shield, UserPlus, Users } from 'lucide-svelte';
+  import { BookOpen, ChevronRight, FileCheck2, Shield, UserPlus, Users } from 'lucide-svelte';
   import CursoDocenteLayout from '@/layouts/CursoDocenteLayout.svelte';
+  import { etiquetaEstadoActa } from '@/lib/actaDocente';
   import { chip, cuerpo, tarjeta, titulo, tono, type Tono } from '@/lib/inst';
 
   interface Props {
     curso: { id_curso: number; nombre: string; etiqueta?: string; es_titular_curso: boolean };
     programa: { estado: string; razon_rechazo?: string | null } | null;
+    acta?: { estado_acta: string; version_actual: number; esta_cerrado: boolean } | null;
   }
 
-  let { curso, programa }: Props = $props();
+  let { curso, programa, acta = null }: Props = $props();
 
   const base = $derived(`/docente/cursos/${curso.id_curso}`);
 
@@ -41,6 +43,10 @@
         return { texto: programa!.estado, tono: 'off' };
     }
   });
+
+  const estadoActa = $derived(
+    acta ? etiquetaEstadoActa(acta.estado_acta, acta.version_actual, acta.esta_cerrado) : undefined,
+  );
 
   const accesos = $derived(
     [
@@ -73,6 +79,13 @@
             ? `${base}/programa/editar`
             : `${base}/programa`,
         estado: estadoSyllabus,
+      },
+      acta && {
+        icono: FileCheck2,
+        titulo: 'Pre-Acta y cierre',
+        texto: 'Revisa calificaciones finales, valida requisitos y envía el acta a Intranet.',
+        href: `${base}/acta`,
+        estado: estadoActa,
       },
     ].filter(Boolean) as Array<{
       icono: typeof Users;
