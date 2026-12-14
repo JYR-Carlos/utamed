@@ -152,6 +152,7 @@ function cierreCrearFakeStatusChecker(): object
     return new class implements ActaExternaStatusChecker
     {
         public int $llamadas = 0;
+        public bool $existeAbierta = false;
         public bool $firmada = false;
         public bool $enviadaRegistraduria = false;
         public ?int $cbaIdOracle = null;
@@ -161,16 +162,21 @@ function cierreCrearFakeStatusChecker(): object
         {
             $this->llamadas++;
 
-            if ($this->firmada || $this->enviadaRegistraduria) {
+            if ($this->firmada || $this->enviadaRegistraduria || $this->existeAbierta) {
+                $cerrada = $this->firmada || $this->enviadaRegistraduria;
+
                 return new EstadoActaExterna(
                     existeEnOracle: true,
                     cbaIdOracle: $this->cbaIdOracle ?? ($acta?->cba_id_oracle ?? 900001),
                     curCodigoOracle: $acta?->cur_codigo_oracle ?? 55001,
                     firmadaEnIntranet: $this->firmada,
                     enviadaARegistraduria: $this->enviadaRegistraduria,
-                    fechaFirmaExterna: $this->fechaFirma ?? now()->subMinutes(5),
+                    fechaFirmaExterna: $this->firmada ? ($this->fechaFirma ?? now()->subMinutes(5)) : null,
                     fechaEnvioRegistraduria: $this->enviadaRegistraduria ? now()->subMinutes(2) : null,
-                    cabeceraRaw: ['CBA_ID' => $this->cbaIdOracle ?? 900001],
+                    cabeceraRaw: [
+                        'CBA_ID'           => $this->cbaIdOracle ?? 900001,
+                        'CBA_FECHA_CIERRE' => $cerrada ? now()->toDateTimeString() : null,
+                    ],
                 );
             }
 
@@ -744,4 +750,51 @@ it('9. protege contra UnconfiguredActaExternaWriter y contra cambio de cba_id_or
     $acta = Acta::where('id_curso', $curso->id_curso)->firstOrFail();
     expect($acta->version_actual)->toBe(1)
         ->and($acta->cba_id_oracle)->toBe(900001);
+});
+
+it('10. retoma envio v1 sin duplicar CBA_ID cuando Oracle ya creo la cabecera abierta pero PG fallo antes de guardarla', function () {
+    $curso = cierreCrearCurso($this);
+    $compCatedra = $curso->componentes()->where('genera_acta', true)->firstOrFail();
+    $unidad = Unidad::create(['id_curso' => $curso->id_curso, 'num_unidad' => 1, 'nombre' => 'U1']);
+
+    cierreInscribir($curso, $this->estudiantes[0], '988001');
+    $s1 = cierreCrearSumativa($curso, $compCatedra, $unidad, 'Certamen', 100.0, true);
+    cierrePonerNota($this->estudiantes[0], $s1, 5.7);
+    app(CalculoActaCursoService::class)->recalcularParaCurso($curso, $this->docenteUser1);
+
+    // Simular estado posterior a un fallo en PostgreSQL tras escribir en Oracle:
+    // en BD local acta.cba_id_oracle sigue NULL y v1 quedó FALLIDO, mientras Oracle sí creó CBA_ID=900777 abierto.
+    $actaLocal = Acta::where('id_curso', $curso->id_curso)->firstOrFail();
+    ActaEnvio::create([
+        'id_acta'                 => $actaLocal->id_acta,
+        'id_curso'                => $curso->id_curso,
+        'version'                 => 1,
+        'cba_id_oracle'           => null,
+        'hash_contenido'          => (string) $actaLocal->hash_preacta_actual,
+        'estado_envio'            => ActaEnvio::ESTADO_FALLIDO,
+        'titulares_firmantes_ids' => [$this->docenteUser1->id_usuario],
+        'id_usuario_actor'        => $this->docenteUser1->id_usuario,
+        'enviado_por_admin'       => false,
+        'fecha_envio'             => now()->subMinute(),
+        'snapshot_alumnos'        => [],
+        'error_detalle'           => 'Error simulado de commit PG posterior a escritura Oracle',
+    ]);
+
+    $this->statusCheckerFake->existeAbierta = true;
+    $this->statusCheckerFake->cbaIdOracle = 900777;
+
+    $envioRecuperado = app(ActaEnvioService::class)->enviar($curso, $this->docenteUser1);
+    $actaLocal->refresh();
+
+    expect($envioRecuperado->version)->toBe(1)
+        ->and($envioRecuperado->estado_envio)->toBe(ActaEnvio::ESTADO_ENVIADO)
+        ->and($envioRecuperado->cba_id_oracle)->toBe(900777)
+        ->and($envioRecuperado->error_detalle)->toBeNull()
+        ->and($actaLocal->cba_id_oracle)->toBe(900777)
+        ->and($actaLocal->version_actual)->toBe(1)
+        ->and($actaLocal->estado_acta)->toBe(EstadoActa::ENVIADO->value)
+        ->and($this->writerFake->payloadsRecibidos)->toHaveCount(1)
+        ->and($this->writerFake->payloadsRecibidos[0]->cbaIdOracle)->toBe(900777)
+        ->and($this->writerFake->payloadsRecibidos[0]->esPrimerEnvio())->toBeFalse()
+        ->and(ActaEnvio::where('id_acta', $actaLocal->id_acta)->count())->toBe(1);
 });

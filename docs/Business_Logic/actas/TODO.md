@@ -16,8 +16,8 @@
 
 ## 2. Integración Externa (Oracle / Intranet)
 
-- [x] **Adaptador físico `ActaExternaWriter`:** implementado `OracleActaExternaWriter` con modelos Eloquent externos para las 5 tablas Oracle (`DocPeriodo`, `RegFolioDcto` / `F_OBTENERFOLIODOCTO`, `RegCabActa`, `RegDetActa`, `RegHistoriaDenota`), binding dinámico en `AppServiceProvider` (`ORACLE_ACTAS_WRITER_DRIVER=oracle`, default seguro `unconfigured`), variables en `config/services.php`/`.env.example` y pruebas en `OracleActaExternaWriterTest` / `OracleActaDesaIntegrationTest`. *(Pendiente activar `ORACLE_ACTAS_WRITER_DRIVER=oracle` en `.env` de producción/staging y validar con `ORACLE_DESA_TEST=true`.)*
-- [ ] **Hook "Enviada a Registraduría":** confirmar con TI columna/tabla en Oracle y habilitar `ORACLE_ACTAS_REGISTRADURIA_ENABLED=true` con su estrategia (`column` o `table`).
+- [x] **Adaptador físico `ActaExternaWriter` y Checker unificado (0-drift):** implementado `OracleActaExternaWriter` con modelos Eloquent externos para las 5 tablas Oracle (`DocPeriodo`, `RegFolioDcto` / `F_OBTENERFOLIODOCTO`, `RegCabActa`, `RegDetActa`, `RegHistoriaDenota`), refactorización de `OracleActaExternaChecker` sobre `RegCabActa`, binding dinámico en `AppServiceProvider` (`ORACLE_ACTAS_WRITER_DRIVER=oracle`, default seguro `unconfigured`), variables en `config/services.php`/`.env.example` y pruebas en `OracleActaExternaWriterTest` / `OracleActaDesaIntegrationTest` / `OracleActaExternaCheckerTest` validadas contra `_DESA`. *(Pendiente activar `ORACLE_ACTAS_WRITER_DRIVER=oracle` en `.env` de producción/staging, verificar `F_OBTENERFOLIODOCTO` en producción y validar con `ORACLE_DESA_TEST=true`.)*
+- [x] **Hook "Enviada a Registraduría":** descartado (no necesario según revisión con TI/negocio).
 
 ---
 
