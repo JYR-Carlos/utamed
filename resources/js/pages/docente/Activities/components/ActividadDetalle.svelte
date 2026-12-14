@@ -31,6 +31,8 @@
     descripcion: string;
     fecha_limite: string | null;
     es_sumativa: boolean;
+    es_examen?: boolean;
+    tipo_actividad?: string | null;
     trae_archivo: boolean;
     es_grupal: boolean;
     max_integrantes: number | null;
@@ -157,8 +159,9 @@
   }: Props = $props();
 
   const base = $derived(`/docente/cursos/${curso.id_curso}/actividades/${actividad.id_actividad}`);
+  const esExamen = $derived(Boolean(actividad.es_examen || fila.tipo_actividad === 'EXAMEN'));
   const textos = $derived(textosEntrega(actividad.es_sumativa));
-  const tipoTexto = $derived(actividad.es_sumativa ? 'Sumativa' : 'Formativa');
+  const tipoTexto = $derived(esExamen ? 'Examen' : actividad.es_sumativa ? 'Sumativa' : 'Formativa');
 
   // ── Fechas ────────────────────────────────────────────────────────────────
   const DIA = 86_400_000;
@@ -511,7 +514,7 @@
   <span class="flex flex-col">
     <span class={etiqueta}>Ponderación</span>
     <span class="font-bold"
-      >{actividad.es_sumativa && fila.ponderacion ? `${fila.ponderacion} %` : 'Sin nota'}</span
+      >{esExamen ? '0 % (Examen)' : actividad.es_sumativa && fila.ponderacion ? `${fila.ponderacion} %` : 'Sin nota'}</span
     >
   </span>
   <span class="ml-auto flex flex-wrap gap-2">
@@ -831,6 +834,7 @@
       .join(' · ')}
     estado={estadoEntrega(g, actividad.es_sumativa, actividad.trae_archivo)}
     esSumativa={actividad.es_sumativa}
+    {esExamen}
     esGrupal={actividad.es_grupal}
     nombreGrupo={g.etiqueta}
     integrantes={g.integrantes}

@@ -52,7 +52,7 @@ export function estadoEntrega(
 /** Conteo de la columna «Entregas» de la lista, en unidades (estudiantes o grupos). */
 export function conteoEntregas(a: Actividad): Record<EstadoEntrega, number> {
     const total = a.total_grupos ?? 0;
-    const esSumativa = a.tipo_actividad === 'SUMATIVA';
+    const esSumativa = a.tipo_actividad === 'SUMATIVA' || a.tipo_actividad === 'EXAMEN';
     const ok = esSumativa ? (a.calificados ?? 0) : (a.revisados ?? 0);
     const pend =
         a.tipo_entrega === 'presencial'

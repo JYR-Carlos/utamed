@@ -111,9 +111,10 @@
   {@const g = datos.grupo}
   <AgendaDocente
     {nombre}
-    subtitulo={[datos.curso.nombre, a.nombre, a.es_sumativa ? 'Sumativa' : 'Formativa', a.es_grupal ? g.etiqueta : null].filter(Boolean).join(' · ')}
+    subtitulo={[datos.curso.nombre, a.nombre, a.es_examen ? 'Examen' : a.es_sumativa ? 'Sumativa' : 'Formativa', a.es_grupal ? g.etiqueta : null].filter(Boolean).join(' · ')}
     estado={estadoEntrega(g, a.es_sumativa, a.trae_archivo)}
     esSumativa={a.es_sumativa}
+    esExamen={Boolean(a.es_examen || a.tipo_actividad === 'EXAMEN')}
     esGrupal={a.es_grupal}
     nombreGrupo={g.etiqueta}
     integrantes={g.integrantes}

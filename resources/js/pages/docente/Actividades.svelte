@@ -346,7 +346,7 @@
 {#snippet avance(a: Actividad)}
   {@const c = conteoEntregas(a)}
   {@const total = c.ok + c.pend + c.no}
-  {@const t = textosEntrega(a.tipo_actividad === 'SUMATIVA')}
+  {@const t = textosEntrega(a.tipo_actividad === 'SUMATIVA' || a.tipo_actividad === 'EXAMEN')}
   {#if !a.visible || total === 0}
     <span class="text-[13px] text-inst-ink-3">{a.visible ? 'Sin estudiantes asignados' : 'Aún no abre'}</span>
   {:else}
@@ -368,7 +368,8 @@
 {/snippet}
 
 {#snippet menu(a: Actividad)}
-  {@const sumativa = a.tipo_actividad === 'SUMATIVA'}
+  {@const esExamen = a.tipo_actividad === 'EXAMEN'}
+  {@const sumativa = a.tipo_actividad === 'SUMATIVA' || esExamen}
   <span class="relative inline-flex" data-menu-actividad>
     <button
       type="button"
@@ -390,7 +391,7 @@
             <ListChecks size={16} aria-hidden="true" />{a.tiene_rubrica ? 'Editar rúbrica' : 'Crear rúbrica'}
           </button>
         {/if}
-        {#if esTitular}
+        {#if esTitular && !esExamen}
           <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirCopiar(a)}><Copy size={16} aria-hidden="true" />Copiar a otro curso</button>
         {/if}
         {#if canEdit}
@@ -398,7 +399,7 @@
             {#if a.visible}<EyeOff size={16} aria-hidden="true" />Ocultar al estudiante{:else}<Eye size={16} aria-hidden="true" />Publicar al estudiante{/if}
           </button>
         {/if}
-        {#if canDelete}
+        {#if canDelete && !esExamen}
           <div class="my-1 border-t border-inst-linea" role="separator"></div>
           <button type="button" role="menuitem" class="{ITEM_MENU} text-inst-error" onclick={() => abrirEliminar(a)}><Trash2 size={16} aria-hidden="true" />Eliminar</button>
         {/if}
@@ -408,7 +409,11 @@
 {/snippet}
 
 {#snippet tipoChip(a: Actividad)}
-  <span class="{chip} {a.tipo_actividad === 'SUMATIVA' ? tono.accion : tono.info}">{a.tipo_actividad === 'SUMATIVA' ? 'Sumativa' : 'Formativa'}</span>
+  {#if a.tipo_actividad === 'EXAMEN'}
+    <span class="{chip} {tono.oro}">Examen</span>
+  {:else}
+    <span class="{chip} {a.tipo_actividad === 'SUMATIVA' ? tono.accion : tono.info}">{a.tipo_actividad === 'SUMATIVA' ? 'Sumativa' : 'Formativa'}</span>
+  {/if}
 {/snippet}
 
 <CursoDocenteLayout idCurso={curso.id_curso} seccion="actividades" nombre={curso.etiqueta ?? curso.nombre}>
@@ -469,6 +474,7 @@
           <option value="todos">Todos</option>
           <option value="SUMATIVA">Sumativa</option>
           <option value="FORMATIVA">Formativa</option>
+          <option value="EXAMEN">Examen</option>
         </select>
       </label>
       <label class="flex flex-[0_1_160px] flex-col gap-1 text-[13px] font-bold">
@@ -522,6 +528,9 @@
                 <span class="flex flex-col text-[13px]">
                   {#if a.tipo_actividad === 'SUMATIVA'}
                     <span>Pond. <strong>{a.ponderacion ? `${a.ponderacion} %` : '—'}</strong></span>
+                    <span>Prom. <strong>{a.promedio_nota != null ? formatNota(a.promedio_nota) : '—'}</strong></span>
+                  {:else if a.tipo_actividad === 'EXAMEN'}
+                    <span>Acta <strong>0 %</strong></span>
                     <span>Prom. <strong>{a.promedio_nota != null ? formatNota(a.promedio_nota) : '—'}</strong></span>
                   {:else}
                     <span class="text-inst-ink-3">Sin nota</span>
@@ -591,7 +600,7 @@
                   </span>
                   <span class="font-bold">{a.nombre}</span>
                   <span class="text-[13px] text-inst-ink-2">
-                    Cierra {cierreDe(a)}{#if a.tipo_actividad === 'SUMATIVA'} · ponderación {a.ponderacion ? `${a.ponderacion} %` : '—'} · promedio {a.promedio_nota != null ? formatNota(a.promedio_nota) : '—'}{/if}
+                    Cierra {cierreDe(a)}{#if a.tipo_actividad === 'SUMATIVA'} · ponderación {a.ponderacion ? `${a.ponderacion} %` : '—'} · promedio {a.promedio_nota != null ? formatNota(a.promedio_nota) : '—'}{:else if a.tipo_actividad === 'EXAMEN'} · examen de acta (0 %) · promedio {a.promedio_nota != null ? formatNota(a.promedio_nota) : '—'}{/if}
                   </span>
                   {@render avance(a)}
                   <button type="button" class="{btnSecundario} {chico} self-start" onclick={() => agendaDesdeResumen(a)}>

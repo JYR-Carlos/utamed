@@ -156,6 +156,7 @@
   };
 
   let formData = $state<Partial<Actividad>>({ ...valoresIniciales });
+  const editandoExamen = $derived(editingActividad?.tipo_actividad === 'EXAMEN');
 
   // Repuebla el formulario al abrir el modal (trackea isOpen y
   // editingActividad). Aquí formData/clientErrors solo se ESCRIBEN, nunca se
@@ -171,6 +172,7 @@
         formData = {
           ...editingActividad,
           fecha_limite: fechaFormato,
+          id_unidad: editingActividad.id_unidad ?? 0,
         };
       } else {
         formData = { ...valoresIniciales };
@@ -185,14 +187,25 @@
     if (!formData.id_componente || formData.id_componente === 0) {
       errs.id_componente = 'Debe seleccionar un componente';
     }
-    if (!formData.id_unidad || formData.id_unidad === 0) {
+    if (!editandoExamen && (!formData.id_unidad || formData.id_unidad === 0)) {
       errs.id_unidad = 'Debe seleccionar una unidad';
     }
     if (Object.keys(errs).length > 0) {
       clientErrors = errs;
       return;
     }
-    onSubmit(formData, enunciado);
+    const payload: Partial<Actividad> = editandoExamen
+      ? {
+          ...formData,
+          tipo_actividad: 'EXAMEN',
+          ponderacion: 0,
+          es_grupal: false,
+          max_integrantes: 1,
+          id_unidad: formData.id_unidad && formData.id_unidad !== 0 ? formData.id_unidad : null,
+          fecha_limite: formData.fecha_limite || null,
+        }
+      : formData;
+    onSubmit(payload, enunciado);
   }
 
   /** Clases base de los campos; el color del borde lo decide cada campo según error. */
@@ -218,6 +231,12 @@
     </div>
   {/if}
 
+  {#if editandoExamen}
+    <div class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+      Actividad especial de <strong>Examen</strong> del curso: su ponderación es fija (0 % en el promedio parcial), es individual y permanece asociada al componente oficial que genera acta.
+    </div>
+  {/if}
+
   <div class="mb-4">
     <label for="nombre" class="block font-medium text-gray-700 mb-2 text-sm"
       >Nombre de la Actividad *</label
@@ -240,11 +259,16 @@
     <select
       id="tipo_actividad"
       bind:value={formData.tipo_actividad}
-      class="{inputClass} border-gray-300"
+      disabled={editandoExamen}
+      class="{inputClass} border-gray-300 disabled:bg-gray-100 disabled:text-gray-600"
       required
     >
-      <option value="SUMATIVA">Sumativa</option>
-      <option value="FORMATIVA">Formativa</option>
+      {#if editandoExamen}
+        <option value="EXAMEN">Examen</option>
+      {:else}
+        <option value="SUMATIVA">Sumativa</option>
+        <option value="FORMATIVA">Formativa</option>
+      {/if}
     </select>
     {#if errors.tipo_actividad}<p class="mt-1 text-xs text-red-600">{errors.tipo_actividad}</p>{/if}
   </div>
@@ -252,14 +276,14 @@
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div class="mb-4">
       <label for="fecha_limite" class="block font-medium text-gray-700 mb-2 text-sm"
-        >Fecha Límite *</label
+        >Fecha Límite {editandoExamen ? '(opcional)' : '*'}</label
       >
       <input
         id="fecha_limite"
         type="date"
         bind:value={formData.fecha_limite}
         class="{inputClass} {errors.fecha_limite ? 'border-red-400' : 'border-gray-300'}"
-        required
+        required={!editandoExamen}
       />
       {#if errors.fecha_limite}<p class="mt-1 text-xs text-red-600">{errors.fecha_limite}</p>{/if}
     </div>
@@ -294,8 +318,9 @@
         type="number"
         min="0"
         max="100"
+        disabled={editandoExamen}
         bind:value={formData.ponderacion}
-        class="{inputClass} {errors.ponderacion ? 'border-red-400' : 'border-gray-300'}"
+        class="{inputClass} disabled:bg-gray-100 disabled:text-gray-600 {errors.ponderacion ? 'border-red-400' : 'border-gray-300'}"
         placeholder="Ej: 30"
         required
       />
@@ -345,7 +370,8 @@
       <select
         id="id_componente"
         bind:value={formData.id_componente}
-        class="{inputClass} {errors.id_componente || clientErrors.id_componente
+        disabled={editandoExamen}
+        class="{inputClass} disabled:bg-gray-100 disabled:text-gray-600 {errors.id_componente || clientErrors.id_componente
           ? 'border-red-400'
           : 'border-gray-300'}"
         required
@@ -367,16 +393,19 @@
     </div>
 
     <div class="mb-4">
-      <label for="id_unidad" class="block font-medium text-gray-700 mb-2 text-sm">Unidad *</label>
+      <label for="id_unidad" class="block font-medium text-gray-700 mb-2 text-sm">
+        Unidad {editandoExamen ? '(no aplica)' : '*'}
+      </label>
       <select
         id="id_unidad"
         bind:value={formData.id_unidad}
-        class="{inputClass} {errors.id_unidad || clientErrors.id_unidad
+        disabled={editandoExamen}
+        class="{inputClass} disabled:bg-gray-100 disabled:text-gray-600 {errors.id_unidad || clientErrors.id_unidad
           ? 'border-red-400'
           : 'border-gray-300'}"
-        required
+        required={!editandoExamen}
       >
-        <option value={0}>Seleccione una unidad</option>
+        <option value={0}>{editandoExamen ? 'Sin unidad (todo el curso)' : 'Seleccione una unidad'}</option>
         {#each unidades as unidad}
           <option value={unidad.id_unidad}>
             {unidad.nombre}
@@ -394,6 +423,7 @@
   <div class="mb-4 flex items-center gap-2">
     <Checkbox
       id="es_grupal"
+      disabled={editandoExamen}
       checked={Boolean(formData.es_grupal)}
       onCheckedChange={(v) => {
         // Grupal exige al menos 2 integrantes; volver a individual fuerza 1.

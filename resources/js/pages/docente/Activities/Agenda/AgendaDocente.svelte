@@ -72,6 +72,7 @@
     subtitulo: string;
     estado: EstadoEntrega;
     esSumativa: boolean;
+    esExamen?: boolean;
     esGrupal: boolean;
     /** Rótulo del grupo en las grupales («Grupo 2»). */
     nombreGrupo?: string;
@@ -98,6 +99,7 @@
     subtitulo,
     estado,
     esSumativa,
+    esExamen = false,
     esGrupal,
     nombreGrupo = '',
     integrantes = [],
@@ -177,10 +179,31 @@
     retroFormativa = '';
   }
 
-  // ── Evaluar · sumativa con la matriz ───────────────────────────────────────
+  // ── Evaluar · sumativa con la matriz (o nota directa en EXAMEN sin rúbrica) ──
   let seleccion = $state<Record<string, string>>({});
   let notaManual = $state<number | null>(null);
+  let notaDirecta = $state<number | null>(null);
   let retroSumativa = $state('');
+
+  const puedeGrabarDirecto = $derived(
+    esExamen &&
+      !rubrica &&
+      notaDirecta !== null &&
+      Number.isFinite(notaDirecta) &&
+      notaDirecta >= 1 &&
+      notaDirecta <= 7 &&
+      !guardando,
+  );
+
+  function grabarExamenSinRubrica() {
+    if (!puedeGrabarDirecto || notaDirecta === null) return;
+    onEnviar({
+      tipo: 'Evaluación',
+      mensaje: retroSumativa.trim(),
+      nota: Math.round(notaDirecta * 10) / 10,
+    });
+    retroSumativa = '';
+  }
 
   const matriz = $derived(matrizDe(rubrica, seleccion));
   const puntaje = $derived(matriz.obtenido);
@@ -202,6 +225,7 @@
   $effect.pre(() => {
     if (precargado) return;
     precargado = true;
+    notaDirecta = notaActual;
     for (const i of integrantes) {
       const d = Math.round((i.diferencia_decimas ?? 0) * 10);
       decimas[i.id_asignado_actividad] = d;
@@ -527,6 +551,55 @@
             >
               Guardar evaluación
             </button>
+          {:else if !rubrica && esExamen}
+            <div class="{aviso} {avisoTono.info} items-center">
+              <Info size={16} class="shrink-0 text-inst-info" aria-hidden="true" />
+              <span class="min-w-0 flex-1 text-[13px]">
+                El <strong>Examen</strong> no requiere rúbrica: ingresa la nota numérica (1,0 a 7,0) directamente.
+              </span>
+              {#if onCrearRubrica}
+                <button type="button" class="{btnSecundario} {chico}" onclick={onCrearRubrica}>Crear rúbrica (opcional)</button>
+              {/if}
+            </div>
+            <div class="{tarjeta} flex flex-wrap items-center gap-4 px-4 py-3">
+              <label class="flex flex-1 flex-col gap-0.5">
+                <span class={etiqueta}>Nota del examen (1,0 – 7,0)</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="7"
+                  step="0.1"
+                  value={notaDirecta ?? ''}
+                  oninput={(e) => {
+                    const v = (e.currentTarget as HTMLInputElement).valueAsNumber;
+                    notaDirecta = Number.isFinite(v) ? v : null;
+                  }}
+                  placeholder="—"
+                  class="w-24 border-0 bg-transparent p-0 font-inst-titulo text-[26px] leading-8 font-bold text-inst-ink focus:outline-2 focus:outline-inst-foco"
+                />
+              </label>
+              {#if notaDirecta !== null && Number.isFinite(notaDirecta)}
+                <span class="{chip} {notaDirecta >= 4 ? tono.ok : tono.error}">
+                  {notaDirecta >= 4 ? 'Aprobado (≥ 4,0)' : 'Bajo 4,0'}
+                </span>
+              {/if}
+            </div>
+            <label class="flex flex-col gap-1.5 font-bold">
+              Retroalimentación (opcional)
+              <textarea bind:value={retroSumativa} rows={3} maxlength={4000} class="{campo} resize-y font-normal"></textarea>
+            </label>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="text-[13px] text-inst-ink-2">
+                {#if notaActual !== null}
+                  Ya tiene nota {formatNota(notaActual)}; guardar la reemplaza.
+                {:else}
+                  Al guardar, {corto} pasa a «Calificado».
+                {/if}
+              </span>
+              <button type="button" class="{btnPrimario} ml-auto" disabled={!puedeGrabarDirecto} onclick={grabarExamenSinRubrica}>
+                <Save size={16} aria-hidden="true" />Guardar nota
+              </button>
+            </div>
           {:else if !rubrica}
             <div class="{aviso} {avisoTono.warn}">
               <span class="min-w-0 flex-1">

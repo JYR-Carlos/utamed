@@ -1,8 +1,8 @@
 export interface Actividad {
     id_actividad: number;
     nombre: string;
-    fecha_limite: string;
-    tipo_actividad: 'SUMATIVA' | 'FORMATIVA';
+    fecha_limite: string | null;
+    tipo_actividad: 'SUMATIVA' | 'FORMATIVA' | 'EXAMEN';
     tipo_entrega: string;
     es_grupal: boolean;
     max_integrantes: number;
@@ -11,7 +11,7 @@ export interface Actividad {
     exigencia?: number;
     nro_dias_adicionales_para_bloqueo?: number;
     id_componente?: number;
-    id_unidad?: number;
+    id_unidad?: number | null;
     componente?: { id_componente: number; tipo_componente?: { tipo: string } | null } | null;
     seccion?: { id_seccion?: number; tipo?: string } | null;
     unidad?: { id_unidad: number; nombre: string; num_unidad?: number } | null;

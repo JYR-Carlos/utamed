@@ -79,7 +79,7 @@
   });
 
   // ── Filas ───────────────────────────────────────────────────────────────────
-  const esSumativa = (a: ActividadCalif) => a.tipo_actividad === 'SUMATIVA';
+  const esSumativa = (a: ActividadCalif) => a.tipo_actividad === 'SUMATIVA' || a.tipo_actividad === 'EXAMEN';
   const pendientes = (a: ActividadCalif) => (esSumativa(a) ? a.por_calificar : a.por_revisar);
   const listas = (a: ActividadCalif) => (esSumativa(a) ? a.calificados : a.revisados);
 
@@ -159,7 +159,11 @@
 {/snippet}
 
 {#snippet tipo(a: ActividadCalif)}
-  <span class="{chip} {esSumativa(a) ? tono.accion : tono.oro}">{esSumativa(a) ? 'Sumativa' : 'Formativa'}</span>
+  {#if a.tipo_actividad === 'EXAMEN'}
+    <span class="{chip} {tono.oro}">Examen</span>
+  {:else}
+    <span class="{chip} {a.tipo_actividad === 'SUMATIVA' ? tono.accion : tono.info}">{a.tipo_actividad === 'SUMATIVA' ? 'Sumativa' : 'Formativa'}</span>
+  {/if}
 {/snippet}
 
 <DocenteLayout {breadcrumbs} {ceja} titulo="Calificaciones">
