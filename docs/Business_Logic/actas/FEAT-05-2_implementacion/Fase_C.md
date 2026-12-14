@@ -252,7 +252,7 @@ final class PreActaRecalculada
     ) {}
 }
 ```
-- **Regla de emisión:** evento de salida despachado por `RecalcularPreActaCursoJob` al concluir un recálculo efectivo (`! $resultado->omitidoPorCursoCerrado`). No tiene listeners de recálculo (evita ciclos infinitos). Queda disponible como punto de extensión para notificaciones futuras o broadcasting.
+- **Regla de emisión:** evento de salida despachado por `RecalcularPreActaCursoJob` al concluir un recálculo efectivo (`! $resultado->omitidoPorCursoCerrado`). No tiene listeners de recálculo (evita ciclos infinitos) y queda disponible como punto de extensión desacoplado en el dominio.
 
 ---
 

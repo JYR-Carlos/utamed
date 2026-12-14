@@ -9,14 +9,14 @@
 - [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Recálculo intermedio antes de `EXAMEN`:** ejecutar `CalculoActaCursoService::recalcularParaCurso($this, $actor)` entre la pasada de sumativas y la pasada de `EXAMEN` para que alumnos `INCOMPLETO` que pasen a `A_EXAMEN` (o con `RecalcularPreActaCursoJob` aún en cola) se rellenen en una sola ejecución, con su test.
 - [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Sumativas grupales sin grupo asignado:** definir e implementar criterio para alumnos `INSCRITO` sin fila en `integrante_grupo` dentro de actividades `es_grupal = true` (Opción A: crear grupo individual de respaldo con `1.0` y auditarlo; u Opción B: bloquear en pre-chequeo/UI exigiendo asignar grupos antes de rellenar).
 - [ ] **Lock PG durante I/O Oracle en `ActaEnvioService::enviar()`:** evaluar si se mantiene `lockForUpdate()` durante la llamada a `ActaExternaWriter::enviar()` (hasta `ORACLE_DB_TIMEOUT = 10s`) o se migra a `Cache::lock(...)` + transacción PostgreSQL corta.
-- [ ] **Regresión global:** ejecutar `php artisan test` completo fuera de `tests/Feature/Curso/` para descartar regresiones en otros módulos.
+- [ ] **Regresión global:** ejecutar `php artisan test` completo fuera de `tests/Feature/Curso/` (donde ya pasan 70 tests / 681 assertions) para descartar regresiones en otros módulos.
 - [ ] **Cron semanal (postergado):** implementar comando `actas:verificar-estado-externo` para sincronización masiva periódica contra Oracle.
 
 ---
 
 ## 2. Integración Externa (Oracle / Intranet)
 
-- [ ] **Adaptador físico `ActaExternaWriter`:** implementar la escritura real en las 5 tablas Oracle (FEAT-05 Sub-bloques 2–4) y reemplazar el binding `UnconfiguredActaExternaWriter` en `AppServiceProvider`.
+- [ ] **Adaptador físico `ActaExternaWriter`:** implementar la escritura real en las 5 tablas Oracle (`FEAT-05` Sub-bloques 2–4) y reemplazar el binding `UnconfiguredActaExternaWriter` en `AppServiceProvider`.
 - [ ] **Hook "Enviada a Registraduría":** confirmar con TI columna/tabla en Oracle y habilitar `ORACLE_ACTAS_REGISTRADURIA_ENABLED=true` con su estrategia (`column` o `table`).
 
 ---
@@ -39,9 +39,13 @@
 
 ---
 
-## 5. UI, Endpoints y Notificaciones de Pre-Actas (`§7`)
+## 5. UI y Endpoints de Pre-Actas (`§7`)
+
+> **Alcance de UI:** No se implementará bandeja de notificaciones persistentes (`notifications`); el feedback de operaciones y cola se resuelve inline/toast/sondeo en la vista del acta y monitor de cola.
 
 - [x] **Controladores y rutas HTTP de Actas (`FEAT-05.3`):** endpoints JSON-first expuestos en `ActaCursoController` (`/docente` y `/admin`, protegidos por `ActaPolicy`: `view`, `recalcular`, `rellenarMinimas`, `enviar`, `verificarEstadoExterno`) y monitor de cola en `ActaColaController` (`/admin/actas/cola`).
-- [ ] **Vista de Pre-Acta del curso:** tabla por estudiante (`PP`, `NP`, `nota_examen`, `examen_anulado`, `% asistencia`, `PF`, `situacion_acta`, pendientes), cabecera de estado, pre-chequeo en vivo (`validarPrecondiciones`), historial de envíos (`acta_envio`) y bitácora (`acta_evento_log`).
-- [ ] **Modales de acción y monitor de cola:** confirmación para *"Rellenar notas faltantes con 1.0"*, *"Enviar / Reenviar Acta a Intranet"*, botón *"Verificar firma en Intranet"* y modal *"Ver trabajos encolados"* (`jobs` / `failed_jobs`).
-- [ ] **Feedback y notificaciones:** manejo visual de `422` (`ActaNoEnviableException`), `503` (`OracleActaUnavailableException`) y `423` (`CursoCerradoException`), indicador de recálculo en cola y bandeja persistente en BD para `PreActaRecalculada` y `ActaFirmaExternaDetectada`.
+- [x] **UI Docente de Pre-Actas, Cierre y Emisión (`FEAT-05.4`):** acceso en `docente/Gestion.svelte` (vía `ActaPolicy::view`), negociación Inertia/JSON en `ActaCursoController::show()`, vista `docente/Acta.svelte` (cabecera, precondiciones, tabla filtrable de inscritos, historial `acta_envio`, bitácora `acta_evento_log`, sondeo de cola con `sondear()`), modales `ActaRellenarMinimasModal.svelte` / `ActaEnviarModal.svelte` y feedback visual de `200`/`202`/`422`/`423`/`503`/`500`.
+- [x] **Soporte de `EXAMEN` en UI Docente y enunciados:** chip/filtro/visualización de `EXAMEN` en `Actividades.svelte` y `Calificaciones.svelte`, edición de `EXAMEN` sin unidad obligatoria en `actividadForm.svelte`, evaluación numérica directa sin rúbrica en `AgendaDocente.svelte`, y soporte de `id_unidad = null` en `ActivityArchiveHandler` (`examen`). *(Queda pendiente ejecutar `php artisan actas:backfill-examenes` en entornos con cursos antiguos.)*
+- [ ] **UI Admin de Actas y Monitor de Cola (`FEAT-05.5`):** acceso desde cursos en Admin (`/admin/cursos/{curso}/acta` con aviso explícito de representación legal) y pantalla/modal para `/admin/actas/cola` (`jobs` y `failed_jobs` con reintentar/descartar y filtro `solo_actas`).
+- [ ] **Modo solo lectura en UI cuando el curso está `CERRADO` (`FEAT-05.5`):** banner informativo y deshabilitación/ocultamiento de acciones de escritura en las demás vistas del curso (Actividades, Evaluación, Rúbrica, Asistencia, Mensajería, Gestión, Admin) para evitar choques inesperados con HTTP `423`.
+- [ ] **Consistencia visual de `EXAMEN` en Estudiante (`FEAT-05.5`):** verificar y adaptar vistas de Estudiante (`student/Courses/`) para mostrar la actividad `EXAMEN` (cuando sea visible) con su etiqueta y calificación correctas.

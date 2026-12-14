@@ -1,7 +1,7 @@
 # Revisión Técnica: Cola/Workers, Backpressure y UI Planificada de Actas (`FEAT-05`)
 
-> **Estado:** Propuesta para evaluación posterior (secciones §1–§4, §7 y §8 no implementadas aún; §6 ya aplicado en la rama).  
-> **Ámbito:** Ejecución en segundo plano de `App\Jobs\Curso\RecalcularPreActaCursoJob`, precondiciones del worker en servidor, y diseño planificado de interfaz y notificaciones para pre-actas, cierre con `1.0`s, envío a Intranet y monitoreo de cola.
+> **Estado:** `§6` ya aplicado; `§7.1` (lado docente) y `§7.2` (feedback en UI docente) ya implementados en `FEAT-05.3` / `FEAT-05.4`. Quedan pendientes `§1–§4` (infraestructura/workers), la parte Admin/cierre de `§7.1` (`FEAT-05.5`) y `§8` (evaluación posterior de permisos). **Descartado:** bandeja de notificaciones persistentes (`notifications`).  
+> **Ámbito:** Ejecución en segundo plano de `App\Jobs\Curso\RecalcularPreActaCursoJob`, precondiciones del worker en servidor, y diseño de interfaz para pre-actas, cierre con `1.0`s, envío a Intranet y monitoreo de cola.
 
 ---
 
@@ -136,65 +136,52 @@ Implementar únicamente si en monitoreo de producción se detecta contención re
 
 ---
 
-## 7. UI Planificada de Pre-Actas, Cierre, Cola y Notificaciones (Por Definir e Implementar)
+## 7. UI de Pre-Actas, Cierre y Monitor de Cola
 
-> **Base backend ya disponible:** `ActaEnvioService::validarPrecondiciones($curso)`, `ActaEnvioService::enviar(...)`, `OracleActaStatusService::sincronizarEstadoExterno(...)`, `Curso::rellenarNotasFaltantesConMinima(...)`, eventos `PreActaRecalculada` / `ActaFirmaExternaDetectada`, tablas `jobs` / `failed_jobs` / `curso.acta` / `curso.acta_envio` / `curso.acta_evento_log`.
+> **Estado real:** La capa HTTP JSON-first (`FEAT-05.3`) y la **UI Docente** (`FEAT-05.4`: `Gestion.svelte` → `docente/Acta.svelte` + `ActaRellenarMinimasModal` + `ActaEnviarModal`) ya están implementadas. Quedan para `FEAT-05.5` la **UI Admin** (acta en representación y monitor de cola) y el apagado visual de mutaciones en el resto de vistas cuando el curso está `CERRADO`. **No se implementará** bandeja de notificaciones persistentes (`notifications`).
 
 ### 7.1. Botones y Ventanas de Acción (Docente Titular y Administrador)
 
-1. **Pestaña / Vista de Pre-Acta del Curso (Docente Titular y Admin):**
+1. **Pestaña / Vista de Pre-Acta del Curso (Docente ✅ en `FEAT-05.4` · Admin ⏳ en `FEAT-05.5`):**
    * Tabla por estudiante (`INSCRITO`): `PP`, `NP`, `nota_examen`, indicador de `examen_anulado` (con motivo), `% asistencia`, `PF`, `situacion_acta` (`INCOMPLETO`, `EXIMIDO`, `A_EXAMEN`, `APROBADO_EXAMEN`, `REPROBADO_*`) y contador de `notas_pendientes_count`.
    * Cabecera con estado actual del acta (`NO_ENVIADO`, `PREACTA_CALCULADA`, `ENVIADO`, `DESACTUALIZADO`, `FIRMADO_INTRANET`) y badge de bloqueo definitivo cuando `estado_interno === CERRADO` (deshabilita botones de escritura).
    * Pre-chequeo en vivo usando `ActaEnvioService::validarPrecondiciones($curso)` para mostrar si falta ponderación `100%`, notas sumativas, notas de examen o RUT titular válido.
-   * Historial colapsable / drawer de versiones enviadas (`curso.acta_envio`: `v1, v2...`, fecha, actor, `enviado_por_admin`) y bitácora (`curso.acta_evento_log`).
+   * Historial colapsable de versiones enviadas (`curso.acta_envio`: `v1, v2...`, fecha, actor, `enviado_por_admin`) y bitácora (`curso.acta_evento_log`).
 
-2. **Botón y Modal *"Rellenar notas faltantes con 1.0"* (Docente y Admin con confirmación *"¿Estás seguro?"*):**
+2. **Botón y Modal *"Rellenar notas faltantes con 1.0"* (Docente ✅ en `FEAT-05.4` · Admin ⏳ en `FEAT-05.5`):**
    * Disponible tanto para el **Docente titular** como para el **Admin** (actuando en representación de `titulares_firmantes_ids`).
    * Al pulsar, abre una ventana de confirmación (**"¿Estás seguro?"**) que detalla antes de confirmar:
      - Cuántas calificaciones sumativas visibles sin nota y cuántos estudiantes en `A_EXAMEN` sin nota de examen recibirán **`1.0`** (`nota_cierre_automatica = true`).
      - Aviso de trazabilidad: el cambio quedará en `agenda.historial_nota` y `curso.acta_evento_log` (indicando *"Ejecutado por Admin en representación de..."* cuando corresponda).
      - Recordatorio de que las notas rellenadas siguen siendo editables mientras el acta no se firme oficialmente en Intranet.
 
-3. **Botón y Modal *"Enviar / Reenviar Acta a Intranet"* (Docente y Admin con confirmación *"¿Estás seguro?"*):**
+3. **Botón y Modal *"Enviar / Reenviar Acta a Intranet"* (Docente ✅ en `FEAT-05.4` · Admin ⏳ en `FEAT-05.5`):**
    * Etiqueta contextual: *"Enviar Acta"* si `version_actual === 0`, o *"Reenviar Acta (vN+1)"* cuando `estado_acta === DESACTUALIZADO`.
    * Si `validarPrecondiciones()` devuelve `sugiere_relleno_minimas = true`, muestra el detalle de faltantes y un acceso directo al modal de *"Rellenar con 1.0"* (en vez de permitir un envío que fallará).
    * Ventana de confirmación (**"¿Estás seguro?"**) antes de emitir:
      - Resumen cuantitativo por situación final (eximidos, aprobados, reprobados por nota/inasistencia/examen).
-     - Titular principal (`rut_titular_principal` para `CBA_USUARIO` en Oracle) y lista completa de `titulares_firmantes_ids`, señalando explícitamente si un Admin envía **en representación**.
+     - Titular principal (`rut_titular_principal` para `CBA_ID`/`CBA_USUARIO` en Oracle) y lista completa de `titulares_firmantes_ids`, señalando explícitamente si un Admin envía **en representación**.
    * Botón complementario *"Verificar firma en Intranet"* (`OracleActaStatusService::sincronizarEstadoExterno`) para consultar en vivo si el acta ya fue cerrada externamente.
 
-4. **Botón y Ventana *"Ver trabajos encolados"* (Monitor de Cola):**
-   * Modal o panel accesible desde Administración (y/o indicador resumido en la vista del curso para el docente):
-     - Lista trabajos en `jobs` (`RecalcularPreActaCursoJob`, `ForgotPassword`, etc.) con cola (`default` / `low`), estado (`pendiente` vs `procesando` vía `reserved_at`), curso asociado, `attempts` y hora de encolado.
+4. **Botón y Ventana *"Ver trabajos encolados"* (Monitor de Cola — Endpoints ✅ en `FEAT-05.3` · UI Admin ⏳ en `FEAT-05.5`):**
+   * Modal o panel accesible desde Administración (`/admin/actas/cola`):
+     - Lista trabajos en `jobs` (`RecalcularPreActaCursoJob`, `ForgotPassword`, etc.) con filtro `solo_actas=1`/`0`, cola (`default` / `low`), estado (`pendiente` vs `procesando` vía `reserved_at`), curso asociado, `attempts` y hora de encolado.
      - Pestaña o bloque de `failed_jobs` mostrando errores al procesar y acción de reintentar/descartar para Admin.
 
 ---
 
-### 7.2. Notificaciones de Estado (Feedback de Envíos y Trabajos)
+### 7.2. Feedback Visual en Pantalla (Envíos y Trabajos en Cola — Docente ✅ en `FEAT-05.4`)
 
 1. **Envío exitoso (`ACTA_ENVIADA` / `ACTA_REENVIADA`):**
-   * Banner/toast de confirmación con número de versión (`v1`, `v2...`), `cba_id_oracle`, hora de envío y nota de representación si lo ejecutó un Admin.
+   * Toast/banner de confirmación con número de versión (`v1`, `v2...`), `cba_id_oracle`, hora de envío y nota de representación si lo ejecutó un Admin.
 2. **Errores al enviar:**
    * **`ActaNoEnviableException` (HTTP `422`):** alerta detallada con cada motivo de `errores` (componentes que no suman `100%`, lista/cantidad de sumativas o exámenes faltantes, falta de RUT válido) y botón rápido *"Rellenar faltantes con 1.0"* cuando `sugiere_relleno_minimas` sea `true`.
    * **`OracleActaUnavailableException` (HTTP `503`):** alerta clara de que Intranet/Oracle no respondió o excedió el timeout (`ORACLE_DB_TIMEOUT`), dejando constancia de que no se cerró el curso ni se perdió información local.
    * **`RECHAZADO_FIRMADA` / `CursoCerradoException` (HTTP `423`):** aviso de que el acta ya fue firmada oficialmente en Intranet, transición inmediata de la UI a modo solo lectura (`CERRADO`).
 3. **Errores al procesar en cola (`failed_jobs` / `RecalcularPreActaCursoJob::failed()`):**
-   * Alerta visible en el monitor de trabajos (y notificación al Admin/actor) indicando qué curso falló al recalcular, mensaje de error y botón para reintentar.
+   * Alerta visible en la cabecera de Pre-Acta (y en el monitor de trabajos Admin) indicando errores al recalcular y detalle del fallo.
 4. **Estado de trabajos en segundo plano:**
-   * Indicador en vivo en la cabecera de Pre-Acta (ej. *"Recalculando pre-acta en cola..."* mientras exista un registro pendiente/en curso para `preacta-curso-{$idCurso}` en `jobs` o lock activo en `cache_locks`).
-
----
-
-### 7.3. Notificaciones de Actualización (Asincronía e Intranet)
-
-1. **Bandeja / Centro de Notificaciones persistentes (BD, tabla `notifications` de Laravel):**
-   * **Actualizaciones tras revisión con Intranet / Oracle:**
-     - Al detectar firma oficial externa (`ActaFirmaExternaDetectada`): notifica a los docentes titulares y Admin responsables (*"El curso [Código - Nombre] fue cerrado definitivamente tras detectarse firma oficial en Intranet"*).
-     - Al sincronizar notas o nómina desde Intranet (o cuando un cambio externo/administrativo deja el acta `DESACTUALIZADO`): registra aviso indicando qué curso/nota o inscripción se actualizó tras la revisión de Intranet y si requiere reenvío del acta.
-   * **Finalización de recálculos en segundo plano (`PreActaRecalculada`):**
-     - Notificación por curso o consolidada para el actor cuando el worker termina lotes de cálculo: ej. *"Se terminaron de calcular las pre-actas de los siguientes cursos: [lista con código, nombre y estado resultante (`PREACTA_CALCULADA` / `DESACTUALIZADO`)]"*.
-2. **Mecanismo de entrega a la UI:**
-   * En primera instancia mediante **bandeja persistente en BD + recarga parcial Inertia / polling ligero** cuando existan trabajos pendientes para el usuario/curso (sin exigir infraestructura WebSocket desde el día 1; extensible a Laravel Reverb/Echo si se requiere tiempo real estricto).
+   * Indicador en vivo en la cabecera de Pre-Acta (*"Recalculando pre-acta en cola..."*) con sondeo ligero (`sondear()`) mientras exista un trabajo pendiente/en curso para el curso en `jobs`.
 
 ---
 
