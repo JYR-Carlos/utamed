@@ -25,8 +25,10 @@ use App\Services\CursoService;
 use App\Services\IntranetService;
 use App\Services\Student\RendimientoCursoEstudiante;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
 
@@ -396,4 +398,30 @@ it('backfill-examenes crea el EXAMEN de forma idempotente en cursos existentes s
         ->where('tipo_actividad', TipoActividad::EXAMEN->value)
         ->count();
     expect($total)->toBe(1);
+});
+
+it('permite subir enunciado al EXAMEN sin unidad asociada usando el segmento examen', function () {
+    Storage::fake(config('files.storage.disk', 'local_archives'));
+
+    $curso = crearCursoConServicio($this);
+    $examen = app(ExamenActividadService::class)->obtenerExamenDeCurso($curso);
+
+    expect($examen)->not->toBeNull()
+        ->and($examen->id_unidad)->toBeNull();
+
+    $archivo = UploadedFile::fake()->image('pauta-examen.png', 120, 120);
+
+    $this->actingAs($this->adminUser)
+        ->post(route('docente.cursos.actividades.enunciado.store', [$curso, $examen]), [
+            'archivo' => $archivo,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $examen->refresh();
+    $examen->load('archivo');
+
+    expect($examen->uuid_archivo_enunciado)->not->toBeNull()
+        ->and($examen->archivo)->not->toBeNull()
+        ->and($examen->archivo->ruta_fisica)->toContain('/examen/');
 });

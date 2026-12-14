@@ -41,6 +41,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(DatabaseTransactions::class);
 
@@ -599,4 +600,80 @@ test('Monitor de cola /admin/actas/cola filtra solo actas por defecto, admite so
     $this->actingAs($this->titularUser)
         ->getJson(route('admin.actas.cola.index'))
         ->assertRedirect(route('dashboard'));
+});
+
+test('Gestion docente expone resumen de acta segun ActaPolicy::view y oculta a quien solo tiene cursos:ver', function () {
+    // 1. Titular recibe la prop acta en docente/Gestion
+    $this->actingAs($this->titularUser)
+        ->get(route('docente.cursos.gestion', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('docente/Gestion')
+            ->where('curso.id_curso', (int) $this->curso->id_curso)
+            ->where('acta.estado_acta', EstadoActa::NO_ENVIADO->value)
+            ->where('acta.version_actual', 0)
+            ->where('acta.esta_cerrado', false)
+        );
+
+    // 2. Docente no firmante con cursos:editar tambien ve la tarjeta de acta en Gestion
+    $this->actingAs($this->noFirmanteUser)
+        ->get(route('docente.cursos.gestion', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('docente/Gestion')
+            ->where('acta.estado_acta', EstadoActa::NO_ENVIADO->value)
+        );
+
+    // 3. Docente que solo tiene cursos:ver entra a Gestion, pero recibe acta = null
+    $soloLecturaUser = actaHttpUsuario('14444444-4', 'aht_solo_ver', 'Lector');
+    Docente::firstOrCreate(
+        ['id_usuario' => $soloLecturaUser->id_usuario],
+        ['grado' => 'Lic.', 'titulo' => 'Licenciado', 'cargo' => 'Visitante']
+    );
+    actaHttpDarPermiso($soloLecturaUser, Permissions::CURSOS_VER, (int) $this->curso->id_contexto);
+
+    $this->actingAs($soloLecturaUser)
+        ->get(route('docente.cursos.gestion', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('docente/Gestion')
+            ->where('acta', null)
+        );
+});
+
+test('GET /docente/cursos/{curso}/acta renderiza Inertia docente/Acta en navegacion web y conserva JSON en getJson', function () {
+    actaHttpInscribir($this->curso, $this->estudiante);
+    actaHttpCrearSumativa100($this->curso, 6.2);
+
+    // 1. Visita web/Inertia -> componente docente/Acta con props completas
+    $this->actingAs($this->titularUser)
+        ->get(route('docente.cursos.acta.show', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('docente/Acta')
+            ->where('curso.id_curso', (int) $this->curso->id_curso)
+            ->has('curso.etiqueta')
+            ->has('precondiciones')
+            ->has('estudiantes', 1)
+            ->has('cola')
+            ->where('permisos.puede_enviar', true)
+        );
+
+    // 2. No firmante recibe vista docente/Acta en modo consulta (puede_enviar = false)
+    $this->actingAs($this->noFirmanteUser)
+        ->get(route('docente.cursos.acta.show', $this->curso))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('docente/Acta')
+            ->where('permisos.puede_recalcular', true)
+            ->where('permisos.puede_rellenar_minimas', false)
+            ->where('permisos.puede_enviar', false)
+        );
+
+    // 3. Peticion JSON pura (polling) sigue devolviendo JsonResponse
+    $this->actingAs($this->titularUser)
+        ->getJson(route('docente.cursos.acta.show', $this->curso))
+        ->assertOk()
+        ->assertJsonPath('curso.id_curso', (int) $this->curso->id_curso)
+        ->assertJsonPath('permisos.puede_enviar', true);
 });
