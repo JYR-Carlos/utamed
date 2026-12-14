@@ -41,7 +41,7 @@
 
 ## 5. UI, Endpoints y Notificaciones de Pre-Actas (`§7`)
 
-- [ ] **Controladores y rutas HTTP de Actas:** exponer endpoints protegidos por `ActaPolicy` (`view`, `recalcular`, `rellenarMinimas`, `enviar`, `verificarEstadoExterno`).
+- [x] **Controladores y rutas HTTP de Actas (`FEAT-05.3`):** endpoints JSON-first expuestos en `ActaCursoController` (`/docente` y `/admin`, protegidos por `ActaPolicy`: `view`, `recalcular`, `rellenarMinimas`, `enviar`, `verificarEstadoExterno`) y monitor de cola en `ActaColaController` (`/admin/actas/cola`).
 - [ ] **Vista de Pre-Acta del curso:** tabla por estudiante (`PP`, `NP`, `nota_examen`, `examen_anulado`, `% asistencia`, `PF`, `situacion_acta`, pendientes), cabecera de estado, pre-chequeo en vivo (`validarPrecondiciones`), historial de envíos (`acta_envio`) y bitácora (`acta_evento_log`).
 - [ ] **Modales de acción y monitor de cola:** confirmación para *"Rellenar notas faltantes con 1.0"*, *"Enviar / Reenviar Acta a Intranet"*, botón *"Verificar firma en Intranet"* y modal *"Ver trabajos encolados"* (`jobs` / `failed_jobs`).
 - [ ] **Feedback y notificaciones:** manejo visual de `422` (`ActaNoEnviableException`), `503` (`OracleActaUnavailableException`) y `423` (`CursoCerradoException`), indicador de recálculo en cola y bandeja persistente en BD para `PreActaRecalculada` y `ActaFirmaExternaDetectada`.
