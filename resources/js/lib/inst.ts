@@ -45,7 +45,7 @@ export const chip = 'inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs 
 export const tono = {
     ok: 'bg-inst-ok-s text-inst-ok',
     warn: 'bg-inst-warn-s text-inst-warn',
-    error: 'bg-inst-error-s text-inst-error',
+    error: 'bg-inst-error-s text-inst-error font-bold',
     info: 'bg-inst-info-s text-inst-info',
     off: 'bg-inst-off-s text-inst-ink-2',
     accion: 'bg-inst-accion-s text-inst-accion-t',
