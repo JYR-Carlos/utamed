@@ -191,7 +191,10 @@ final class SeccionesCurso
                 'equipo' => $equipo,
                 'ayudantes' => $equipo || ($idDocente !== null
                     && app(AyudantesCurso::class)->alcance($curso, (int) $idDocente)['contextos'] !== []),
-                'delegacion' => $this->validator->hasAnyDelegableInCourse($user, $curso, CoursePermissionGraph::delegableSlugs()),
+                // En un curso cerrado no se delega: `curso.abierto` rechazaría
+                // el envío, así que la tarjeta no se ofrece.
+                'delegacion' => !$curso->estaCerrado()
+                    && $this->validator->hasAnyDelegableInCourse($user, $curso, CoursePermissionGraph::delegableSlugs()),
                 'grupos' => self::tiene($this->todos($slugs), self::GRUPOS),
                 'syllabus' => self::tiene($slugs['curso'], self::ESCRIBIR_PROGRAMA),
             ];
