@@ -276,8 +276,10 @@ class BaseCursosSeeder extends Seeder
                                         'nombre' => $nombreAsignatura . " ({$pastCalYear}-{$pastCalSem})",
                                         'fecha_inicio' => $fechaInicioPasada,
                                         'fecha_fin' => $fechaFinPasada,
-                                        'estado_interno' => 'cerrado',
-                                        'estado_acta' => 'enviada',
+                                        // Nace abierto y se cierra al final: cerrado, el
+                                        // candado de los modelos (BloqueablePorCursoCerrado)
+                                        // le rechaza componentes e inscripciones.
+                                        'estado_interno' => 'activo',
                                         'es_colegiado' => false,
                                         'id_docente_titular' => $docente->id_docente,
                                     ]
@@ -290,6 +292,11 @@ class BaseCursosSeeder extends Seeder
                                 }
 
                                 $this->asignarRolDocenteTitular($cursoPasado, $docente);
+
+                                // Un curso ya cerrado (de una corrida anterior) no recibe inscripciones.
+                                if ($cursoPasado->estaCerrado()) {
+                                    continue;
+                                }
 
                                 // Inscribir a los 10 estudiantes con notas históricas (mayoría APROBADO, algunos REPROBADO)
                                 foreach ($estudiantesBolsa as $estudiante) {
@@ -317,6 +324,8 @@ class BaseCursosSeeder extends Seeder
                                         $this->inscripcionesCreadas++;
                                     }
                                 }
+
+                                $cursoPasado->update(['estado_interno' => 'cerrado', 'estado_acta' => 'enviada']);
                             }
                         }
                     }
