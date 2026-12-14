@@ -11,6 +11,7 @@ use App\Models\Curso\Acta;
 use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Curso\TipoComponente;
+use App\Models\External\RegCabActa;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
@@ -34,51 +35,45 @@ class OracleActaExternaChecker implements ActaExternaStatusChecker
             return EstadoActaExterna::noEncontrada();
         }
 
-        $connectionName = (string) config('services.intranet_actas.connection', 'oracle');
-        $tabla = $this->validarIdentificadorSql(
-            (string) config('services.intranet_actas.tabla_cabecera', 'REGISTRADURIA.REG_CAB_ACTA'),
-            'tabla_cabecera',
-        );
+        $modeloCabecera = new RegCabActa();
+        $connectionName = $modeloCabecera->getConnectionName();
+        $tabla = $modeloCabecera->getTable();
 
         try {
-            $connection = DB::connection($connectionName);
-            $row = null;
+            /** @var RegCabActa|null $cabeceraModel */
+            $cabeceraModel = $cbaIdOracle !== null
+                ? RegCabActa::query()->find($cbaIdOracle)
+                : null;
 
-            if ($cbaIdOracle !== null) {
-                $row = $connection->table($tabla)
-                    ->where('CBA_ID', $cbaIdOracle)
-                    ->first();
-            }
+            if ($cabeceraModel === null && $curCodigoOracle !== null) {
+                $colCierre = $modeloCabecera->getConnection()->getQueryGrammar()->wrap('CBA_FECHA_CIERRE');
 
-            if ($row === null && $curCodigoOracle !== null) {
-                $row = $connection->table($tabla)
+                $cabeceraModel = RegCabActa::query()
                     ->where('CUR_CODIGO', $curCodigoOracle)
-                    ->orderByRaw('CASE WHEN CBA_FECHA_CIERRE IS NOT NULL THEN 0 ELSE 1 END ASC')
+                    ->orderByRaw("CASE WHEN {$colCierre} IS NOT NULL THEN 0 ELSE 1 END ASC")
                     ->orderByDesc('CBA_ID')
                     ->first();
             }
 
-            if ($row === null) {
+            if ($cabeceraModel === null) {
                 return EstadoActaExterna::noEncontrada(
                     curCodigoOracle: $curCodigoOracle,
                     cbaIdOracle: $cbaIdOracle,
                 );
             }
 
-            // yajra/laravel-oci8 usa PDO::CASE_LOWER por defecto; normalizamos a MAYÚSCULAS.
-            $cabecera = array_change_key_case((array) $row, CASE_UPPER);
+            $cabecera = $cabeceraModel->toSnapshotArray();
 
-            $cbaIdResuelto = $this->toNullableInt($cabecera['CBA_ID'] ?? null) ?? $cbaIdOracle;
-            $curCodigoResuelto = $this->toNullableInt($cabecera['CUR_CODIGO'] ?? null) ?? $curCodigoOracle;
+            $cbaIdResuelto = $cabeceraModel->CBA_ID !== null ? (int) $cabeceraModel->CBA_ID : $cbaIdOracle;
+            $curCodigoResuelto = $cabeceraModel->CUR_CODIGO !== null ? (int) $cabeceraModel->CUR_CODIGO : $curCodigoOracle;
 
-            $rawFechaCierre = $cabecera['CBA_FECHA_CIERRE'] ?? null;
-            $firmadaEnIntranet = $this->tieneValorNoVacio($rawFechaCierre);
+            $firmadaEnIntranet = $cabeceraModel->estaCerrada();
             $fechaFirmaExterna = $firmadaEnIntranet
-                ? $this->parsearFechaOracle($rawFechaCierre, 'CBA_FECHA_CIERRE', (int) $curso->id_curso)
+                ? $this->parsearFechaOracle($cabeceraModel->CBA_FECHA_CIERRE, 'CBA_FECHA_CIERRE', (int) $curso->id_curso)
                 : null;
 
             $registraduria = $this->evaluarEnvioARegistraduria(
-                $connection,
+                $modeloCabecera->getConnection(),
                 $cabecera,
                 $cbaIdResuelto,
                 $curCodigoResuelto,
@@ -97,14 +92,14 @@ class OracleActaExternaChecker implements ActaExternaStatusChecker
             );
         } catch (Throwable $e) {
             Log::error('[OracleActaExternaChecker] Error consultando estado de acta en Oracle', [
-                'id_curso' => $curso->id_curso,
-                'cba_id_oracle' => $cbaIdOracle,
+                'id_curso'          => $curso->id_curso,
+                'cba_id_oracle'     => $cbaIdOracle,
                 'cur_codigo_oracle' => $curCodigoOracle,
-                'connection' => $connectionName,
-                'tabla' => $tabla,
-                'exception_class' => $e::class,
-                'code' => $e->getCode(),
-                'message' => $e->getMessage(),
+                'connection'        => $connectionName,
+                'tabla'             => $tabla,
+                'exception_class'   => $e::class,
+                'code'              => $e->getCode(),
+                'message'           => $e->getMessage(),
             ]);
 
             throw new OracleActaUnavailableException(
@@ -117,7 +112,7 @@ class OracleActaExternaChecker implements ActaExternaStatusChecker
     }
 
     /**
-     * Hook configurable para la condición "Enviada a Registraduría".
+     * Hook configurable para la condición "Enviada a Registraduría" (deshabilitado por defecto).
      *
      * @param array<string, mixed> $cabecera
      * @return array{enviada: bool, fecha: ?CarbonInterface}
@@ -163,7 +158,7 @@ class OracleActaExternaChecker implements ActaExternaStatusChecker
             if ($this->tieneValorNoVacio($valorFecha)) {
                 return [
                     'enviada' => true,
-                    'fecha' => $this->parsearFechaOracle($valorFecha, $colFechaKey, $idCurso),
+                    'fecha'   => $this->parsearFechaOracle($valorFecha, $colFechaKey, $idCurso),
                 ];
             }
         }
@@ -285,15 +280,6 @@ class OracleActaExternaChecker implements ActaExternaStatusChecker
         return true;
     }
 
-    private function toNullableInt(mixed $valor): ?int
-    {
-        if (! $this->tieneValorNoVacio($valor)) {
-            return null;
-        }
-
-        return (int) $valor;
-    }
-
     private function parsearFechaOracle(mixed $valor, string $columna, int $idCurso): ?CarbonInterface
     {
         if ($valor instanceof CarbonInterface) {
@@ -314,9 +300,9 @@ class OracleActaExternaChecker implements ActaExternaStatusChecker
         } catch (Throwable $e) {
             Log::warning('[OracleActaExternaChecker] No se pudo parsear fecha Oracle; se conserva el estado de cierre.', [
                 'id_curso' => $idCurso,
-                'columna' => $columna,
-                'valor' => $texto,
-                'error' => $e->getMessage(),
+                'columna'  => $columna,
+                'valor'    => $texto,
+                'error'    => $e->getMessage(),
             ]);
 
             return null;

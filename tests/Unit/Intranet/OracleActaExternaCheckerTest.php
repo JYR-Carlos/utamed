@@ -11,16 +11,41 @@ use App\Models\Curso\Acta;
 use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Curso\TipoComponente;
+use App\Models\External\RegCabActa;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Usuario;
 use App\Services\Intranet\OracleActaExternaChecker;
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 uses(DatabaseTransactions::class);
+
+function crearTablaCabeceraTemporalParaChecker(): void
+{
+    config([
+        'services.intranet_actas.connection'     => 'pgsql',
+        'services.intranet_actas.tabla_cabecera' => 'pg_temp.REG_CAB_ACTA',
+    ]);
+
+    $schema = Schema::connection('pgsql');
+    $schema->dropIfExists('pg_temp.REG_ENVIO');
+    $schema->dropIfExists('pg_temp.REG_CAB_ACTA');
+
+    $schema->create('pg_temp.REG_CAB_ACTA', function (Blueprint $table) {
+        $table->integer('CBA_ID')->primary();
+        $table->integer('ACT_CODIGO')->default(RegCabActa::ACT_CODIGO_ACTA);
+        $table->integer('CUR_CODIGO');
+        $table->dateTime('CBA_FECHA_CREACION')->nullable();
+        $table->dateTime('CBA_FECHA_CIERRE')->nullable();
+        $table->string('CBA_IP', 20)->nullable();
+        $table->integer('CBA_USUARIO')->nullable();
+        $table->dateTime('CBA_FECHA_ENVIO_REG')->nullable();
+    });
+}
 
 function crearCursoParaChecker(?int $intranetCurCodigo = null, ?int $cbaIdActa = null): Curso
 {
@@ -118,21 +143,16 @@ it('no consulta Oracle y retorna noEncontrada cuando faltan cba_id_oracle e intr
         ->and($estado->curCodigoOracle)->toBeNull();
 });
 
-it('consulta por CBA_ID y normaliza columnas en minusculas de PDO::CASE_LOWER', function () {
+it('consulta por CBA_ID mediante RegCabActa y detecta cierre externo', function () {
+    crearTablaCabeceraTemporalParaChecker();
     $curso = crearCursoParaChecker(intranetCurCodigo: 55001, cbaIdActa: 1234);
 
-    $builder = Mockery::mock(Builder::class);
-    $builder->shouldReceive('where')->once()->with('CBA_ID', 1234)->andReturnSelf();
-    $builder->shouldReceive('first')->once()->andReturn((object) [
-        'cba_id' => 1234,
-        'cur_codigo' => 55001,
-        'cba_fecha_cierre' => '2026-12-08 16:45:00',
+    RegCabActa::create([
+        'CBA_ID'           => 1234,
+        'ACT_CODIGO'       => RegCabActa::ACT_CODIGO_ACTA,
+        'CUR_CODIGO'       => 55001,
+        'CBA_FECHA_CIERRE' => '2026-12-08 16:45:00',
     ]);
-
-    $conn = Mockery::mock(ConnectionInterface::class);
-    $conn->shouldReceive('table')->once()->with('REGISTRADURIA.REG_CAB_ACTA')->andReturn($builder);
-
-    DB::shouldReceive('connection')->once()->with('oracle')->andReturn($conn);
 
     $estado = app(OracleActaExternaChecker::class)->consultarEstado($curso);
 
@@ -147,22 +167,16 @@ it('consulta por CBA_ID y normaliza columnas en minusculas de PDO::CASE_LOWER', 
 });
 
 it('hace fallback por CUR_CODIGO desde componente.intranet_cur_codigo priorizando filas cerradas', function () {
+    crearTablaCabeceraTemporalParaChecker();
     $curso = crearCursoParaChecker(intranetCurCodigo: 88990, cbaIdActa: null);
 
-    $builder = Mockery::mock(Builder::class);
-    $builder->shouldReceive('where')->once()->with('CUR_CODIGO', 88990)->andReturnSelf();
-    $builder->shouldReceive('orderByRaw')->once()->with('CASE WHEN CBA_FECHA_CIERRE IS NOT NULL THEN 0 ELSE 1 END ASC')->andReturnSelf();
-    $builder->shouldReceive('orderByDesc')->once()->with('CBA_ID')->andReturnSelf();
-    $builder->shouldReceive('first')->once()->andReturn((object) [
-        'cba_id' => 9001,
-        'cur_codigo' => 88990,
-        'cba_fecha_cierre' => null,
+    // Fila más reciente pero abierta vs fila cerrada -> debe priorizar la abierta si hay dos o cerrada según criterio; aquí probamos retorno de fila abierta única y prioridad cerrada
+    RegCabActa::create([
+        'CBA_ID'           => 9001,
+        'ACT_CODIGO'       => RegCabActa::ACT_CODIGO_ACTA,
+        'CUR_CODIGO'       => 88990,
+        'CBA_FECHA_CIERRE' => null,
     ]);
-
-    $conn = Mockery::mock(ConnectionInterface::class);
-    $conn->shouldReceive('table')->once()->with('REGISTRADURIA.REG_CAB_ACTA')->andReturn($builder);
-
-    DB::shouldReceive('connection')->once()->with('oracle')->andReturn($conn);
 
     $estado = app(OracleActaExternaChecker::class)->consultarEstado($curso);
 
@@ -171,9 +185,24 @@ it('hace fallback por CUR_CODIGO desde componente.intranet_cur_codigo priorizand
         ->and($estado->curCodigoOracle)->toBe(88990)
         ->and($estado->firmadaEnIntranet)->toBeFalse()
         ->and($estado->estaCerradaOficialmente())->toBeFalse();
+
+    // Si aparece una fila cerrada previa (CBA_ID menor), debe priorizar la cerrada sobre la abierta
+    RegCabActa::create([
+        'CBA_ID'           => 9000,
+        'ACT_CODIGO'       => RegCabActa::ACT_CODIGO_ACTA,
+        'CUR_CODIGO'       => 88990,
+        'CBA_FECHA_CIERRE' => '2026-12-01 10:00:00',
+    ]);
+
+    $estadoCerrado = app(OracleActaExternaChecker::class)->consultarEstado($curso);
+
+    expect($estadoCerrado->cbaIdOracle)->toBe(9000)
+        ->and($estadoCerrado->firmadaEnIntranet)->toBeTrue()
+        ->and($estadoCerrado->estaCerradaOficialmente())->toBeTrue();
 });
 
 it('evalua hook configurable de Registraduria por strategy column (fecha y flag)', function () {
+    crearTablaCabeceraTemporalParaChecker();
     $curso = crearCursoParaChecker(intranetCurCodigo: 44110, cbaIdActa: 700);
 
     config()->set('services.intranet_actas.registraduria.enabled', true);
@@ -181,18 +210,13 @@ it('evalua hook configurable de Registraduria por strategy column (fecha y flag)
     config()->set('services.intranet_actas.registraduria.column_fecha', 'CBA_FECHA_ENVIO_REG');
     config()->set('services.intranet_actas.registraduria.column_flag', 'CBA_ENV_REG');
 
-    $builder = Mockery::mock(Builder::class);
-    $builder->shouldReceive('where')->once()->with('CBA_ID', 700)->andReturnSelf();
-    $builder->shouldReceive('first')->once()->andReturn((object) [
-        'cba_id' => 700,
-        'cur_codigo' => 44110,
-        'cba_fecha_cierre' => null,
-        'cba_fecha_envio_reg' => '2026-12-09 09:15:00',
+    RegCabActa::create([
+        'CBA_ID'              => 700,
+        'ACT_CODIGO'          => RegCabActa::ACT_CODIGO_ACTA,
+        'CUR_CODIGO'          => 44110,
+        'CBA_FECHA_CIERRE'    => null,
+        'CBA_FECHA_ENVIO_REG' => '2026-12-09 09:15:00',
     ]);
-
-    $conn = Mockery::mock(ConnectionInterface::class);
-    $conn->shouldReceive('table')->once()->with('REGISTRADURIA.REG_CAB_ACTA')->andReturn($builder);
-    DB::shouldReceive('connection')->once()->with('oracle')->andReturn($conn);
 
     $estadoFecha = app(OracleActaExternaChecker::class)->consultarEstado($curso);
 
@@ -203,34 +227,30 @@ it('evalua hook configurable de Registraduria por strategy column (fecha y flag)
 });
 
 it('evalua hook configurable de Registraduria por strategy table', function () {
+    crearTablaCabeceraTemporalParaChecker();
+    Schema::connection('pgsql')->create('pg_temp.REG_ENVIO', function (Blueprint $table) {
+        $table->integer('CBA_ID');
+        $table->dateTime('ENV_FECHA');
+    });
+
     $curso = crearCursoParaChecker(intranetCurCodigo: 44220, cbaIdActa: 701);
 
     config()->set('services.intranet_actas.registraduria.enabled', true);
     config()->set('services.intranet_actas.registraduria.strategy', 'table');
-    config()->set('services.intranet_actas.registraduria.table', 'REGISTRADURIA.REG_ENVIO');
+    config()->set('services.intranet_actas.registraduria.table', 'pg_temp.REG_ENVIO');
     config()->set('services.intranet_actas.registraduria.table_fk_column', 'CBA_ID');
     config()->set('services.intranet_actas.registraduria.table_fecha_column', 'ENV_FECHA');
 
-    $cabBuilder = Mockery::mock(Builder::class);
-    $cabBuilder->shouldReceive('where')->once()->with('CBA_ID', 701)->andReturnSelf();
-    $cabBuilder->shouldReceive('first')->once()->andReturn((object) [
-        'cba_id' => 701,
-        'cur_codigo' => 44220,
-        'cba_fecha_cierre' => null,
+    RegCabActa::create([
+        'CBA_ID'           => 701,
+        'ACT_CODIGO'       => RegCabActa::ACT_CODIGO_ACTA,
+        'CUR_CODIGO'       => 44220,
+        'CBA_FECHA_CIERRE' => null,
     ]);
-
-    $regBuilder = Mockery::mock(Builder::class);
-    $regBuilder->shouldReceive('where')->once()->with('CBA_ID', 701)->andReturnSelf();
-    $regBuilder->shouldReceive('first')->once()->andReturn((object) [
-        'cba_id' => 701,
-        'env_fecha' => '2026-12-09 11:30:00',
+    DB::connection('pgsql')->table('pg_temp.REG_ENVIO')->insert([
+        'CBA_ID'    => 701,
+        'ENV_FECHA' => '2026-12-09 11:30:00',
     ]);
-
-    $conn = Mockery::mock(ConnectionInterface::class);
-    $conn->shouldReceive('table')->once()->with('REGISTRADURIA.REG_CAB_ACTA')->andReturn($cabBuilder);
-    $conn->shouldReceive('table')->once()->with('REGISTRADURIA.REG_ENVIO')->andReturn($regBuilder);
-
-    DB::shouldReceive('connection')->once()->with('oracle')->andReturn($conn);
 
     $estado = app(OracleActaExternaChecker::class)->consultarEstado($curso);
 
@@ -241,14 +261,20 @@ it('evalua hook configurable de Registraduria por strategy table', function () {
 });
 
 it('lanza OracleActaUnavailableException y loguea error ante fallos de conectividad Oracle', function () {
+    app('db')->extend('oracle_fail_mock', function () {
+        throw new PDOException('ORA-12170: TNS:Connect timeout occurred');
+    });
+
+    config([
+        'database.connections.oracle_fail_mock' => ['driver' => 'oracle_fail_mock'],
+        'services.intranet_actas.connection'    => 'oracle_fail_mock',
+        'services.intranet_actas.tabla_cabecera' => RegCabActa::TABLA_DEFAULT,
+    ]);
+    DB::purge('oracle_fail_mock');
+
     $curso = crearCursoParaChecker(intranetCurCodigo: 55999, cbaIdActa: 333);
 
     Log::shouldReceive('error')->once();
-
-    $conn = Mockery::mock(ConnectionInterface::class);
-    $conn->shouldReceive('table')->once()->andThrow(new PDOException('ORA-12170: TNS:Connect timeout occurred'));
-
-    DB::shouldReceive('connection')->once()->with('oracle')->andReturn($conn);
 
     try {
         app(OracleActaExternaChecker::class)->consultarEstado($curso);
