@@ -83,6 +83,8 @@ class ProgramaController extends Controller
         return Inertia::render('admin/Programas_New', [
             'cursoId' => $curso->id_curso,
             'cursoNombre' => $curso->nombre,
+            'estaCerrado' => $curso->estaCerrado(),
+            'fechaCierre' => $curso->fecha_cierre?->toIso8601String(),
             'programas' => $programas,
             'userRole' => Auth::user()->rol ?? 'usuario',
             'userId' => Auth::id(),
@@ -612,6 +614,7 @@ class ProgramaController extends Controller
                 'fecha_aprobacion' => $p->fecha_aprobacion,
                 'fecha_publicacion' => $p->fecha_publicacion ?? null,
                 'completud' => $p->getCompletenessPercentage(),
+                'esta_cerrado' => (bool) $p->curso?->estaCerrado(),
             ];
         });
 
@@ -737,6 +740,8 @@ class ProgramaController extends Controller
                 'carrera'                       => $c->asignacionPlan?->plan?->carrera?->nombre ?? 'N/A',
                 'fecha_limite_entrega_basico'   => $c->fecha_limite_entrega_basico?->toIso8601String(),
                 'fecha_limite_entrega_syllabus' => $c->fecha_limite_entrega_syllabus?->toIso8601String(),
+                'esta_cerrado'                  => $c->estaCerrado(),
+                'fecha_cierre'                  => $c->fecha_cierre?->toIso8601String(),
                 'total_actividades'             => $totalActividades,
                 'programa' => $programa ? [
                     'id_programa'      => $programa->id_programa,

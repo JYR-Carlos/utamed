@@ -52,6 +52,7 @@
   let openMenuId = $state<number | null>(null);
   let menuPos = $state({ x: 0, y: 0 });
   let rosterSearch = $state('');
+  const estaCerrado = $derived(Boolean(selectedCurso?.esta_cerrado));
 
   const inscritoCount = $derived(
     roster.filter(
@@ -109,15 +110,17 @@
     openMenuId = inscripcionId;
   }
 
-  const columns = [
+  const columns = $derived([
     { key: 'estudiante', label: 'Estudiante' },
     { key: 'ins_id', label: 'Cód. Inscripción' },
     { key: 'inscripcion', label: 'Inscripción' },
     { key: 'intento', label: 'Intento', class: 'text-center' },
     { key: 'promedio', label: 'Promedio', class: 'text-center' },
     { key: 'estado', label: 'Estado' },
-    { key: 'acciones', label: '', sortable: false, class: 'text-right w-1 whitespace-nowrap' },
-  ];
+    ...(!estaCerrado
+      ? [{ key: 'acciones', label: '', sortable: false, class: 'text-right w-1 whitespace-nowrap' }]
+      : []),
+  ]);
 
 /**
  * ===============================================
@@ -243,25 +246,27 @@
         CSV
       </a>
 
-      <button
-        onclick={onAddStudents}
-        class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-blue-700 active:bg-blue-800 transition-colors"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+      {#if !estaCerrado}
+        <button
+          onclick={onAddStudents}
+          class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-blue-700 active:bg-blue-800 transition-colors"
         >
-          <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-        Agregar Estudiantes
-      </button>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          Agregar Estudiantes
+        </button>
+      {/if}
     </div>
   </div>
 
@@ -327,14 +332,18 @@
       </div>
       <div>
         <p class="text-gray-600 font-medium text-sm">Sin estudiantes inscritos</p>
-        <p class="text-gray-400 text-sm mt-0.5">Agrega el primer estudiante a este curso.</p>
+        <p class="text-gray-400 text-sm mt-0.5">
+          {estaCerrado ? 'Este curso cerró sin estudiantes inscritos.' : 'Agrega el primer estudiante a este curso.'}
+        </p>
       </div>
-      <button
-        onclick={onAddStudents}
-        class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-blue-700 transition-colors"
-      >
-        + Agregar Estudiantes
-      </button>
+      {#if !estaCerrado}
+        <button
+          onclick={onAddStudents}
+          class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-blue-700 transition-colors"
+        >
+          + Agregar Estudiantes
+        </button>
+      {/if}
     </div>
   {:else}
     <DataTable
@@ -402,7 +411,7 @@
             <span class="text-gray-300 text-sm">—</span>
           {/if}
         {:else if column.key === 'estado'}
-          {#if transitions.length > 0}
+          {#if !estaCerrado && transitions.length > 0}
             <button
               type="button"
               title="Cambiar el estado de esta inscripción"
@@ -435,7 +444,7 @@
               {cfg.label}
             </span>
           {/if}
-        {:else if column.key === 'acciones'}
+        {:else if column.key === 'acciones' && !estaCerrado}
           <button
             type="button"
             class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"

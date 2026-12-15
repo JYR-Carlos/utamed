@@ -69,7 +69,7 @@ class UserCoursesService
     {
         $cursos = Curso::where('id_docente_titular', $docente->id_docente)
             ->where('es_plantilla', false)
-            ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
+            ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan', 'estado_interno', 'estado_acta', 'fecha_cierre')
             ->with(['asignacionPlan.plan.carrera', 'asignacionPlan.asignatura'])
             ->get();
 
@@ -88,6 +88,8 @@ class UserCoursesService
                 'semestre_real'  => $curso->semestre_real,
                 'carrera_nombre' => $curso->asignacionPlan?->plan?->carrera?->nombre ?? 'N/A',
                 'tiene_programa' => $conPrograma->contains($curso->id_curso),
+                'esta_cerrado'   => $curso->estaCerrado(),
+                'fecha_cierre'   => $curso->fecha_cierre?->toIso8601String(),
                 'permisos'       => $permisosPorCurso[$curso->id_curso] ?? [],
             ])
             ->values()
@@ -122,7 +124,7 @@ class UserCoursesService
             'componentes.inscripcionComponentes',
             fn($q) => $q->where('id_estudiante', $estudiante->id_estudiante)
         )
-            ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
+            ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan', 'estado_interno', 'estado_acta', 'fecha_cierre')
             ->with('asignacionPlan.asignatura')
             ->get();
 
@@ -140,6 +142,8 @@ class UserCoursesService
                 'agno_real'      => $curso->agno_real,
                 'semestre_real'  => $curso->semestre_real,
                 'tiene_programa' => $conPrograma->contains($curso->id_curso),
+                'esta_cerrado'   => $curso->estaCerrado(),
+                'fecha_cierre'   => $curso->fecha_cierre?->toIso8601String(),
                 'permisos'       => $permisosPorCurso[$curso->id_curso] ?? [],
             ])
             ->values()
@@ -176,7 +180,7 @@ class UserCoursesService
 
         $cursos = Curso::whereIn('id_contexto', $contextoIds)
             ->where('es_plantilla', false)
-            ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan')
+            ->select('id_curso', 'nombre', 'cod_curso', 'id_contexto', 'agno_real', 'semestre_real', 'letra_grupo', 'id_asignacion_plan', 'estado_interno', 'estado_acta', 'fecha_cierre')
             ->with('asignacionPlan.asignatura')
             ->get()
             ->unique('id_curso');
@@ -195,6 +199,8 @@ class UserCoursesService
                 'agno_real'      => $curso->agno_real,
                 'semestre_real'  => $curso->semestre_real,
                 'tiene_programa' => $conPrograma->contains($curso->id_curso),
+                'esta_cerrado'   => $curso->estaCerrado(),
+                'fecha_cierre'   => $curso->fecha_cierre?->toIso8601String(),
                 'permisos'       => $permisosPorCurso[$curso->id_curso] ?? [],
             ])
             ->values()

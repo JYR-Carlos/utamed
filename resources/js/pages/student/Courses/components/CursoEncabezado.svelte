@@ -31,7 +31,7 @@
    * ahí no hay migas de pan, y la fila de pestañas se desliza hacia los lados.
    */
   import { Link } from '@inertiajs/svelte';
-  import { CalendarDays, ChartColumn, ChevronLeft, ClipboardList, History, Library, MessagesSquare, ScrollText } from 'lucide-svelte';
+  import { CalendarDays, ChartColumn, ChevronLeft, ClipboardList, History, Library, Lock, MessagesSquare, ScrollText } from 'lucide-svelte';
   import Reticula from '@/components/student/dm/Reticula.svelte';
   import { etiqueta, tituloCond } from '@/lib/dm';
   import type { Curso } from '@/types';
@@ -135,6 +135,11 @@
       </h1>
       {#if docente}
         <span class="text-sm leading-5 text-dm-noche-texto-2 lg:text-[15px] lg:leading-[22px]">{docente}</span>
+      {/if}
+      {#if curso?.esta_cerrado}
+        <span class="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border border-dm-noche-chip bg-dm-noche-activo px-3 py-1 text-xs font-semibold text-dm-amarillo">
+          <Lock size={12} aria-hidden="true" />Curso cerrado · Solo lectura
+        </span>
       {/if}
     </div>
   </section>

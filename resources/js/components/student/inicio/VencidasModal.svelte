@@ -48,7 +48,7 @@
                 <span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-(--curso)"></span>{rotuloCurso(a)}
               </span>
               <span class="text-base leading-[22px] font-semibold">{a.nombre}</span>
-              <TipoActividad esSumativa={a.es_sumativa} esGrupal={a.es_grupal} />
+              <TipoActividad esSumativa={a.es_sumativa} esExamen={a.es_examen} esGrupal={a.es_grupal} />
               <span class="inline-flex items-center gap-1.5 text-[13px] leading-[18px] font-semibold text-dm-error">
                 <CircleAlert size={14} aria-hidden="true" class="shrink-0" />{plazoDe(a, hoy).texto}
               </span>

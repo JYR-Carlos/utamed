@@ -11,6 +11,7 @@
    * - Hito de syllabus → pastilla redonda verde (aprobado) o roja (rechazado).
    */
   import {
+    Award,
     ClipboardCheck,
     ClipboardList,
     CircleCheck,
@@ -48,6 +49,15 @@
           estilo: `background:var(--color-inst-off-s);border:1px dashed var(--color-inst-control);border-left:3px solid ${accent.base};color:var(--color-inst-ink-2)`,
           texto: `OCULTA · ${e.titulo}`,
           titulo: `${e.titulo} — no visible para el estudiante`,
+        };
+      }
+
+      if (e.tipo_actividad === 'EXAMEN') {
+        return {
+          clase: BASE,
+          estilo: `background:var(--color-inst-sel);border:1px solid var(--color-inst-oro);border-left:3px solid ${accent.base};color:var(--color-inst-ink)`,
+          texto: e.titulo,
+          titulo: `${e.titulo} — examen`,
         };
       }
 
@@ -122,6 +132,8 @@
   {#if item.familia === 'ENTREGA'}
     {#if !item.entrega.visible}
       <EyeOff size={11} class="text-inst-ink-3 shrink-0" />
+    {:else if item.entrega.tipo_actividad === 'EXAMEN'}
+      <Award size={11} class="shrink-0 text-inst-warn" />
     {:else if item.entrega.tipo_actividad === 'SUMATIVA'}
       <ClipboardCheck size={11} class="shrink-0" style="color:{accent.base}" />
     {:else}

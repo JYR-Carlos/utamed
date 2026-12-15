@@ -17,7 +17,7 @@ export interface CalendarEvento {
   titulo: string;
   /** Fecha límite en formato 'YYYY-MM-DD'. */
   fecha: string;
-  tipo_actividad: 'SUMATIVA' | 'FORMATIVA' | string;
+  tipo_actividad: 'SUMATIVA' | 'FORMATIVA' | 'EXAMEN' | string;
   tipo_entrega: string | null;
   es_grupal: boolean;
   visible: boolean;

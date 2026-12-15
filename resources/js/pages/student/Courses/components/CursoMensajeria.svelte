@@ -84,13 +84,14 @@
   interface Props {
     idCurso: number;
     bandeja: BandejaMensajeria | null;
+    estaCerrado?: boolean;
     /** La ficha está pidiendo la bandeja al abrir la pestaña. */
     cargando?: boolean;
     error?: string | null;
     onReintentar?: () => void;
   }
 
-  let { idCurso, bandeja, cargando = false, error = null, onReintentar }: Props = $props();
+  let { idCurso, bandeja, estaCerrado = false, cargando = false, error = null, onReintentar }: Props = $props();
 
   const componentes = $derived(bandeja?.componentes ?? []);
   const componente_activo = $derived(bandeja?.componente_activo ?? null);
@@ -177,7 +178,7 @@
 
   function enviar(e: SubmitEvent) {
     e.preventDefault();
-    if (!componente_activo || !abierta?.en_equipo || !cuerpo.trim()) return;
+    if (estaCerrado || !componente_activo || !abierta?.en_equipo || !cuerpo.trim()) return;
     if (necesitaTema && !tema.trim()) {
       errorEnvio = 'Escribe un asunto para iniciar la conversación.';
       return;
@@ -290,7 +291,9 @@
             <!-- El destinatario se elige arriba, a la vista, y la conversación queda a todo el ancho. -->
             <nav aria-labelledby="t-equipo" class="{tarjeta} flex flex-col gap-3 p-4 lg:p-5">
               <div class="flex flex-col gap-0.5">
-                <h3 id="t-equipo" class="text-base leading-[22px] font-bold lg:text-lg">¿A quién le escribes?</h3>
+                <h3 id="t-equipo" class="text-base leading-[22px] font-bold lg:text-lg">
+                  {estaCerrado ? 'Equipo docente' : '¿A quién le escribes?'}
+                </h3>
                 <p class="text-sm leading-5 text-dm-ink-2">
                   Equipo docente de {panel.componente}. Cada conversación es privada: la ven sólo tú y esa persona.
                 </p>
@@ -379,11 +382,17 @@
                     <MessageSquare size={22} aria-hidden="true" />
                   </span>
                   <h4 class="text-base leading-[22px] font-bold">Aún no hay mensajes con {titleCase(abierta.nombre)}</h4>
-                  <p class="max-w-105 text-sm leading-5 text-dm-ink-2">Escribe tu consulta abajo. Sólo la leerá {lector}.</p>
+                  <p class="max-w-105 text-sm leading-5 text-dm-ink-2">
+                    {estaCerrado ? 'Este curso está cerrado (solo lectura).' : `Escribe tu consulta abajo. Sólo la leerá ${lector}.`}
+                  </p>
                 </div>
               {/if}
 
-              {#if abierta.en_equipo}
+              {#if estaCerrado}
+                <p class="rounded-[10px] border border-dm-linea bg-dm-sutil px-4 py-3 text-sm leading-5 text-dm-ink-2">
+                  Curso cerrado por firma oficial en Intranet (solo lectura). No se pueden enviar nuevos mensajes.
+                </p>
+              {:else if abierta.en_equipo}
                 <form class="{tarjeta} flex flex-col gap-3.5 p-4 lg:p-5" onsubmit={enviar}>
                   <h4 class="text-base leading-[22px] font-bold">Nuevo mensaje para {titleCase(abierta.nombre)}</h4>
                   {#if necesitaTema}

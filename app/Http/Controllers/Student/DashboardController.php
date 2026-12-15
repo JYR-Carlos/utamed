@@ -58,6 +58,8 @@ class DashboardController extends Controller
                 'semestre_real' => $curso->semestre_real,
                 'agno_real' => $curso->agno_real,
                 'profesor' => $cursos->docenteDeSeccion($curso),
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
             ];
         });
 

@@ -71,6 +71,8 @@ class CourseController extends Controller
                 'agno_real' => $curso->agno_real ?? now()->year,
                 'letra_grupo' => $curso->letra_grupo,
                 'total_estudiantes' => 0,
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
                 'userPermissions' => $userPermissions,
             ];
         });
@@ -113,6 +115,8 @@ class CourseController extends Controller
             'carrera_nombre' => $curso->asignacionPlan?->plan?->carrera?->nombre ?? 'N/A',
             'fecha_inicio' => $curso->fecha_inicio,
             'fecha_fin' => $curso->fecha_fin,
+            'esta_cerrado' => $curso->estaCerrado(),
+            'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
         ];
 
         $tienePrograma = Programa::where('id_curso', $id)->exists();

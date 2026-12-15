@@ -20,11 +20,12 @@
     calificada: boolean;
     /** El alumno abrió la agenda en esta visita: lo nuevo ya lo vio. */
     vista: boolean;
+    soloLectura?: boolean;
     onAbrir: () => void;
     onVerRubrica?: (detalle: RubricaDetalleEvent) => void;
   }
 
-  let { interacciones, esGrupal, calificada, vista, onAbrir, onVerRubrica }: Props = $props();
+  let { interacciones, esGrupal, calificada, vista, soloLectura = false, onAbrir, onVerRubrica }: Props = $props();
 
   // Lo conversacional (con texto), las entregas y las evaluaciones.
   const CONVERSACION = ['Mensaje al profesor', 'Feedback', 'Solicitud de apelación', 'Resolución de apelación'];
@@ -153,10 +154,14 @@
 
   <div class="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
     <span class="text-[13px] leading-[18px] text-dm-ink-2">
-      {calificada ? '¿Dudas sobre la nota? Escríbele a tu docente.' : 'Aquí quedan tus preguntas, tus entregas y las respuestas de tu docente.'}
+      {#if soloLectura}
+        Curso cerrado por firma oficial en Intranet (solo lectura).
+      {:else}
+        {calificada ? '¿Dudas sobre la nota? Escríbele a tu docente.' : 'Aquí quedan tus preguntas, tus entregas y las respuestas de tu docente.'}
+      {/if}
     </span>
     <button type="button" class={btnSecundario} onclick={onAbrir}>
-      <PenLine size={16} aria-hidden="true" />Abrir y escribir
+      <PenLine size={16} aria-hidden="true" />{soloLectura ? 'Ver consultas' : 'Abrir y escribir'}
     </button>
   </div>
 </section>

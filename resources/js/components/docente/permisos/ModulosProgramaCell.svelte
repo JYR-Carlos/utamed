@@ -25,10 +25,11 @@
   interface Props {
     modulos: Modulo[];
     nombrePersona: string;
+    disabled?: boolean;
     onChange: (slug: string, next: ValorPermiso) => void;
   }
 
-  let { modulos, nombrePersona, onChange }: Props = $props();
+  let { modulos, nombrePersona, disabled = false, onChange }: Props = $props();
 
   const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
@@ -117,6 +118,7 @@
               bloqueo={modulo.bloqueo ?? null}
               motivoBloqueo={modulo.motivoBloqueo ?? null}
               estado={modulo.estado}
+              {disabled}
               compact
               onChange={(next) => onChange(modulo.slug, next)}
               label={`Módulo ${ROMANOS[modulo.numero - 1]} — ${nombrePersona}`}

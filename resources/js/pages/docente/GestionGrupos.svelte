@@ -46,7 +46,7 @@
   };
 
   interface Props {
-    curso: { id_curso: number; nombre: string; etiqueta?: string };
+    curso: { id_curso: number; nombre: string; etiqueta?: string; esta_cerrado?: boolean; fecha_cierre?: string | null };
     actividades: ActividadGrupal[];
     actividad: number | null;
     grupos: Grupo[];
@@ -55,7 +55,9 @@
 
   let { curso, actividades, actividad, grupos, estudiantes }: Props = $props();
 
+  const estaCerrado = $derived(Boolean(curso.esta_cerrado));
   const elegida = $derived(actividades.find((a) => a.id_actividad === actividad) ?? null);
+  const puedeEditar = $derived(!estaCerrado && (elegida?.editable ?? true));
   const base = $derived(`/docente/cursos/${curso.id_curso}/actividades/${actividad}`);
   const opciones = { preserveScroll: true, preserveState: true, replace: true } as const;
 
@@ -98,7 +100,7 @@
   };
 
   function crearGrupo() {
-    if (seleccion.size === 0 || excede) return;
+    if (!puedeEditar || seleccion.size === 0 || excede) return;
     ocupado = true;
     error = null;
     router.post(`${base}/grupos-create`, { estudiantes: [...seleccion] }, {
@@ -109,6 +111,7 @@
   }
 
   function quitar(g: Grupo, e: Estudiante) {
+    if (!puedeEditar) return;
     ocupado = true;
     error = null;
     router.delete(`${base}/grupos/${g.grupo}/estudiantes/${e.id_estudiante}`, { ...opciones, ...alTerminar });
@@ -118,7 +121,7 @@
   let agregarId = $state<number>(0);
 
   function agregar(g: Grupo) {
-    if (!agregarId) return;
+    if (!puedeEditar || !agregarId) return;
     ocupado = true;
     error = null;
     router.post(`${base}/grupos/${g.grupo}/estudiante`, { id_estudiante: agregarId }, {
@@ -135,6 +138,7 @@
   let nombreNuevo = $state('');
 
   function renombrar(g: Grupo) {
+    if (!puedeEditar) return;
     ocupado = true;
     error = null;
     router.patch(`${base}/grupos/${g.grupo}`, { nombre_grupo: nombreNuevo.trim() || null }, {
@@ -147,7 +151,7 @@
   let eliminando = $state<Grupo | null>(null);
 
   function eliminar() {
-    if (!eliminando) return;
+    if (!puedeEditar || !eliminando) return;
     const g = eliminando;
     ocupado = true;
     error = null;
@@ -166,7 +170,7 @@
   let copiando = $state(false);
 
   function copiar(ids: number[]) {
-    if (!origen) return;
+    if (!puedeEditar || !origen) return;
     copiando = true;
     errorReutilizar = null;
     router.post(`${base}/grupos-copy`, { id_actividad_origen: origen, grupos: ids }, {
@@ -268,12 +272,12 @@
             {elegida?.nombre} · {grupos.length} {grupos.length === 1 ? 'grupo' : 'grupos'} · {sinGrupo.length} {sinGrupo.length === 1 ? 'estudiante' : 'estudiantes'} sin grupo
           </span>
           <span class="ml-auto flex flex-wrap gap-2">
-            {#if origenes.length > 0}
+            {#if puedeEditar && origenes.length > 0}
               <button type="button" class="{btnSecundario} {chico}" onclick={() => ((reutilizar = true), (origen = null), (errorReutilizar = null))}>
                 <Copy size={16} aria-hidden="true" />Reutilizar grupos
               </button>
             {/if}
-            {#if grupos.length > 0 && destinos.length > 0}
+            {#if puedeEditar && grupos.length > 0 && destinos.length > 0}
               <button type="button" class="{btnSecundario} {chico}" onclick={abrirCopiarA}>
                 <CopyPlus size={16} aria-hidden="true" />Copiar a otras actividades
               </button>
@@ -303,14 +307,16 @@
               {#each lista as e (e.id_estudiante)}
                 {@const g = grupoDe.get(e.id_estudiante)}
                 <li>
-                  <label class="flex items-center gap-2.5 border-b border-inst-linea py-2.5 {g ? 'opacity-70' : 'cursor-pointer'}">
-                    <input
-                      type="checkbox"
-                      class="size-[18px] shrink-0 accent-[var(--color-inst-accion)]"
-                      disabled={!!g}
-                      checked={seleccion.has(e.id_estudiante)}
-                      onchange={() => alternar(e.id_estudiante)}
-                    />
+                  <label class="flex items-center gap-2.5 border-b border-inst-linea py-2.5 {g || !puedeEditar ? 'opacity-70' : 'cursor-pointer'}">
+                    {#if puedeEditar}
+                      <input
+                        type="checkbox"
+                        class="size-[18px] shrink-0 accent-[var(--color-inst-accion)]"
+                        disabled={!!g}
+                        checked={seleccion.has(e.id_estudiante)}
+                        onchange={() => alternar(e.id_estudiante)}
+                      />
+                    {/if}
                     <AvatarAlumno src={e.url_foto ?? null} nombre={e.nombre_completo} class="size-8 bg-inst-sel text-xs font-extrabold" />
                     <span class="min-w-0 flex-1 {g ? '' : 'font-bold'}">{e.nombre_completo}</span>
                     {#if g}<span class="{chip} {tono.off}">{g.etiqueta}</span>{:else}<span class="{chip} {tono.warn}">Sin grupo</span>{/if}
@@ -322,15 +328,17 @@
                 </li>
               {/each}
             </ul>
-            <div class="{tarjetaPie} mt-auto">
-              <span class="text-[13px] font-bold">
-                {seleccion.size} {seleccion.size === 1 ? 'seleccionado' : 'seleccionados'}
-                {#if excede}<span class="block font-normal text-inst-error">Máximo {maximo} integrantes por grupo.</span>{/if}
-              </span>
-              <button type="button" class="{btnPrimario} ml-auto" disabled={seleccion.size === 0 || excede || ocupado} onclick={crearGrupo}>
-                <UserPlus size={16} aria-hidden="true" />Crear grupo{seleccion.size > 0 ? ` con ${seleccion.size} ${seleccion.size === 1 ? 'estudiante' : 'estudiantes'}` : ''}
-              </button>
-            </div>
+            {#if puedeEditar}
+              <div class="{tarjetaPie} mt-auto">
+                <span class="text-[13px] font-bold">
+                  {seleccion.size} {seleccion.size === 1 ? 'seleccionado' : 'seleccionados'}
+                  {#if excede}<span class="block font-normal text-inst-error">Máximo {maximo} integrantes por grupo.</span>{/if}
+                </span>
+                <button type="button" class="{btnPrimario} ml-auto" disabled={seleccion.size === 0 || excede || ocupado} onclick={crearGrupo}>
+                  <UserPlus size={16} aria-hidden="true" />Crear grupo{seleccion.size > 0 ? ` con ${seleccion.size} ${seleccion.size === 1 ? 'estudiante' : 'estudiantes'}` : ''}
+                </button>
+              </div>
+            {/if}
           </div>
 
           <!-- Grupos -->
@@ -357,14 +365,16 @@
                   {:else}
                     <span class="font-bold">{g.etiqueta}</span>
                     <span class="{chip} {tono.off}">{g.integrantes.length}</span>
-                    <span class="ml-auto flex gap-0.5">
-                      <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Renombrar {g.etiqueta}" onclick={() => ((renombrando = g.grupo), (nombreNuevo = g.nombre_grupo ?? ''))}>
-                        <Pencil size={16} aria-hidden="true" />
-                      </button>
-                      <button type="button" class="{btnFantasma} {chico} px-0! size-11 text-inst-error lg:size-9" aria-label="Eliminar {g.etiqueta}" onclick={() => (eliminando = g)}>
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
-                    </span>
+                    {#if puedeEditar}
+                      <span class="ml-auto flex gap-0.5">
+                        <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Renombrar {g.etiqueta}" onclick={() => ((renombrando = g.grupo), (nombreNuevo = g.nombre_grupo ?? ''))}>
+                          <Pencil size={16} aria-hidden="true" />
+                        </button>
+                        <button type="button" class="{btnFantasma} {chico} px-0! size-11 text-inst-error lg:size-9" aria-label="Eliminar {g.etiqueta}" onclick={() => (eliminando = g)}>
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </span>
+                    {/if}
                   {/if}
                 </div>
                 <ul class="m-0 list-none px-3.5 py-1">
@@ -372,29 +382,33 @@
                     <li class="flex items-center gap-2.5 py-1.5">
                       <AvatarAlumno src={i.url_foto ?? null} nombre={i.nombre_completo} class="size-8 bg-inst-sel text-xs font-extrabold" />
                       <span class="min-w-0 flex-1">{i.nombre_completo}</span>
-                      <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Quitar a {i.nombre_completo} del {g.etiqueta}" disabled={ocupado} onclick={() => quitar(g, i)}>
-                        <X size={16} aria-hidden="true" />
-                      </button>
+                      {#if puedeEditar}
+                        <button type="button" class="{btnFantasma} {chico} px-0! size-11 lg:size-9" aria-label="Quitar a {i.nombre_completo} del {g.etiqueta}" disabled={ocupado} onclick={() => quitar(g, i)}>
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      {/if}
                     </li>
                   {:else}
                     <li class="py-2 text-[13px] text-inst-ink-2">Sin integrantes.</li>
                   {/each}
                 </ul>
-                <div class="px-3.5 pt-1 pb-3">
-                  {#if agregandoA === g.grupo}
-                    <div class="flex gap-2">
-                      <select class="{campo} min-h-9 py-1" bind:value={agregarId} aria-label="Estudiante para agregar a {g.etiqueta}">
-                        <option value={0}>Elige un estudiante</option>
-                        {#each libres as e (e.id_estudiante)}<option value={e.id_estudiante}>{e.nombre_completo}</option>{/each}
-                      </select>
-                      <button type="button" class="{btnPrimario} {chico}" disabled={!agregarId || ocupado} onclick={() => agregar(g)}>Agregar</button>
-                    </div>
-                  {:else if libres.length > 0 && (maximo === null || g.integrantes.length < maximo)}
-                    <button type="button" class="{btnFantasma} {chico} pl-1" onclick={() => ((agregandoA = g.grupo), (agregarId = 0))}>
-                      <Plus size={16} aria-hidden="true" />Agregar estudiante
-                    </button>
-                  {/if}
-                </div>
+                {#if puedeEditar}
+                  <div class="px-3.5 pt-1 pb-3">
+                    {#if agregandoA === g.grupo}
+                      <div class="flex gap-2">
+                        <select class="{campo} min-h-9 py-1" bind:value={agregarId} aria-label="Estudiante para agregar a {g.etiqueta}">
+                          <option value={0}>Elige un estudiante</option>
+                          {#each libres as e (e.id_estudiante)}<option value={e.id_estudiante}>{e.nombre_completo}</option>{/each}
+                        </select>
+                        <button type="button" class="{btnPrimario} {chico}" disabled={!agregarId || ocupado} onclick={() => agregar(g)}>Agregar</button>
+                      </div>
+                    {:else if libres.length > 0 && (maximo === null || g.integrantes.length < maximo)}
+                      <button type="button" class="{btnFantasma} {chico} pl-1" onclick={() => ((agregandoA = g.grupo), (agregarId = 0))}>
+                        <Plus size={16} aria-hidden="true" />Agregar estudiante
+                      </button>
+                    {/if}
+                  </div>
+                {/if}
               </div>
             {:else}
               <p class="m-0 text-inst-ink-2">
@@ -408,7 +422,7 @@
   </div>
 </CursoDocenteLayout>
 
-{#if eliminando}
+{#if puedeEditar && eliminando}
   <ModalInst titulo="Eliminar {eliminando.etiqueta}" onCerrar={() => !ocupado && (eliminando = null)}>
     <p class="m-0">
       Sus {eliminando.integrantes.length} integrantes quedan sin grupo en «{elegida?.nombre}».
@@ -424,7 +438,7 @@
   </ModalInst>
 {/if}
 
-{#if copiarA && elegida}
+{#if puedeEditar && copiarA && elegida}
   <ModalInst
     titulo="Copiar a otras actividades"
     subtitulo="Grupos de «{elegida.nombre}»"
@@ -481,7 +495,7 @@
   </ModalInst>
 {/if}
 
-{#if reutilizar && actividad}
+{#if puedeEditar && reutilizar && actividad}
   <ReutilizarGruposModal
     idCurso={curso.id_curso}
     idActividad={actividad}

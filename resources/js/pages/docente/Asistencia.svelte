@@ -11,6 +11,7 @@
    * (sea o no titular del componente; sólo el titular califica). El titular
    * del curso puede tomar asistencia de cualquier componente del curso.
    */
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import DocenteLayout from '@/layouts/DocenteLayout.svelte';
   import { campo, cuerpo, tarjeta } from '@/lib/inst';
   import type { BreadcrumbItem } from '@/types';
@@ -89,8 +90,10 @@
 
   function etiquetaOpcion(o: Opcion) {
     const partes = [codigoDe(o.curso), o.curso.letra_grupo, nombreCurso(o.curso), o.comp.tipo_componente];
-    const texto = partes.filter(Boolean).join(' · ');
-    return o.comp.total_estudiantes === 0 ? `${texto} (sin estudiantes)` : texto;
+    let texto = partes.filter(Boolean).join(' · ');
+    if (o.comp.total_estudiantes === 0) texto += ' (sin estudiantes)';
+    if (o.curso.esta_cerrado) texto += ' (Cerrado)';
+    return texto;
   }
 </script>
 
@@ -125,11 +128,15 @@
         </p>
       </div>
     {:else}
+      {#if actual.curso.esta_cerrado}
+        <CursoCerradoBanner fechaCierre={actual.curso.fecha_cierre} />
+      {/if}
       {#key actual.valor}
         <AsistenciaPanel
           idCurso={actual.curso.id_curso}
           idComponente={actual.comp.id_componente}
           tipoComponente={actual.comp.tipo_componente}
+          soloLectura={Boolean(actual.curso.esta_cerrado)}
         />
       {/key}
     {/if}

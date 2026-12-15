@@ -51,6 +51,8 @@
     id_curso: number;
     nombre: string;
     es_titular_curso: boolean;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     puede_delegar?: boolean;
     userPermissions?: PermissionItem[];
     userPermissionsByComponent?: Record<number, string[]>;
@@ -132,7 +134,13 @@
   <title>Estudiantes · {curso.etiqueta ?? curso.nombre} | UTAmed</title>
 </svelte:head>
 
-<CursoDocenteLayout idCurso={curso.id_curso} seccion="estudiantes" nombre={curso.etiqueta ?? curso.nombre}>
+<CursoDocenteLayout
+  idCurso={curso.id_curso}
+  seccion="estudiantes"
+  nombre={curso.etiqueta ?? curso.nombre}
+  estaCerrado={Boolean(curso.esta_cerrado)}
+  fechaCierre={curso.fecha_cierre ?? null}
+>
   <div class={cuerpo}>
     {#if mis_componentes.length === 0}
       <section class="{tarjeta} px-6 py-8 text-center">
@@ -188,6 +196,7 @@
                   idCurso={curso.id_curso}
                   idComponente={componenteActivo}
                   tipoComponente={componenteActual?.tipo_componente ?? 'Componente'}
+                  soloLectura={Boolean(curso.esta_cerrado)}
                 />
               {/key}
             {/if}

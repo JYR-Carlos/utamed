@@ -8,7 +8,7 @@
    * el aviso de vencidas es un enlace aparte, a las atrasadas del curso.
    */
   import { Link } from '@inertiajs/svelte';
-  import { CalendarClock, CircleAlert, MessageSquare } from 'lucide-svelte';
+  import { CalendarClock, CircleAlert, Lock, MessageSquare } from 'lucide-svelte';
   import { useFormatName } from '@/hooks';
   import { pildora, tono } from '@/lib/dm';
   import { hrefAtrasadas, plazoDe, textoVencidas, type ActividadPorVencer } from '@/lib/plazoAlumno';
@@ -23,10 +23,11 @@
     /** Actividades del curso vencidas sin entrega en el semestre. */
     vencidas?: number;
     no_leidos?: number;
+    esta_cerrado?: boolean;
     estilo: string;
   }
 
-  let { id_curso, codigo, nombre, profesor, proxima = null, vencidas = 0, no_leidos = 0, estilo }: Props = $props();
+  let { id_curso, codigo, nombre, profesor, proxima = null, vencidas = 0, no_leidos = 0, esta_cerrado = false, estilo }: Props = $props();
 
   const { formatName } = useFormatName();
   const sinDocente = $derived(!profesor || profesor === '(sin docente asignado)');
@@ -61,6 +62,11 @@
     {#if no_leidos > 0}
       <span class="{pildora} {tono.accion}">
         <MessageSquare size={14} aria-hidden="true" />{no_leidos} sin leer
+      </span>
+    {/if}
+    {#if esta_cerrado}
+      <span class="{pildora} {tono.neutro}">
+        <Lock size={12} aria-hidden="true" />Solo lectura
       </span>
     {/if}
   </span>

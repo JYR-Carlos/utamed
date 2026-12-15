@@ -8,6 +8,7 @@
   import { Link } from '@inertiajs/svelte';
   import {
     ArrowUpRight,
+    Award,
     ClipboardCheck,
     ClipboardList,
     CircleCheck,
@@ -62,7 +63,7 @@
       const e = item.entrega;
       const partes = [
         nombreCurso,
-        e.tipo_actividad === 'SUMATIVA' ? 'sumativa' : 'formativa',
+        e.tipo_actividad === 'EXAMEN' ? 'examen' : e.tipo_actividad === 'SUMATIVA' ? 'sumativa' : 'formativa',
         e.componente,
       ];
       if (!e.visible) partes.push('no visible al alumno');
@@ -92,7 +93,7 @@
     if (item.familia === 'ENTREGA') {
       return {
         href: `/docente/cursos/${item.id_curso}/actividades/${item.entrega.id_actividad}/evaluacion`,
-        texto: item.entrega.tipo_actividad === 'SUMATIVA' ? 'Evaluar' : 'Ver',
+        texto: item.entrega.tipo_actividad === 'SUMATIVA' || item.entrega.tipo_actividad === 'EXAMEN' ? 'Evaluar' : 'Ver',
       };
     }
     if (item.familia === 'SESION') {
@@ -107,6 +108,8 @@
     {#if item.familia === 'ENTREGA'}
       {#if !item.entrega.visible}
         <EyeOff size={15} class="text-inst-ink-3" />
+      {:else if item.entrega.tipo_actividad === 'EXAMEN'}
+        <Award size={15} class="text-inst-warn" />
       {:else if item.entrega.tipo_actividad === 'SUMATIVA'}
         <ClipboardCheck size={15} style="color:{accent.base}" />
       {:else}

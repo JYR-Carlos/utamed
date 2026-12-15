@@ -21,6 +21,7 @@
     sinGrupo: boolean;
     yaEvaluada: boolean;
     puedeSubir: boolean;
+    estaCerrado?: boolean;
     entrega?: {
       fecha_emision: string;
       archivo?: {
@@ -46,6 +47,7 @@
     sinGrupo,
     yaEvaluada,
     puedeSubir,
+    estaCerrado = false,
     entrega = null,
     urlDescarga = null,
     hrefMensajeria = null,
@@ -60,6 +62,9 @@
 
   // La píldora del plazo. Calificada gana: ya no hay nada que reemplazar.
   const plazo = $derived.by((): { texto: string; tono: keyof typeof tono; icono: typeof Clock } => {
+    if (estaCerrado) {
+      return { texto: 'Curso cerrado · solo lectura', tono: 'off', icono: Lock };
+    }
     if (estado === 'CERRADA') {
       return { texto: dia ? `Plazo cerrado el ${formatDiaCorto(dia)}` : 'Plazo cerrado', tono: 'off', icono: Lock };
     }
@@ -120,7 +125,7 @@
               ? 'Cuando tu docente te asigne a un grupo podrás entregar y escribirle en Consultas. Si crees que es un error, avísale.'
               : 'Avisa a tu docente para que lo revise: sin él no puedes entregar ni escribir en Consultas.'}
           </span>
-          {#if hrefMensajeria}
+          {#if hrefMensajeria && !estaCerrado}
             <Link href={hrefMensajeria} class="{btnSecundario} mt-2 self-start">Escribir al equipo docente</Link>
           {/if}
         </div>
@@ -201,11 +206,15 @@
         <div class="flex flex-col gap-1">
           <span class="text-base leading-[22px] font-semibold">Sin entrega registrada</span>
           <span class="text-sm leading-5 text-dm-ink-2">
-            {estado === 'CERRADA'
-              ? `El plazo cerró sin que ${quien === 'tú' ? 'entregaras' : 'tu grupo entregara'}. Si crees que es un error, escríbele a tu docente.`
-              : 'Esta actividad ya no recibe entregas.'}
+            {#if estaCerrado}
+              Este curso está cerrado (solo lectura) y no admite nuevas entregas.
+            {:else if estado === 'CERRADA'}
+              {`El plazo cerró sin que ${quien === 'tú' ? 'entregaras' : 'tu grupo entregara'}. Si crees que es un error, escríbele a tu docente.`}
+            {:else}
+              Esta actividad ya no recibe entregas.
+            {/if}
           </span>
-          {#if estado === 'CERRADA' && onEscribirDocente}
+          {#if !estaCerrado && estado === 'CERRADA' && onEscribirDocente}
             <button type="button" class="{btnSecundario} mt-2 self-start" onclick={onEscribirDocente}>
               <PenLine size={16} aria-hidden="true" />Escribir a mi docente
             </button>
@@ -214,7 +223,7 @@
       </div>
     {/if}
 
-    {#if cierre?.local && !sinGrupo && estado !== 'CERRADA' && !yaEvaluada}
+    {#if cierre?.local && !sinGrupo && estado !== 'CERRADA' && !yaEvaluada && !estaCerrado}
       <span class="text-[13px] leading-[18px] text-dm-ink-3">En tu hora local cierra el {cierre.local}.</span>
     {/if}
   </div>

@@ -29,7 +29,7 @@
     /** «Act. 02 · vence el viernes 12 de diciembre». */
     detalle?: string;
     estado?: { etiqueta: string; clase: string; icono: typeof Clock } | null;
-    tipo?: { esSumativa: boolean; esGrupal: boolean } | null;
+    tipo?: { esSumativa: boolean; esExamen?: boolean; esGrupal: boolean } | null;
     /** Las marcas del mes no entran al orden de tabulación: el día ya es el botón. */
     enfocable?: boolean;
     children: Snippet<[Record<string | symbol, unknown>]>;
@@ -72,7 +72,7 @@
               {#if estado && IconoEstado}
                 <span class="{pildora} {estado.clase}"><IconoEstado size={14} aria-hidden="true" />{estado.etiqueta}</span>
               {/if}
-              {#if tipo}<TipoActividad esSumativa={tipo.esSumativa} esGrupal={tipo.esGrupal} />{/if}
+              {#if tipo}<TipoActividad esSumativa={tipo.esSumativa} esExamen={tipo.esExamen} esGrupal={tipo.esGrupal} />{/if}
             </div>
           {/if}
         </div>

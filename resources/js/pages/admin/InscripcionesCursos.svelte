@@ -20,6 +20,7 @@
    * nombre por nombre a quién tocó.
    */
   import AdminLayout from '@/layouts/AdminLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import { router } from '@inertiajs/svelte';
   import { csrfFetch } from '@/lib/csrf';
   import { fly } from 'svelte/transition';
@@ -62,6 +63,7 @@
     const items = Array.isArray(cursos) ? cursos : (cursos?.data ?? []);
     return items.find((c) => c.id_curso === activeCursoId) ?? null;
   });
+  const estaCerrado = $derived(Boolean(selectedCurso?.esta_cerrado));
 
   // ── Roster state ────────────────────────────────────────────────────────────
   let roster = $state<RosterItem[]>([]);
@@ -90,6 +92,7 @@
 
   // ── Estado change (optimistic) ──────────────────────────────────────────────
   async function changeEstado(item: RosterItem, next: EstadoInscripcion) {
+    if (estaCerrado) return;
     const prev = item.estado_inscripcion;
     item.estado_inscripcion = next;
     item._saving = true;
@@ -120,12 +123,13 @@
   let isDeleting = $state(false);
 
   function openDelete(item: RosterItem) {
+    if (estaCerrado) return;
     deletingItem = item;
     showDeleteDialog = true;
   }
 
   function handleDelete() {
-    if (!deletingItem) return;
+    if (estaCerrado || !deletingItem) return;
     isDeleting = true;
     deleteInscripcion(deletingItem.id_inscripcion_curso, {
       onSuccess: () => {
@@ -218,44 +222,53 @@
 
 <AdminLayout {breadcrumbs}>
   {#if isRosterMode}
-    <!-- ── Sincronización con la Intranet ── -->
-    <div class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3">
-      <div class="min-w-0 flex-1">
-        <p class="text-sm font-semibold text-navy">Sincronizar con la Intranet</p>
-        <p class="mt-0.5 text-xs text-ink-2">
-          Inscribe a los alumnos que aparecen en el acta y deja en RETIRADO a los que ya no
-          figuran. No borra inscripciones: el estado es reversible.
-        </p>
+    {#if estaCerrado}
+      <div class="mb-4">
+        <CursoCerradoBanner
+          fechaCierre={selectedCurso?.fecha_cierre}
+          hrefActa={activeCursoId ? `/admin/cursos/${activeCursoId}/acta` : null}
+        />
       </div>
-
-      {#if confirmandoSync}
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-medium text-amber-700">
-            Se dará de baja a quien ya no figure en la Intranet. ¿Continuar?
-          </span>
-          <button
-            onclick={sincronizarConIntranet}
-            class="rounded-lg bg-navy px-3 py-2 text-xs font-semibold text-white transition hover:opacity-90"
-          >
-            Sí, sincronizar
-          </button>
-          <button
-            onclick={() => (confirmandoSync = false)}
-            class="rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-2 transition hover:text-ink"
-          >
-            Cancelar
-          </button>
+    {:else}
+      <!-- ── Sincronización con la Intranet ── -->
+      <div class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-navy">Sincronizar con la Intranet</p>
+          <p class="mt-0.5 text-xs text-ink-2">
+            Inscribe a los alumnos que aparecen en el acta y deja en RETIRADO a los que ya no
+            figuran. No borra inscripciones: el estado es reversible.
+          </p>
         </div>
-      {:else}
-        <button
-          onclick={() => (confirmandoSync = true)}
-          disabled={sincronizando}
-          class="shrink-0 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-        >
-          {sincronizando ? 'Sincronizando…' : 'Sincronizar con Intranet'}
-        </button>
-      {/if}
-    </div>
+
+        {#if confirmandoSync}
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-medium text-amber-700">
+              Se dará de baja a quien ya no figure en la Intranet. ¿Continuar?
+            </span>
+            <button
+              onclick={sincronizarConIntranet}
+              class="rounded-lg bg-navy px-3 py-2 text-xs font-semibold text-white transition hover:opacity-90"
+            >
+              Sí, sincronizar
+            </button>
+            <button
+              onclick={() => (confirmandoSync = false)}
+              class="rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-2 transition hover:text-ink"
+            >
+              Cancelar
+            </button>
+          </div>
+        {:else}
+          <button
+            onclick={() => (confirmandoSync = true)}
+            disabled={sincronizando}
+            class="shrink-0 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          >
+            {sincronizando ? 'Sincronizando…' : 'Sincronizar con Intranet'}
+          </button>
+        {/if}
+      </div>
+    {/if}
 
     <!--
       Resultado nombre por nombre. Un contador («3 retirados») no permite
@@ -306,18 +319,22 @@
       {selectedCurso}
       onBack={backToSelector}
       onRetry={() => loadRoster(activeCursoId!)}
-      onAddStudents={() => (showAddModal = true)}
+      onAddStudents={() => {
+        if (!estaCerrado) showAddModal = true;
+      }}
       onChangeEstado={changeEstado}
       onDelete={openDelete}
     />
 
-    <AddEstudiantesModal
-      bind:isOpen={showAddModal}
-      activeCursoId={activeCursoId!}
-      {selectedCurso}
-      onInscribed={handleInscribed}
-      onToast={showToast}
-    />
+    {#if !estaCerrado}
+      <AddEstudiantesModal
+        bind:isOpen={showAddModal}
+        activeCursoId={activeCursoId!}
+        {selectedCurso}
+        onInscribed={handleInscribed}
+        onToast={showToast}
+      />
+    {/if}
   {:else}
     <CursoSelector {cursos} {carreras} onSelect={selectCurso} />
   {/if}

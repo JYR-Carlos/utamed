@@ -726,6 +726,7 @@ class CursoController extends Controller
 
         try {
             $cursos = Curso::query()
+                ->abiertos()
                 ->whereNull('fecha_eliminacion')
                 ->whereDoesntHave('componentes')
                 ->with('asignacionPlan.asignatura')

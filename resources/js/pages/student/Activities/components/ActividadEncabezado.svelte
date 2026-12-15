@@ -34,6 +34,7 @@
     nombreCurso: string;
     nombre: string;
     esSumativa: boolean;
+    esExamen?: boolean;
     esGrupal: boolean;
     /** «Grupal · 3 integrantes · Taller», en texto corrido: en pastillas se leía como ítems del enunciado (OBS-37). */
     modalidad: string;
@@ -48,7 +49,7 @@
     onVerRubrica?: () => void;
   }
 
-  let { idCurso, codigo, nombreCurso, nombre, esSumativa, esGrupal, modalidad, destacado = null, pestanas, seleccion, panel, onCambiar, onVerRubrica }: Props = $props();
+  let { idCurso, codigo, nombreCurso, nombre, esSumativa, esExamen = false, esGrupal, modalidad, destacado = null, pestanas, seleccion, panel, onCambiar, onVerRubrica }: Props = $props();
 
   // Flechas, Inicio y Fin recorren las pestañas y las activan (patrón ARIA de
   // pestañas con activación automática); el foco va con la elegida.
@@ -117,7 +118,11 @@
           <Icono size={14} aria-hidden="true" />{destacado.texto}
         </span>
       {/if}
-      {#if esSumativa}
+      {#if esExamen}
+        <span class="inline-flex items-center gap-1.5 rounded-md bg-dm-amarillo px-2.5 py-1 text-[15px] leading-5 font-extrabold text-dm-sobre-amarillo lg:text-base">
+          <Award size={18} aria-hidden="true" class="shrink-0" />Examen
+        </span>
+      {:else if esSumativa}
         <span class="inline-flex items-center gap-1.5 rounded-md bg-dm-noche-texto px-2.5 py-1 text-[15px] leading-5 font-extrabold text-dm-noche lg:text-base">
           <Award size={18} aria-hidden="true" class="shrink-0" />Actividad sumativa
         </span>

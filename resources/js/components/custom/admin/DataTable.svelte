@@ -41,6 +41,8 @@
     isExpandable?: (item: any) => boolean;
     /** Determina si una fila tiene menú de acciones disponible. Si devuelve false, muestra texto neutro. */
     hasRowActions?: (item: any) => boolean;
+    /** Condición o mensaje para deshabilitar la acción de editar. Si devuelve string, se muestra como tooltip. */
+    isEditDisabled?: (item: any) => boolean | string;
     /** Condición o mensaje para deshabilitar la acción de eliminar. Si devuelve string, se muestra como tooltip. */
     isDeleteDisabled?: (item: any) => boolean | string;
     /** Opcional: callback para interceptar la búsqueda (útil para filtrado en memoria/cliente) */
@@ -71,6 +73,7 @@
     rowClass,
     isExpandable,
     hasRowActions,
+    isEditDisabled,
     isDeleteDisabled,
     onSearch,
     only,
@@ -913,12 +916,16 @@
       {/if}
 
       {#if onEdit}
+        {@const editDisabled = isEditDisabled ? isEditDisabled(menuState?.item) : false}
         <button
           onclick={() => {
+            if (editDisabled) return;
             onEdit?.(menuState?.item);
             closeDropdown();
           }}
-          class="menu-item"
+          disabled={!!editDisabled}
+          title={typeof editDisabled === 'string' ? editDisabled : undefined}
+          class="menu-item {editDisabled ? 'opacity-40 cursor-not-allowed' : ''}"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"

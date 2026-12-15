@@ -11,6 +11,7 @@
    * enunciado; calificada, en la rúbrica evaluada.
    */
   import StudentLayout from '@/layouts/StudentLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import { csrfFetch } from '@/lib/csrf';
   import type { BreadcrumbItem, SidebarCourse } from '@/types';
   import type { Rubrica, RubricaResponse } from '@/types/rubrica';
@@ -61,6 +62,9 @@
     nombre_actividad: string;
     fecha_limite: string;
     es_sumativa: boolean;
+    es_examen?: boolean;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     /** % del puntaje que da el 4,0. */
     exigencia?: number;
     es_grupal: boolean;
@@ -119,6 +123,9 @@
     nombre_actividad,
     fecha_limite,
     es_sumativa,
+    es_examen = false,
+    esta_cerrado = false,
+    fecha_cierre = null,
     exigencia = 60,
     es_grupal,
     entrega_obligatoria,
@@ -241,7 +248,7 @@
     (ultima_nota !== null && ultima_nota !== undefined) || Boolean(ultima_evaluacion) || Boolean(ultimaEvaluacion),
   );
 
-  const puedeSubirArchivo = $derived(estado === 'ACTIVA' && entrega_obligatoria && !yaEvaluada);
+  const puedeSubirArchivo = $derived(!esta_cerrado && estado === 'ACTIVA' && entrega_obligatoria && !yaEvaluada);
 
   // El momento de la página: con nota (sumativa) o evaluación (formativa) la
   // nota pasa arriba; si no, manda la entrega.
@@ -469,6 +476,7 @@
   let entregaSubiendo = $state(false);
 
   function handleGuardarEntrada(data: { tipo: string; mensaje: string }) {
+    if (esta_cerrado) return;
     if (!id_actividad_asignada_grupo) {
       console.error('[handleGuardarEntrada] id_actividad_asignada_grupo es null/undefined.', {
         id_actividad_asignada_grupo,
@@ -518,13 +526,13 @@
   }
 
   function handleBorrarEntrega() {
-    if (!ultima_entrega?.id_interaccion || !id_actividad_asignada_grupo) return;
+    if (esta_cerrado || !ultima_entrega?.id_interaccion || !id_actividad_asignada_grupo) return;
     confirmandoBorrado = true;
   }
 
   function borrarEntregaConfirmado() {
     confirmandoBorrado = false;
-    if (!ultima_entrega?.id_interaccion || !id_actividad_asignada_grupo) return;
+    if (esta_cerrado || !ultima_entrega?.id_interaccion || !id_actividad_asignada_grupo) return;
 
     router.delete(
       `/estudiante/grupos-asignados/${id_actividad_asignada_grupo}/entregas/${ultima_entrega.id_interaccion}`,
@@ -608,6 +616,7 @@
       {sinGrupo}
       {yaEvaluada}
       puedeSubir={puedeSubirArchivo}
+      estaCerrado={esta_cerrado}
       entrega={ultima_entrega}
       urlDescarga={ultima_entrega
         ? `/estudiante/cursos/${id_curso}/actividades/${cod_actividad}/entregas/${ultima_entrega.id_interaccion}/descargar`
@@ -644,7 +653,7 @@
     <section aria-labelledby="t-detalles" class="{tarjeta} overflow-hidden">
       <h2 id="t-detalles" class="border-b border-dm-linea px-4 py-3.5 text-base leading-[22px] font-bold lg:px-5">Detalles</h2>
       <dl class="px-4 py-1 lg:px-5">
-        {#each [['Fecha límite', fechaLimiteDetalle], ['Tipo', es_sumativa ? 'Sumativa' : 'Formativa'], ['Modalidad', es_grupal ? 'Grupal' : 'Individual'], ['Componente', componente_tipo]] as [rotulo, valor] (rotulo)}
+        {#each [['Fecha límite', fechaLimiteDetalle], ['Tipo', es_examen ? 'Examen' : es_sumativa ? 'Sumativa' : 'Formativa'], ['Modalidad', es_grupal ? 'Grupal' : 'Individual'], ['Componente', componente_tipo]] as [rotulo, valor] (rotulo)}
           {#if valor}
             <div class="flex justify-between gap-3 border-b border-dm-linea py-3 last:border-b-0">
               <dt class="text-sm text-dm-ink-2">{rotulo}</dt>
@@ -680,6 +689,9 @@
 <StudentLayout {breadcrumbs}>
   <!-- Más ancha que el resto en pantallas grandes: la agenda y la rúbrica comparten fila con la columna derecha. -->
   <div style={colorCurso} class="mx-auto flex w-full max-w-280 flex-col gap-4 max-lg:min-h-full lg:px-10 lg:pt-8 lg:pb-12 2xl:max-w-360">
+    {#if esta_cerrado}
+      <CursoCerradoBanner variante="dm" fechaCierre={fecha_cierre} />
+    {/if}
     {#if avisoError}
       <div role="alert" class="mx-4 mt-4 flex items-start gap-2.5 rounded-xl border border-dm-error bg-dm-error-s py-1 pr-1 pl-4 text-dm-error lg:mx-0 lg:mt-0">
         <CircleAlert size={18} aria-hidden="true" class="mt-2.5 shrink-0" />
@@ -702,6 +714,7 @@
         nombreCurso={nombre_curso}
         nombre={nombre_actividad}
         esSumativa={es_sumativa}
+        esExamen={es_examen}
         esGrupal={es_grupal}
         modalidad={modalidadCompleta}
         {destacado}
@@ -781,9 +794,9 @@
             />
             {#if id_actividad_asignada_grupo}
               {@render paso(
-                calificada ? '¿Dudas sobre la nota?' : '¿Dudas sobre un criterio?',
-                calificada ? 'Escríbele a tu docente en Consultas' : 'Pregúntale a tu docente en Consultas',
-                'Ir a Consultas',
+                esta_cerrado ? 'Consultas de esta actividad' : calificada ? '¿Dudas sobre la nota?' : '¿Dudas sobre un criterio?',
+                esta_cerrado ? 'Revisa el historial de mensajes con tu docente' : calificada ? 'Escríbele a tu docente en Consultas' : 'Pregúntale a tu docente en Consultas',
+                esta_cerrado ? 'Ver Consultas' : 'Ir a Consultas',
                 'agenda',
               )}
             {/if}
@@ -795,6 +808,7 @@
               esGrupal={es_grupal}
               {calificada}
               vista={agendaVista}
+              soloLectura={esta_cerrado}
               onAbrir={escribirADocente}
               onVerRubrica={verRubricaDesdeAgenda}
             />
@@ -826,13 +840,14 @@
     listado_interacciones={interaccionesCombinadas}
     esGrupal={es_grupal}
     entregaPendiente={estaPorEntregar}
+    soloLectura={esta_cerrado}
     irAMensaje={mensajePedido}
     onEnviar={(mensaje) => handleGuardarEntrada({ tipo: 'Consulta', mensaje })}
     onVerRubrica={verRubricaDesdeAgenda}
   />
 </ModalAlumno>
 
-{#if id_actividad_asignada_grupo}
+{#if !esta_cerrado && id_actividad_asignada_grupo}
   <ModalAlumno
     bind:open={showEntregaModal}
     variante="centro"

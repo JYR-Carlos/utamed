@@ -140,6 +140,8 @@ class SyllabusViewerPresenter
             'agno_real'       => $curso->agno_real,
             'semestre_real'   => $curso->semestre_real,
             'docente_titular' => $curso->docenteTitular?->usuario?->nombre_completo,
+            'esta_cerrado'    => $curso->estaCerrado(),
+            'fecha_cierre'    => $curso->fecha_cierre?->toIso8601String(),
         ];
     }
 }

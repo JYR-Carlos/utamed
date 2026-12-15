@@ -6,6 +6,7 @@ export interface ActividadAlumno {
     id_actividad: number;
     nombre: string;
     es_sumativa: boolean;
+    es_examen?: boolean;
     /** Tiene una rúbrica que leer (sólo las sumativas). */
     con_rubrica?: boolean;
     con_entrega: boolean;

@@ -40,7 +40,7 @@
   }
 
   interface Props {
-    curso: { id_curso: number; nombre: string; etiqueta?: string };
+    curso: { id_curso: number; nombre: string; etiqueta?: string; esta_cerrado?: boolean; fecha_cierre?: string | null };
     hayPrograma: boolean;
     idPrograma?: number | null;
     puedeEditar?: boolean;
@@ -62,6 +62,8 @@
   let modalOpen = $state(false);
   let guardando = $state(false);
   let errorGuardado = $state<string | null>(null);
+  const estaCerrado = $derived(Boolean(curso.esta_cerrado));
+  const puedeAgregar = $derived(hayPrograma && puedeEditar && !estaCerrado);
 
   const flash = $derived(($page.props as any)?.flash ?? {});
   const flashSuccess = $derived(flash.success as string | undefined);
@@ -203,11 +205,17 @@
   <title>Biblioteca · {curso.etiqueta ?? curso.nombre} | UTAmed</title>
 </svelte:head>
 
-<CursoDocenteLayout idCurso={curso.id_curso} seccion="biblioteca" nombre={curso.etiqueta ?? curso.nombre}>
+<CursoDocenteLayout
+  idCurso={curso.id_curso}
+  seccion="biblioteca"
+  nombre={curso.etiqueta ?? curso.nombre}
+  estaCerrado={estaCerrado}
+  fechaCierre={curso.fecha_cierre ?? null}
+>
   <div class={cuerpo}>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="{titulo} m-0 text-2xl leading-[30px]">Biblioteca</h2>
-      {#if hayPrograma && puedeEditar}
+      {#if puedeAgregar}
         <button type="button" onclick={() => { errorGuardado = null; modalOpen = true; }} class="{btnPrimario} {chico}">
           <Plus size={16} aria-hidden="true" />
           Agregar bibliografía
@@ -234,7 +242,7 @@
             ? 'Los recursos y la bibliografía se escriben en la sección VIII del programa o se agregan desde aquí.'
             : 'La biblioteca muestra los recursos asociados al programa del curso.'}
         </p>
-        {#if hayPrograma && puedeEditar}
+        {#if puedeAgregar}
           <button type="button" onclick={() => { errorGuardado = null; modalOpen = true; }} class="{btnPrimario} {chico} mt-4">
             <Plus size={16} aria-hidden="true" />
             Agregar bibliografía
@@ -341,7 +349,7 @@
     {/if}
   </div>
 
-  {#if hayPrograma && puedeEditar}
+  {#if puedeAgregar}
     <BibliografiaModal
       isOpen={modalOpen}
       unidades={unidadesCurso}

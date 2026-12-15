@@ -2,6 +2,8 @@
 
 namespace App\Services\Student;
 
+use App\Enums\Curso\EstadoActa;
+use App\Enums\Curso\EstadoCurso;
 use App\Enums\DB\TipoActividad;
 use App\Models\Agenda\Actividad;
 use App\Models\Agenda\ActividadAsignadaGrupo;
@@ -48,7 +50,7 @@ class ResumenActividadesEstudiante
     public function proximasAVencer(Estudiante $estudiante, ?int $semestre = null, ?int $agno = null): array
     {
         $delPeriodo = $semestre !== null && $agno !== null;
-        $componentes = $this->componentesDelEstudiante($estudiante, $semestre, $agno);
+        $componentes = $this->componentesDelEstudiante($estudiante, $semestre, $agno, soloAbiertos: true);
 
         if ($componentes->isEmpty()) {
             return [];
@@ -278,7 +280,7 @@ class ResumenActividadesEstudiante
      *
      * @return Collection<int, object> id_componente => {id_curso, cod_curso, cod_asignatura, asignatura}
      */
-    private function componentesDelEstudiante(Estudiante $estudiante, ?int $semestre = null, ?int $agno = null): Collection
+    private function componentesDelEstudiante(Estudiante $estudiante, ?int $semestre = null, ?int $agno = null, bool $soloAbiertos = false): Collection
     {
         $queryCursos = DB::table('curso.inscripcion_curso as ic')
             ->join('curso.curso as c', 'c.id_curso', '=', 'ic.id_curso')
@@ -286,6 +288,18 @@ class ResumenActividadesEstudiante
             ->leftJoin('administrativo.asignatura as a', 'a.id_asignatura', '=', 'ap.id_asignatura')
             ->where('ic.id_estudiante', $estudiante->id_estudiante)
             ->where('ic.estado_inscripcion', 'INSCRITO');
+
+        if ($soloAbiertos) {
+            $queryCursos
+                ->where(function ($q) {
+                    $q->whereNull('c.estado_interno')
+                        ->orWhere('c.estado_interno', '!=', EstadoCurso::CERRADO->value);
+                })
+                ->where(function ($q) {
+                    $q->whereNull('c.estado_acta')
+                        ->orWhere('c.estado_acta', '!=', EstadoActa::FIRMADO_INTRANET->value);
+                });
+        }
 
         if ($semestre !== null) {
             $queryCursos->where('c.semestre_real', $semestre);

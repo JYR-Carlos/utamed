@@ -149,7 +149,7 @@
 {#snippet accion(curso: CursoCentro<ComponenteCalif>, a: ActividadCalif)}
   {#if a.es_grupal && !a.tiene_grupos}
     <span class="{chip} {tono.warn}">Sin grupos asignados</span>
-  {:else if pendientes(a) > 0}
+  {:else if !curso.esta_cerrado && pendientes(a) > 0}
     <Link href={evaluar(curso, a)} class="{btnPrimario} {chico}" aria-label="{esSumativa(a) ? 'Calificar' : 'Revisar'} {a.nombre}">
       {esSumativa(a) ? 'Calificar' : 'Revisar'}
     </Link>
@@ -221,9 +221,13 @@
               <h2 id="c-{curso.id_curso}" class="{titulo} m-0 text-base leading-6">{nombreCurso(curso)}</h2>
             </span>
             {#if !curso.es_titular_curso}<span class="{chip} {tono.oro}">Componente</span>{/if}
-            <span class="{chip} {totalPendientes > 0 ? tono.warn : tono.ok} ml-auto">
-              {totalPendientes > 0 ? `${totalPendientes} ${totalPendientes === 1 ? 'pendiente' : 'pendientes'}` : 'Al día'}
-            </span>
+            {#if curso.esta_cerrado}
+              <span class="{chip} {tono.solido} ml-auto">Cerrado · Solo lectura</span>
+            {:else}
+              <span class="{chip} {totalPendientes > 0 ? tono.warn : tono.ok} ml-auto">
+                {totalPendientes > 0 ? `${totalPendientes} ${totalPendientes === 1 ? 'pendiente' : 'pendientes'}` : 'Al día'}
+              </span>
+            {/if}
           </div>
           <!-- Teléfono: una ficha compacta por actividad. -->
           <ul class="m-0 list-none p-0 md:hidden">

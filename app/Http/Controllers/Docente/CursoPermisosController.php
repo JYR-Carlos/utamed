@@ -91,7 +91,7 @@ class CursoPermisosController extends Controller
         });
 
         return response()->json([
-            'curso'              => $curso,
+            'curso'              => array_merge($curso->toArray(), ['esta_cerrado' => $curso->estaCerrado()]),
             'docentes'           => $matrix->values(),
             'slugs_disponibles'  => $slugsDisponibles->values(),
             'id_contexto_curso'  => $curso->id_contexto,
@@ -162,7 +162,7 @@ class CursoPermisosController extends Controller
         });
 
         return response()->json([
-            'curso'                  => $curso,
+            'curso'                  => array_merge($curso->toArray(), ['esta_cerrado' => $curso->estaCerrado()]),
             'componente'             => $componente,
             'docentes'               => $matrix->values(),
             'slugs_disponibles'      => $slugsDisponibles->values(),

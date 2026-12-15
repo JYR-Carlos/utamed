@@ -119,6 +119,8 @@ class DocenteCursoController extends Controller
                     'agno_real' => $curso->agno_real,
                     'total_estudiantes' => $totalEstudiantes,
                     'es_titular_curso' => $esTitular,
+                    'esta_cerrado' => $curso->estaCerrado(),
+                    'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
                     'userPermissions' => $userPermissions,
                 ];
             });
@@ -344,6 +346,8 @@ class DocenteCursoController extends Controller
                 'agno_real' => $curso->agno_real,
                 'semestre_real' => $curso->semestre_real,
                 'estado_interno' => $curso->estado_interno,
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
                 'es_plantilla' => $curso->es_plantilla,
                 'tiene_programa' => $tienePrograma,
                 'es_titular_curso' => $esTitularCurso,
@@ -473,11 +477,13 @@ class DocenteCursoController extends Controller
 
         return Inertia::render('docente/DocentesCurso', [
             'curso' => [
-                'id_curso'    => $curso->id_curso,
-                'nombre'      => $curso->nombre,
-                'cod_curso'   => $curso->cod_curso,
-                'asignatura'  => $curso->asignacionPlan?->asignatura?->nombre ?? 'N/A',
-                'etiqueta'    => $curso->etiqueta(),
+                'id_curso'     => $curso->id_curso,
+                'nombre'       => $curso->nombre,
+                'cod_curso'    => $curso->cod_curso,
+                'asignatura'   => $curso->asignacionPlan?->asignatura?->nombre ?? 'N/A',
+                'etiqueta'     => $curso->etiqueta(),
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
             ],
             'todos_componentes' => $todosComponentesData->values(),
             'colegiados'        => $colegiadosData->values(),
@@ -564,9 +570,11 @@ class DocenteCursoController extends Controller
 
         return Inertia::render('docente/Biblioteca', [
             'curso' => [
-                'id_curso' => $curso->id_curso,
-                'nombre' => $curso->nombre,
-                'etiqueta' => $curso->etiqueta(),
+                'id_curso'     => $curso->id_curso,
+                'nombre'       => $curso->nombre,
+                'etiqueta'     => $curso->etiqueta(),
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
             ],
             'hayPrograma' => (bool) $programa,
             'idPrograma' => $programa?->id_programa,
@@ -703,10 +711,12 @@ class DocenteCursoController extends Controller
 
         return Inertia::render('docente/Gestion', [
             'curso' => [
-                'id_curso' => $curso->id_curso,
-                'nombre' => $curso->nombre,
-                'etiqueta' => $curso->etiqueta(),
+                'id_curso'         => $curso->id_curso,
+                'nombre'           => $curso->nombre,
+                'etiqueta'         => $curso->etiqueta(),
                 'es_titular_curso' => $idDocente !== null && $curso->id_docente_titular === $idDocente,
+                'esta_cerrado'     => $curso->estaCerrado(),
+                'fecha_cierre'     => $curso->fecha_cierre?->toIso8601String(),
             ],
             'programa' => $programa ? array_merge(
                 ['estado' => $programa->estado],
@@ -845,9 +855,11 @@ class DocenteCursoController extends Controller
 
         return Inertia::render('docente/GestionGrupos', [
             'curso' => [
-                'id_curso' => $curso->id_curso,
-                'nombre' => $curso->nombre,
-                'etiqueta' => $curso->etiqueta(),
+                'id_curso'     => $curso->id_curso,
+                'nombre'       => $curso->nombre,
+                'etiqueta'     => $curso->etiqueta(),
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
             ],
             'actividades' => $actividades->map(fn ($a) => [
                 'id_actividad' => $a->id_actividad,
@@ -855,7 +867,7 @@ class DocenteCursoController extends Controller
                 'fecha_limite' => $a->fecha_limite?->format('Y-m-d'),
                 'max_integrantes' => $a->max_integrantes,
                 'cantidad_grupos' => $a->actividad_asignada_grupos_count,
-                'editable' => $this->puedeEditarEvaluacion($request->user(), $curso, $a),
+                'editable' => !$curso->estaCerrado() && $this->puedeEditarEvaluacion($request->user(), $curso, $a),
             ])->values(),
             'actividad' => $elegida?->id_actividad,
             'grupos' => $grupos,

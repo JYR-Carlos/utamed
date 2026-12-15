@@ -7,6 +7,7 @@
     id_actividad: number;
     nombre: string;
     es_sumativa: boolean;
+    es_examen?: boolean;
     con_entrega: boolean;
     es_grupal: boolean;
     fecha_limite: string;
@@ -182,7 +183,7 @@
       nombre: a.nombre,
       detalle: [numeroDe(a), minuscula(fechaLimiteTexto(a.fecha_limite))].filter(Boolean).join(' · '),
       estado: { etiqueta: etiquetaDe(a), clase: e.marca, icono: e.icono },
-      tipo: { esSumativa: a.es_sumativa, esGrupal: a.es_grupal },
+      tipo: { esSumativa: a.es_sumativa, esExamen: a.es_examen, esGrupal: a.es_grupal },
     };
   }
 
@@ -286,7 +287,7 @@
     {/if}
     <span class="text-[15px] leading-5 font-semibold">{a.nombre}</span>
     <span class="text-[13px] leading-[18px] text-dm-ink-2">{numeroDe(a)} · {minuscula(fechaLimiteTexto(a.fecha_limite))}</span>
-    <TipoActividad esSumativa={a.es_sumativa} esGrupal={a.es_grupal} />
+    <TipoActividad esSumativa={a.es_sumativa} esExamen={a.es_examen} esGrupal={a.es_grupal} />
     <span class="{pildora} {e.marca} self-start"><Icono size={14} aria-hidden="true" />{etiquetaDe(a)}</span>
   </a>
     {/snippet}
@@ -524,7 +525,7 @@
                           <span class="text-[15px] leading-5 font-semibold">{a.nombre}</span>
                           <span class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] leading-[18px] text-dm-ink-2">
                             <span class="max-md:hidden">{numeroDe(a)} · {minuscula(fechaLimiteTexto(a.fecha_limite))}</span>
-                            <TipoActividad esSumativa={a.es_sumativa} esGrupal={a.es_grupal} />
+                            <TipoActividad esSumativa={a.es_sumativa} esExamen={a.es_examen} esGrupal={a.es_grupal} />
                           </span>
                         </span>
                         <span class="{pildora} {e.marca}">{etiquetaDe(a)}</span>

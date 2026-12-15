@@ -124,6 +124,10 @@ class SyllabusWizardPresenter
      */
     public static function seccionesEditables(Usuario $user, Curso $curso): array
     {
+        if ($curso->estaCerrado()) {
+            return [];
+        }
+
         if (self::escribeTodoElDocumento($user, $curso)) {
             return self::SECCIONES;
         }

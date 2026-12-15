@@ -40,6 +40,7 @@ class DocenteUnidadController extends Controller
                 'es_plantilla' => (bool) $curso->es_plantilla,
                 'nombre'       => $curso->nombre,
                 'cod_curso'    => $curso->cod_curso,
+                'esta_cerrado' => $curso->estaCerrado(),
             ],
             'unidades' => $unidades,
         ]);

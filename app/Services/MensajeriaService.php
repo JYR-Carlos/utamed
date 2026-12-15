@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DB\TipoMensajeCurso;
+use App\Models\Curso\Componente;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -604,6 +605,8 @@ class MensajeriaService
         string $mensaje,
         ?string $tema = null,
     ): int {
+        Componente::with('curso')->find($idComponente)?->curso?->asegurarAbierto();
+
         $tema = $this->resolverTema($idComponente, $idUsuarioEmisor, $idUsuarioReceptor, $tema);
 
         return (int) DB::table('curso.mensaje')->insertGetId([
@@ -627,6 +630,8 @@ class MensajeriaService
         string $mensaje,
         string $tema,
     ): int {
+        Componente::with('curso')->find($idComponente)?->curso?->asegurarAbierto();
+
         return (int) DB::table('curso.mensaje')->insertGetId([
             'mensaje'             => $mensaje,
             'tema'                => $tema,

@@ -87,6 +87,7 @@
     /** A dónde vuelve el docente al cerrar. */
     pieCerrar: string;
     guardando?: boolean;
+    soloLectura?: boolean;
     onEnviar: (data: EnvioAgenda) => void;
     /** Vuelve a pedir la conversación; los datos los tiene el padre. */
     onRefrescar: () => Promise<void>;
@@ -112,6 +113,7 @@
     pestanaInicial = 'escribir',
     pieCerrar,
     guardando = false,
+    soloLectura = false,
     onEnviar,
     onRefrescar,
     onCerrar,
@@ -131,15 +133,18 @@
   );
 
   // Mensajes nuevos y «Visto por» sin recargar la pantalla.
-  onMount(() => sondear(() => onRefrescar()));
+  onMount(() => {
+    if (soloLectura) return;
+    return sondear(() => onRefrescar());
+  });
 
   // ── Pestañas y conversación ────────────────────────────────────────────────
   let pestana = $state<'escribir' | 'evaluar'>('escribir');
   // En una sumativa con rúbrica, «Evaluar» pliega la conversación para darle
   // el ancho a la tabla; «Escribir» la muestra. El botón la abre o la cierra.
-  const plegable = $derived(esSumativa && !!rubrica);
+  const plegable = $derived(!soloLectura && esSumativa && !!rubrica);
   let verConversacion = $state(true);
-  const conversacionVisible = $derived(!plegable || verConversacion);
+  const conversacionVisible = $derived(soloLectura || !plegable || verConversacion);
 
   function elegirPestana(p: 'escribir' | 'evaluar') {
     pestana = p;
@@ -400,12 +405,14 @@
       <section
         id="agenda-conversacion"
         aria-label="Conversación"
-        style={esDesktop && porcentajeChat !== null ? `width: ${porcentajeChat}%; flex: none;` : undefined}
-        class="flex h-[360px] min-h-0 min-w-0 shrink-0 flex-col gap-4 bg-inst-pagina px-4 py-4 sm:h-[420px] sm:px-5 sm:py-5 lg:h-auto lg:shrink {esDesktop && porcentajeChat !== null
-          ? ''
-          : esSumativa
-            ? 'lg:w-[360px] lg:shrink-0'
-            : 'lg:flex-1'}"
+        style={!soloLectura && esDesktop && porcentajeChat !== null ? `width: ${porcentajeChat}%; flex: none;` : undefined}
+        class="flex h-[360px] min-h-0 min-w-0 shrink-0 flex-col gap-4 bg-inst-pagina px-4 py-4 sm:h-[420px] sm:px-5 sm:py-5 lg:h-auto lg:shrink {soloLectura
+          ? 'lg:flex-1'
+          : esDesktop && porcentajeChat !== null
+            ? ''
+            : esSumativa
+              ? 'lg:w-[360px] lg:shrink-0'
+              : 'lg:flex-1'}"
       >
         <div class="flex flex-wrap items-center gap-2">
           <span class={etiqueta}>Estado</span>
@@ -442,6 +449,7 @@
       </section>
 
       <!-- Divisor arrastrable solo en pantallas grandes (lg+); oculto en md hacia abajo -->
+      {#if !soloLectura}
       <button
         type="button"
         aria-label="Redimensionar panel de conversación y evaluación"
@@ -472,8 +480,10 @@
         </span>
       </button>
       {/if}
+      {/if}
 
       <!-- Escribir o evaluar -->
+      {#if !soloLectura}
       <section
         aria-label="Escribir o evaluar"
         class="flex min-h-0 min-w-0 flex-col border-t border-inst-linea lg:border-t-0 {esSumativa || (esDesktop && porcentajeChat !== null)
@@ -773,10 +783,13 @@
           {/if}
         </div>
       </section>
+      {/if}
     </div>
 
     <div class="flex flex-wrap items-center gap-2 border-t border-inst-linea bg-inst-sutil px-5 py-3">
-      <span class="text-[13px] text-inst-ink-2">{pieCerrar}</span>
+      <span class="text-[13px] text-inst-ink-2">
+        {soloLectura ? 'Curso cerrado por firma oficial en Intranet (solo lectura).' : pieCerrar}
+      </span>
       <button type="button" class="{btnSecundario} ml-auto" onclick={onCerrar}>Cerrar</button>
     </div>
 

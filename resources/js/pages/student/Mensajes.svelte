@@ -74,7 +74,7 @@
   const sinLeer = $derived(sinLeerDe('todo'));
 
   const cursosMenu = $derived(($page.props.auth?.estudiante_courses as SidebarCourse[]) ?? []);
-  const vigentes = $derived(cursosDelSemestreVigente(cursosMenu));
+  const vigentes = $derived(cursosDelSemestreVigente(cursosMenu).filter((c) => !c.esta_cerrado));
   const colorDe = (idCurso: number) => estiloCurso(numeroColorCurso(idCurso, cursosMenu));
 
   const breadcrumbs: BreadcrumbItem[] = [

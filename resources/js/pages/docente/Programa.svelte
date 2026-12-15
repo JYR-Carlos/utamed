@@ -30,6 +30,7 @@
    * secciones citadas en un rechazo (la razón es texto libre, no referencias).
    */
   import { Link, router, page } from '@inertiajs/svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import CursoDocenteLayout from '@/layouts/CursoDocenteLayout.svelte';
   import { nombreSemestre } from '@/lib/cursoDocente';
   import { btnPrimario, btnSecundario, chico } from '@/lib/inst';
@@ -278,6 +279,8 @@
 
   // ── Permisos ──────────────────────────────────────────────────────────────
 
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
+
   const canEditPrograma = $derived(
     canEdit ||
       hasPermission(userPermissions, 'cursos/programas/modificar:*') ||
@@ -299,8 +302,10 @@
    * sellado (aprobado) lo puede reabrir quien el servidor marca con `canEdit`
    * (el titular): guardar crea una versión nueva que vuelve a revisión.
    */
-  const puedeEditar = $derived(canEditPrograma && (esAdmin || !sellado || canEdit));
-  const puedeCrear = $derived(canCreate || (canEditPrograma && layoutType !== 'estudiante'));
+  const puedeEditar = $derived(!estaCerrado && canEditPrograma && (esAdmin || !sellado || canEdit));
+  const puedeCrear = $derived(!estaCerrado && (canCreate || (canEditPrograma && layoutType !== 'estudiante')));
+  const puedeEliminar = $derived(!estaCerrado && canDelete);
+  const puedeAprobar = $derived(!estaCerrado && canApprove);
 
   // ── Índice: sección visible ───────────────────────────────────────────────
 
@@ -611,6 +616,10 @@
         </p>
       {/if}
 
+      {#if estaCerrado && !esDocente}
+        <CursoCerradoBanner fechaCierre={curso?.fecha_cierre ?? null} />
+      {/if}
+
       <!-- `@container`: las columnas dependen del ancho de la tarjeta, que cambia
            según el menú de cada rol. -->
       <div
@@ -835,7 +844,7 @@
           </div>
 
           <!-- ── Pie de acciones ── -->
-          {#if !(esDocente && sellado)}
+          {#if !estaCerrado && !(esDocente && sellado)}
           <div
             class="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-gray-200 bg-white px-5 py-3.5 shadow-[0_-1px_3px_rgba(0,0,0,.06)] sm:px-7 print:hidden"
           >
@@ -884,7 +893,7 @@
                     </button>
                   {/if}
                 {/if}
-                {#if canApprove}
+                {#if puedeAprobar}
                   <button
                     type="button"
                     onclick={() => (rechazoAbierto = true)}
@@ -912,7 +921,7 @@
                   Editar (vuelve a revisión)
                 </button>
               {:else if !sellado && !enRevision}
-                {#if canDelete}
+                {#if puedeEliminar}
                   {#if confirmandoEliminar}
                     <span class="text-[12.5px] font-medium text-red-700"
                       >¿Eliminar este syllabus?</span
@@ -1040,7 +1049,7 @@
             {#if esAdmin}
               <div class="flex max-w-[460px] flex-col gap-2">
                 <h2 class="m-0 text-[20px] font-semibold text-ink">
-                  El docente titular aún no ha creado el syllabus
+                  {estaCerrado ? 'Este curso cerró sin syllabus' : 'El docente titular aún no ha creado el syllabus'}
                 </h2>
                 <p class="m-0 text-[14px] text-pretty text-ink-2">
                   {#if curso.docente_titular}
@@ -1048,8 +1057,9 @@
                       >{curso.docente_titular}</strong
                     >.
                   {/if}
-                  Lo habitual es esperar; crear en su nombre es la excepción y queda registrado en
-                  la auditoría del programa.
+                  {estaCerrado
+                    ? 'El curso está cerrado por firma oficial en Intranet y se encuentra en modo solo lectura.'
+                    : 'Lo habitual es esperar; crear en su nombre es la excepción y queda registrado en la auditoría del programa.'}
                 </p>
               </div>
               {#if puedeCrear}
@@ -1065,10 +1075,12 @@
             {:else}
               <div class="flex max-w-[440px] flex-col gap-1.5">
                 <h2 class="m-0 text-[20px] font-semibold text-ink">
-                  Este curso aún no tiene syllabus
+                  {estaCerrado ? 'Este curso cerró sin syllabus' : 'Este curso aún no tiene syllabus'}
                 </h2>
                 <p class="m-0 text-[14px] text-pretty text-ink-2">
-                  Elige el tipo de programa. Podrás cambiarlo mientras esté en borrador.
+                  {estaCerrado
+                    ? 'El curso está cerrado por firma oficial en Intranet y no admite nuevos cambios.'
+                    : 'Elige el tipo de programa. Podrás cambiarlo mientras esté en borrador.'}
                 </p>
               </div>
               {#if puedeCrear}
@@ -1100,7 +1112,7 @@
                     </span>
                   </div>
                 </div>
-              {:else}
+              {:else if !estaCerrado}
                 <p class="m-0 text-[13px] text-ink-2">
                   No tienes permiso para crear el syllabus de este curso.
                 </p>
@@ -1118,7 +1130,7 @@
           <div class="flex flex-wrap items-center gap-3">
             <CalendarDays size={16} class="text-ink-2" aria-hidden="true" />
             <h2 class="m-0 text-[14px] font-semibold text-ink">Fechas límite de entrega</h2>
-            {#if !editandoFechas}
+            {#if !estaCerrado && !editandoFechas}
               <button
                 type="button"
                 onclick={() => (editandoFechas = true)}
@@ -1272,7 +1284,13 @@
     {@render pageContent()}
   </AdminLayout>
 {:else}
-  <CursoDocenteLayout idCurso={curso.id_curso} seccion="programa" nombre={rotuloCurso}>
+  <CursoDocenteLayout
+    idCurso={curso.id_curso}
+    seccion="programa"
+    nombre={rotuloCurso}
+    estaCerrado={estaCerrado}
+    fechaCierre={curso?.fecha_cierre ?? null}
+  >
     {@render pageContent()}
   </CursoDocenteLayout>
 {/if}

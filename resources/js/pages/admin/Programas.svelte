@@ -22,6 +22,7 @@
       carrera: string;
       docente: string;
       fecha_creacion: string;
+      esta_cerrado?: boolean;
     }>;
     stats: {
       pendientes: number;
@@ -131,7 +132,16 @@
               <tbody>
                 {#each programas as prog (prog.id_programa)}
                   <tr class="border-b border-slate-200 hover:bg-slate-50 transition-colors">
-                    <td class="py-3 px-4 text-slate-900 font-medium">{prog.asignatura}</td>
+                    <td class="py-3 px-4 text-slate-900 font-medium">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span>{prog.asignatura}</span>
+                        {#if prog.esta_cerrado}
+                          <span class="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-white">
+                            Cerrado
+                          </span>
+                        {/if}
+                      </div>
+                    </td>
                     <td class="py-3 px-4 text-slate-600 text-sm">{prog.carrera}</td>
                     <td class="py-3 px-4 text-slate-600 text-sm">{prog.docente}</td>
                     <td class="py-3 px-4">

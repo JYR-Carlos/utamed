@@ -22,6 +22,8 @@ export interface CursoItem {
   carrera_nombre?: string;
   agno_real?: number;
   semestre_real?: number;
+  esta_cerrado?: boolean;
+  fecha_cierre?: string | null;
   /**
    * Estudiantes con inscripción vigente (estado INSCRITO). Lo calcula
    * InscripcionCursoController::index() con withCount; es el dato por el

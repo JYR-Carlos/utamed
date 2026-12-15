@@ -46,12 +46,13 @@
     nombreActividad: string;
     grupo: GrupoData;
     esGrupal?: boolean;
+    soloLectura?: boolean;
     onCerrar: () => void;
     /** Abre la agenda del estudiante o grupo en «Evaluar». */
     onCalificar: (grupo: GrupoData) => void;
   }
 
-  let { idCurso, idActividad, nombreActividad, grupo, esGrupal = true, onCerrar, onCalificar }: Props = $props();
+  let { idCurso, idActividad, nombreActividad, grupo, esGrupal = true, soloLectura = false, onCerrar, onCalificar }: Props = $props();
 
   let entregas = $state<EntregaGrupo[]>([]);
   let loading = $state(false);
@@ -155,9 +156,11 @@
 
   {#snippet pie()}
     <button type="button" class="{btnSecundario} ml-auto" onclick={onCerrar}>Cerrar</button>
-    <button type="button" class={btnPrimario} onclick={() => onCalificar(grupo)}>
-      <ClipboardCheck size={16} aria-hidden="true" />
-      Calificar en la agenda
-    </button>
+    {#if !soloLectura}
+      <button type="button" class={btnPrimario} onclick={() => onCalificar(grupo)}>
+        <ClipboardCheck size={16} aria-hidden="true" />
+        Calificar en la agenda
+      </button>
+    {/if}
   {/snippet}
 </ModalInst>

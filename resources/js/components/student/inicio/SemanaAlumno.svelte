@@ -67,7 +67,7 @@
     estilo={colorDe(a.id_curso)}
     nombre={a.nombre}
     detalle={plazoDe(a, hoy).texto}
-    tipo={{ esSumativa: a.es_sumativa, esGrupal: a.es_grupal }}
+    tipo={{ esSumativa: a.es_sumativa, esExamen: a.es_examen, esGrupal: a.es_grupal }}
   >
     {#snippet children(props)}
   <a

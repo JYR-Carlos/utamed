@@ -7,6 +7,7 @@
    * Autónomo: carga y muta directamente contra /{urlPrefix}/cursos/{id}/team.
    */
   import { router } from '@inertiajs/svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import type { Curso } from '@/types/admin.types';
   import PermissionsModal from '@/components/custom/admin/permissions-modal/PermissionsModal.svelte';
 
@@ -19,6 +20,8 @@
   }
 
   let { isOpen = $bindable(), onClose, curso, urlPrefix = 'admin' }: Props = $props();
+
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
 
   let teamMembers = $state<any[]>([]);
   let isLoading = $state(false);
@@ -93,6 +96,7 @@
   }
 
   async function addMember(user: any) {
+    if (estaCerrado) return;
     isLoading = true;
     try {
       await router.post(
@@ -118,6 +122,7 @@
   }
 
   function removeMember(member: any) {
+    if (estaCerrado) return;
     const displayName = member.nombre ?? member.nombre_completo ?? 'este miembro';
     const rolLabel = member.role_name ? ` (${member.role_name})` : '';
     if (!confirm(`¿Quitar a ${displayName}${rolLabel} del equipo?`)) return;
@@ -162,47 +167,53 @@
       </div>
 
       <div class="modal-body">
-        <!-- Add Member Section -->
-        <div class="add-member-section">
-          <h3>Agregar Ayudante</h3>
-          <div class="search-box">
-            <input
-              type="text"
-              bind:value={searchTerm}
-              placeholder="Buscar por nombre o RUT..."
-              class="search-input"
-              oninput={onSearchInput}
-              onkeydown={(e) => e.key === 'Enter' && searchUsers()}
-            />
-            <button
-              onclick={searchUsers}
-              class="btn-search"
-              disabled={isSearching || searchTerm.length < 3}
-            >
-              {isSearching ? '...' : 'Buscar'}
-            </button>
+        {#if estaCerrado}
+          <div class="mb-4">
+            <CursoCerradoBanner fechaCierre={curso.fecha_cierre} compacto />
+          </div>
+        {:else}
+          <!-- Add Member Section -->
+          <div class="add-member-section">
+            <h3>Agregar Ayudante</h3>
+            <div class="search-box">
+              <input
+                type="text"
+                bind:value={searchTerm}
+                placeholder="Buscar por nombre o RUT..."
+                class="search-input"
+                oninput={onSearchInput}
+                onkeydown={(e) => e.key === 'Enter' && searchUsers()}
+              />
+              <button
+                onclick={searchUsers}
+                class="btn-search"
+                disabled={isSearching || searchTerm.length < 3}
+              >
+                {isSearching ? '...' : 'Buscar'}
+              </button>
+            </div>
+
+            {#if searchResults.length > 0}
+              <div class="search-results">
+                {#each searchResults as result}
+                  <div class="result-item">
+                    <div class="user-info">
+                      <span class="user-name">{result.nombre_completo}</span>
+                      <span class="user-rut">{result.rut}</span>
+                    </div>
+                    <button onclick={() => addMember(result)} class="btn-add">Agregar</button>
+                  </div>
+                {/each}
+              </div>
+            {:else if !isSearching && searchTerm.length >= 3}
+              <p class="text-sm text-gray-500 italic mt-2">
+                No se encontraron usuarios con ese nombre o RUT.
+              </p>
+            {/if}
           </div>
 
-          {#if searchResults.length > 0}
-            <div class="search-results">
-              {#each searchResults as result}
-                <div class="result-item">
-                  <div class="user-info">
-                    <span class="user-name">{result.nombre_completo}</span>
-                    <span class="user-rut">{result.rut}</span>
-                  </div>
-                  <button onclick={() => addMember(result)} class="btn-add">Agregar</button>
-                </div>
-              {/each}
-            </div>
-          {:else if !isSearching && searchTerm.length >= 3}
-            <p class="text-sm text-gray-500 italic mt-2">
-              No se encontraron usuarios con ese nombre o RUT.
-            </p>
-          {/if}
-        </div>
-
-        <div class="divider"></div>
+          <div class="divider"></div>
+        {/if}
 
         <!-- Current Team -->
         <div class="current-team-section">
@@ -219,31 +230,33 @@
                     <span class="member-name">{member.nombre}</span>
                     <span class="member-role badge">{member.role_name}</span>
                   </div>
-                  <div class="member-actions">
-                    <button
-                      onclick={() => openPermissions(member)}
-                      class="btn-permissions"
-                      title="Gestionar Permisos"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        ><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path
-                          d="M7 11V7a5 5 0 0 1 10 0v4"
-                        ></path></svg
+                  {#if !estaCerrado}
+                    <div class="member-actions">
+                      <button
+                        onclick={() => openPermissions(member)}
+                        class="btn-permissions"
+                        title="Gestionar Permisos"
                       >
-                    </button>
-                    <button onclick={() => removeMember(member)} class="btn-remove" title="Quitar">
-                      ✕
-                    </button>
-                  </div>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          ><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path
+                            d="M7 11V7a5 5 0 0 1 10 0v4"
+                          ></path></svg
+                        >
+                      </button>
+                      <button onclick={() => removeMember(member)} class="btn-remove" title="Quitar">
+                        ✕
+                      </button>
+                    </div>
+                  {/if}
                 </div>
               {/each}
             </div>

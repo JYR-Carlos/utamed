@@ -246,6 +246,8 @@ trait GestionaMensajeriaStaff
             'semestre_real' => (int) $curso->semestre_real,
             'letra_grupo'   => $curso->letra_grupo,
             'etiqueta'      => $curso->etiqueta(),
+            'esta_cerrado'  => $curso->estaCerrado(),
+            'fecha_cierre'  => $curso->fecha_cierre?->toIso8601String(),
         ];
     }
 

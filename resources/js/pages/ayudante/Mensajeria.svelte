@@ -7,6 +7,7 @@
    * (componente, alumno) que usan los docentes: la conversación no se divide.
    */
   import AyudanteLayout from '@/layouts/AyudanteLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import BandejaStaff from '@/components/mensajeria/BandejaStaff.svelte';
   import type { BreadcrumbItem } from '@/types';
 
@@ -27,5 +28,10 @@
 </script>
 
 <AyudanteLayout {breadcrumbs}>
+  {#if curso?.esta_cerrado}
+    <div class="px-4 pt-4 sm:px-6">
+      <CursoCerradoBanner fechaCierre={curso?.fecha_cierre} />
+    </div>
+  {/if}
   <BandejaStaff {curso} {componentes} {componente_activo} {base_ruta} {panel} />
 </AyudanteLayout>

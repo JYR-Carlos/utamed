@@ -3,6 +3,7 @@
   import { Input } from '@/components/ui/input';
   import { Plus, ChevronRight, Search } from 'lucide-svelte';
   import { router } from '@inertiajs/svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import ProgramaStateBadges from './ProgramaStateBadges.svelte';
   import ProgramaActionButtons from './ProgramaActionButtons.svelte';
   import SyllabusTypeSelector from './SyllabusTypeSelector.svelte';
@@ -28,11 +29,21 @@
     programas: Programa[];
     cursoId: number;
     cursoNombre: string;
+    estaCerrado?: boolean;
+    fechaCierre?: string | null;
     userRole: string;
     userId: number;
   }
 
-  let { programas, cursoId, cursoNombre, userRole, userId }: Props = $props();
+  let {
+    programas,
+    cursoId,
+    cursoNombre,
+    estaCerrado = false,
+    fechaCierre = null,
+    userRole,
+    userId,
+  }: Props = $props();
 
   let searchQuery = $state('');
   let selectedFilter = $state<string | null>(null);
@@ -131,13 +142,17 @@
         {filteredProgramas.length} de {programas.length} programas
       </p>
     </div>
-    {#if isAdmin}
+    {#if isAdmin && !estaCerrado}
       <Button variant="default" size="lg" onclick={openSyllabusModal}>
         <Plus size={20} class="mr-2" />
         Nuevo Programa
       </Button>
     {/if}
   </div>
+
+  {#if estaCerrado}
+    <CursoCerradoBanner {fechaCierre} hrefActa={`/admin/cursos/${cursoId}/acta`} />
+  {/if}
 
   <!-- Filters and Search -->
   <div class="space-y-4">
@@ -297,6 +312,7 @@
               <ProgramaActionButtons
                 {programa}
                 {cursoId}
+                {estaCerrado}
                 {userRole}
                 {userId}
                 onApprove={handleApprove}

@@ -331,6 +331,8 @@ class DocenteActivityController extends Controller
                 'userPermissions' => $userPermissions,
                 'userPermissionsByComponent' => $userPermissionsByComponent,
                 'es_titular_curso' => $esTitular,
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
                 // El header mostraba «{cod_asignatura} - {asignatura_nombre}» y
                 // ambas claves llegaban vacías: no son columnas de curso.
                 'cod_asignatura' => $curso->asignacionPlan?->asignatura?->cod_asignatura,
@@ -1091,6 +1093,8 @@ class DocenteActivityController extends Controller
                 'agno_real' => $curso->agno_real,
                 'semestre_real' => $curso->semestre_real,
                 'es_titular_curso' => $esTitularCurso,
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
                 'componentes' => $componentes,
             ];
         })
@@ -1136,7 +1140,8 @@ class DocenteActivityController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
         $tieneEvaluaciones = $actividad->hanComenzadoEvaluaciones();
-        $puedeEditarRubrica = ($user->isSuperAdmin() || $user->can(Permissions::ACTIVIDADES_EVALUAR, $actividad->componente ?? $curso))
+        $puedeEditarRubrica = !$curso->estaCerrado()
+            && ($user->isSuperAdmin() || $user->can(Permissions::ACTIVIDADES_EVALUAR, $actividad->componente ?? $curso))
             && !$tieneEvaluaciones;
 
         // Revisión «Mi UTAmed»: la hoja de la actividad ya no es una pantalla
@@ -1354,8 +1359,10 @@ class DocenteActivityController extends Controller
 
         return response()->json([
             'curso' => [
-                'id_curso' => $curso->id_curso,
-                'nombre' => $curso->asignacionPlan?->asignatura?->nombre ?? $curso->nombre,
+                'id_curso'     => $curso->id_curso,
+                'nombre'       => $curso->asignacionPlan?->asignatura?->nombre ?? $curso->nombre,
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
             ],
             'actividad' => $this->datosActividad($actividad, $idDocente !== null && $curso->id_docente_titular === $idDocente),
             'grupo' => $datosGrupo,
@@ -2384,7 +2391,11 @@ class DocenteActivityController extends Controller
         ]));
 
         return Inertia::render('docente/MensajesCurso', [
-            'curso' => array_merge($curso->toArray(), ['etiqueta' => $curso->etiqueta()]),
+            'curso' => array_merge($curso->toArray(), [
+                'etiqueta'     => $curso->etiqueta(),
+                'esta_cerrado' => $curso->estaCerrado(),
+                'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
+            ]),
             'estudiantes' => $estudiantesConMeta->values(),
             'mensajesEstudiante' => Inertia::lazy(function () use ($curso) {
                 $idEstudiante = request('estudiante_id');

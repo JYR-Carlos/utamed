@@ -158,7 +158,11 @@ class DelegacionPermisosController extends Controller
 
         return Inertia::render('docente/DelegacionPermisosCurso', [
             'curso'                => $curso->only(['id_curso', 'cod_curso', 'nombre', 'letra_grupo', 'semestre_real', 'agno_real'])
-                + ['etiqueta' => $curso->etiqueta()],
+                + [
+                    'etiqueta'     => $curso->etiqueta(),
+                    'esta_cerrado' => $curso->estaCerrado(),
+                    'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
+                ],
             'componentes'          => $componentesDelegables,
             'id_contexto_curso'    => $curso->id_contexto,
             'puedeDelegarCurso'    => $puedeDelegarCurso,

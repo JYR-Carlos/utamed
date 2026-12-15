@@ -101,6 +101,8 @@
   customActionLabel="Gestionar"
   {onEdit}
   {onDelete}
+  isEditDisabled={(c) => (c?.esta_cerrado ? 'Curso cerrado (solo lectura)' : false)}
+  isDeleteDisabled={(c) => (c?.esta_cerrado ? 'No se puede eliminar un curso cerrado' : false)}
   only={['cursos']}
   searchPlaceholder="Buscar por nombre o código..."
 >

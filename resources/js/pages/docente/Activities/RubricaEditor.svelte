@@ -19,10 +19,11 @@
      */
     esSumativa: boolean;
     bloqueada?: boolean;
+    motivoBloqueo?: string;
     onClose: () => void;
   }
 
-  let { rubrica = null, idCurso, idActividad, nombreActividad = '', esSumativa, bloqueada = false, onClose }: Props = $props();
+  let { rubrica = null, idCurso, idActividad, nombreActividad = '', esSumativa, bloqueada = false, motivoBloqueo, onClose }: Props = $props();
 
   // ── Draft types ────────────────────────────────────────────────────────────
   /**
@@ -713,9 +714,9 @@
         <button
           onclick={() => (tab = 'editor')}
           disabled={bloqueada}
-          title={bloqueada ? 'No se puede editar una rúbrica con evaluaciones ya registradas' : undefined}
+          title={bloqueada ? (motivoBloqueo ?? 'No se puede editar una rúbrica con evaluaciones ya registradas') : undefined}
           aria-label={bloqueada
-            ? 'Editor deshabilitado: no se puede editar una rúbrica con evaluaciones ya registradas'
+            ? `Editor deshabilitado: ${motivoBloqueo ?? 'no se puede editar una rúbrica con evaluaciones ya registradas'}`
             : undefined}
           class="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-md transition disabled:cursor-not-allowed disabled:opacity-40 {tab ===
           'editor'
@@ -750,7 +751,7 @@
     {:else}
       <div class="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold rounded-xl shrink-0">
         <Lock class="w-3.5 h-3.5 text-amber-600" />
-        <span>Rúbrica bloqueada (evaluaciones iniciadas)</span>
+        <span>{motivoBloqueo ?? 'Rúbrica bloqueada (evaluaciones iniciadas)'}</span>
       </div>
     {/if}
   </div>
@@ -758,7 +759,7 @@
   {#if bloqueada}
     <div class="px-6 py-2.5 bg-amber-50 border-b border-amber-200 text-xs sm:text-sm text-amber-800 flex items-center gap-2 shrink-0">
       <Lock class="w-4 h-4 text-amber-600 shrink-0" />
-      <span>Esta rúbrica no se puede editar porque ya han comenzado las evaluaciones de la actividad. Puedes consultar sus criterios en la pestaña <strong>Vista Previa</strong>.</span>
+      <span>{motivoBloqueo ? `${motivoBloqueo}. Puedes consultar sus criterios en la pestaña Vista Previa.` : 'Esta rúbrica no se puede editar porque ya han comenzado las evaluaciones de la actividad. Puedes consultar sus criterios en la pestaña Vista Previa.'}</span>
     </div>
   {/if}
 

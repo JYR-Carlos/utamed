@@ -67,6 +67,9 @@
     nombre: string;
     cod_curso: string;
     asignatura: string;
+    etiqueta?: string;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
   }
 
   interface PermisoDisponible {
@@ -85,6 +88,7 @@
   }
 
   let { curso, todos_componentes, colegiados, syllabus_matrix, available_permissions = {} }: Props = $props();
+  const estaCerrado = $derived(Boolean(curso.esta_cerrado));
 
   // Modal de permisos individuales
   let permisosModalOpen = $state(false);
@@ -98,6 +102,7 @@
   }
 
   function openPermisosModal(col: ColegiadoDocente) {
+    if (estaCerrado) return;
     colegiadoSeleccionado = col;
     permisosModalOpen = true;
   }
@@ -108,7 +113,14 @@
   }
 </script>
 
-<CursoDocenteLayout idCurso={curso.id_curso} seccion="gestion" subpagina="Equipo docente" nombre={curso.nombre}>
+<CursoDocenteLayout
+  idCurso={curso.id_curso}
+  seccion="gestion"
+  subpagina="Equipo docente"
+  nombre={curso.etiqueta ?? curso.nombre}
+  estaCerrado={estaCerrado}
+  fechaCierre={curso.fecha_cierre ?? null}
+>
   <div class="mx-auto w-full max-w-[1200px] space-y-6 px-4 pt-4 pb-8 lg:px-10 lg:pt-7">
     <!-- Header -->
     <div class="flex flex-wrap items-center gap-4">
@@ -207,15 +219,17 @@
                   <span class="text-xs text-muted-foreground ml-2">{col.username}</span>
                 </div>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onclick={() => openPermisosModal(col)}
-                class="gap-1.5"
-              >
-                <Shield class="h-3.5 w-3.5" />
-                Gestionar Permisos
-              </Button>
+              {#if !estaCerrado}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onclick={() => openPermisosModal(col)}
+                  class="gap-1.5"
+                >
+                  <Shield class="h-3.5 w-3.5" />
+                  Gestionar Permisos
+                </Button>
+              {/if}
             </div>
           {/each}
         </Card.Content>

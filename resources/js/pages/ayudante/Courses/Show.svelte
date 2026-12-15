@@ -1,10 +1,11 @@
 <script lang="ts">
   import AyudanteLayout from '@/layouts/AyudanteLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import type { BreadcrumbItem } from '@/types';
   import { Link } from '@inertiajs/svelte';
   import * as Card from '@/components/ui/card';
   import * as Button from '@/components/ui/button';
-  import { BookOpen, FileText, ArrowRight, Plus, MessageSquare } from 'lucide-svelte';
+  import { BookOpen, FileText, ArrowRight, Plus, MessageSquare, Lock } from 'lucide-svelte';
   import { hasPermission } from '@/services/permissionValidator';
   import type { Permission } from '@/types/permissions/permissions';
 
@@ -18,6 +19,8 @@
       carrera_nombre?: string;
       fecha_inicio?: string;
       fecha_fin?: string;
+      esta_cerrado?: boolean;
+      fecha_cierre?: string | null;
     };
     tiene_programa?: boolean;
     userPermissions?: Permission[];
@@ -31,8 +34,12 @@
     { title: curso?.nombre || `Curso ${id_curso}`, href: '' },
   ]);
 
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
+
   // Validar permisos
-  const canCreatePrograma = $derived.by(() => hasPermission(userPermissions, 'cursos/programas:crear'));
+  const canCreatePrograma = $derived.by(
+    () => !estaCerrado && hasPermission(userPermissions, 'cursos/programas:crear'),
+  );
 </script>
 
 <AyudanteLayout {breadcrumbs}>
@@ -42,9 +49,15 @@
       <Card.Header>
         <div class="flex items-start justify-between">
           <div class="space-y-2">
-            <Card.Title class="flex items-center gap-2 text-2xl">
+            <Card.Title class="flex flex-wrap items-center gap-2 text-2xl">
               <BookOpen class="h-6 w-6 text-indigo-600" />
               {curso?.nombre || `Curso ${id_curso}`}
+              {#if estaCerrado}
+                <span class="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">
+                  <Lock class="h-3 w-3" />
+                  Solo lectura
+                </span>
+              {/if}
             </Card.Title>
             <p class="text-sm text-gray-600">
               Código: <span class="font-semibold">{curso?.cod_curso || 'N/A'}</span>
@@ -82,6 +95,10 @@
         {/if}
       </Card.Content>
     </Card.Root>
+
+    {#if estaCerrado}
+      <CursoCerradoBanner fechaCierre={curso?.fecha_cierre} />
+    {/if}
 
     <!-- Course Sections -->
     <div class="grid gap-4">

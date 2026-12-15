@@ -19,6 +19,7 @@
    *   POST /docente/cursos/{curso}/grupos/{grupo}/feedback             → responder
    */
   import DocenteLayout from '@/layouts/DocenteLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import { Link } from '@inertiajs/svelte';
   import { ArrowLeft, MessageSquare, Send, Loader2, Search, Inbox } from 'lucide-svelte';
   import AvatarAlumno from '@/components/docente/AvatarAlumno.svelte';
@@ -31,6 +32,8 @@
     id_curso: number;
     cod_curso: string;
     nombre: string;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     asignatura?: { nombre: string };
   }
 
@@ -53,6 +56,7 @@
   // ── Props ─────────────────────────────────────────────────────────────────
 
   let { curso, estudiantes, mensajesEstudiante = [] }: Props = $props();
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
 
   // ── State ─────────────────────────────────────────────────────────────────
 
@@ -168,6 +172,7 @@
   }
 
   function enviarFeedback(grupoId: number) {
+    if (estaCerrado) return;
     const texto = replyByGrupo.get(grupoId)?.trim();
     if (!texto) return;
 
@@ -241,6 +246,11 @@
           </span>
         {/if}
       </div>
+      {#if estaCerrado}
+        <div class="mt-3">
+          <CursoCerradoBanner fechaCierre={curso.fecha_cierre} compacto />
+        </div>
+      {/if}
     </div>
 
     <!-- ── Two-column layout ─────────────────────────────────────────────── -->
@@ -430,41 +440,52 @@
                 </div>
 
                 <!-- Formulario de respuesta -->
-                <div class="px-4 py-3 border-t border-slate-100 bg-white">
-                  {#if sendErrorByGrupo.has(grupoId)}
-                    <p class="text-xs text-red-500 mb-1">{sendErrorByGrupo.get(grupoId)}</p>
-                  {/if}
-                  <div class="flex gap-2 items-end">
-                    <textarea
-                      value={replyByGrupo.get(grupoId) ?? ''}
-                      oninput={(ev) => {
-                        const m = new Map(replyByGrupo);
-                        m.set(grupoId, (ev.target as HTMLTextAreaElement).value);
-                        replyByGrupo = m;
-                      }}
-                      rows={2}
-                      placeholder="Escribe feedback para este grupo…"
-                      class="flex-1 resize-none px-3 py-2 text-sm border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:border-brand"
-                    ></textarea>
-                    <button
-                      onclick={() => enviarFeedback(grupoId)}
-                      disabled={!replyByGrupo.get(grupoId)?.trim() || sendingByGrupo.has(grupoId)}
-                      class="p-2.5 rounded-lg bg-brand text-white hover:bg-brand-hover disabled:opacity-50 transition-colors shrink-0"
-                      title="Enviar feedback"
-                    >
-                      {#if sendingByGrupo.has(grupoId)}
-                        <Loader2 size={16} class="animate-spin" />
-                      {:else}
-                        <Send size={16} />
-                      {/if}
-                    </button>
+                {#if estaCerrado}
+                  <div class="px-4 py-2.5 border-t border-slate-100 bg-slate-50 text-xs text-slate-600">
+                    Curso cerrado por firma oficial en Intranet (solo lectura).
                   </div>
-                </div>
+                {:else}
+                  <div class="px-4 py-3 border-t border-slate-100 bg-white">
+                    {#if sendErrorByGrupo.has(grupoId)}
+                      <p class="text-xs text-red-500 mb-1">{sendErrorByGrupo.get(grupoId)}</p>
+                    {/if}
+                    <div class="flex gap-2 items-end">
+                      <textarea
+                        value={replyByGrupo.get(grupoId) ?? ''}
+                        oninput={(ev) => {
+                          const m = new Map(replyByGrupo);
+                          m.set(grupoId, (ev.target as HTMLTextAreaElement).value);
+                          replyByGrupo = m;
+                        }}
+                        rows={2}
+                        placeholder="Escribe feedback para este grupo…"
+                        class="flex-1 resize-none px-3 py-2 text-sm border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:border-brand"
+                      ></textarea>
+                      <button
+                        onclick={() => enviarFeedback(grupoId)}
+                        disabled={!replyByGrupo.get(grupoId)?.trim() || sendingByGrupo.has(grupoId)}
+                        class="p-2.5 rounded-lg bg-brand text-white hover:bg-brand-hover disabled:opacity-50 transition-colors shrink-0"
+                        title="Enviar feedback"
+                      >
+                        {#if sendingByGrupo.has(grupoId)}
+                          <Loader2 size={16} class="animate-spin" />
+                        {:else}
+                          <Send size={16} />
+                        {/if}
+                      </button>
+                    </div>
+                  </div>
+                {/if}
               </div>
             {/each}
           </div>
         {/if}
       </div>
+      {#if estaCerrado}
+        <div class="mt-3">
+          <CursoCerradoBanner fechaCierre={curso.fecha_cierre} compacto />
+        </div>
+      {/if}
     </div>
   </div>
 </DocenteLayout>

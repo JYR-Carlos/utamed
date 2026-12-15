@@ -66,6 +66,8 @@
     semestre_real?: number | null;
     agno_real?: number | null;
     id_contexto?: number;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
   }
 
   interface ColisionHijo {
@@ -105,6 +107,8 @@
     grupos,
     dependencias = {},
   }: Props = $props();
+
+  const estaCerrado = $derived(Boolean(curso.esta_cerrado));
 
   // ── Estado local ────────────────────────────────────────────────────────
 
@@ -262,6 +266,7 @@
   }
 
   function handleChange(idUsuario: number, slug: string, nuevoEstado: ValorPermiso, confirmarHijos = false) {
+    if (estaCerrado) return;
     const celda = getCelda(idUsuario, slug);
     if (celda.bloqueadoPor !== null) {
       toast.error(celda.motivoBloqueo || `"${formatSlugAction(slug)}" está bloqueado por nivel superior.`);
@@ -372,7 +377,7 @@
     nombreSeccion?: string,
     confirmarHijos = false,
   ) {
-    if (slugs.length === 0) return;
+    if (estaCerrado || slugs.length === 0) return;
 
     const slugsModificables = slugs.filter((s) => getCelda(idUsuario, s).bloqueadoPor === null);
     if (slugsModificables.length === 0) {
@@ -492,7 +497,14 @@
   );
 </script>
 
-<CursoDocenteLayout idCurso={curso.id_curso} seccion="gestion" subpagina="Delegación de permisos" nombre={curso.etiqueta ?? curso.nombre}>
+<CursoDocenteLayout
+  idCurso={curso.id_curso}
+  seccion="gestion"
+  subpagina="Delegación de permisos"
+  nombre={curso.etiqueta ?? curso.nombre}
+  estaCerrado={estaCerrado}
+  fechaCierre={curso.fecha_cierre ?? null}
+>
   <Toaster richColors position="bottom-right" />
   <div class="mx-auto flex w-full max-w-[1200px] flex-col gap-4 bg-white p-4 md:p-6">
     <header class="flex flex-wrap items-start justify-between gap-4">
@@ -593,7 +605,8 @@
       </div>
 
       <!-- Acciones globales por integrante (colapsable, colapsado al inicio) -->
-      <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 shadow-sm">
+      {#if !estaCerrado}
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 shadow-sm">
         <button
           type="button"
           class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-slate-100/70"
@@ -663,6 +676,7 @@
           </div>
         {/if}
       </div>
+      {/if}
 
       <div class="flex flex-col gap-2.5">
         {#each gruposVisibles as grupo, i (grupo.grupo)}
@@ -674,8 +688,9 @@
             onToggleExpandido={() => (expandido[grupo.grupo] = !expandido[grupo.grupo])}
             {getCelda}
             {getEstado}
+            soloLectura={estaCerrado}
             onChange={handleChange}
-            onBatch={handleBatch}
+            onBatch={estaCerrado ? undefined : handleBatch}
           />
         {/each}
       </div>

@@ -94,7 +94,7 @@
           >
             {@render curso(a)}
             <span class="text-[15px] leading-5 font-semibold">{a.nombre}</span>
-            <TipoActividad esSumativa={a.es_sumativa} esGrupal={a.es_grupal} />
+            <TipoActividad esSumativa={a.es_sumativa} esExamen={a.es_examen} esGrupal={a.es_grupal} />
           </Link>
         </li>
       {/each}
@@ -107,7 +107,7 @@
         <span class="{pildora} {plazo.urgente ? tono.warn : tono.neutro} self-start">
           <CalendarClock size={14} aria-hidden="true" />{plazo.texto}
         </span>
-        <TipoActividad esSumativa={actual.es_sumativa} esGrupal={actual.es_grupal} />
+        <TipoActividad esSumativa={actual.es_sumativa} esExamen={actual.es_examen} esGrupal={actual.es_grupal} />
         <Link href={hrefDe(actual)} class="{btnPrimario} mt-1 w-full">
           Ir a la actividad <ChevronRight size={16} aria-hidden="true" />
         </Link>

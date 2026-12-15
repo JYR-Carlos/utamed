@@ -113,6 +113,8 @@ class CourseController extends Controller
             'rol'              => $rol,
             'tiene_programa'   => $tieneProg,
             'imagen_url'       => $curso->imagen_url ?? $default_img,
+            'esta_cerrado'     => $curso->estaCerrado(),
+            'fecha_cierre'     => $curso->fecha_cierre?->toIso8601String(),
         ];
     }
 
@@ -201,6 +203,8 @@ class CourseController extends Controller
                     'semestre_real'     => $curso->semestre_real,
                     'agno_real'         => $curso->agno_real,
                     'unidades'          => $curso->unidades_real,
+                    'esta_cerrado'      => $curso->estaCerrado(),
+                    'fecha_cierre'      => $curso->fecha_cierre?->toIso8601String(),
                     // Créditos y horas: la ficha del encabezado los muestra junto
                     // al período, y el programa embebido los daba vacíos.
                     'asignatura'        => $curso->asignacionPlan?->asignatura,

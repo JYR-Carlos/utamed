@@ -2,7 +2,7 @@
   import StudentLayout from '@/layouts/StudentLayout.svelte';
   import type { BreadcrumbItem, SidebarCourse } from '@/types';
   import { Link, page } from '@inertiajs/svelte';
-  import { BookOpen, CalendarClock, ChevronRight, CircleAlert, FileText, MessageSquare } from 'lucide-svelte';
+  import { BookOpen, CalendarClock, ChevronRight, CircleAlert, FileText, Lock, MessageSquare } from 'lucide-svelte';
   import Reticula from '@/components/student/dm/Reticula.svelte';
   import EstadoVacio from '@/components/student/dm/EstadoVacio.svelte';
   import { useFormatName } from '@/hooks';
@@ -22,6 +22,7 @@
     agno: number;
     tiene_programa: boolean;
     profesor: string;
+    esta_cerrado?: boolean;
   }
 
   interface Props {
@@ -141,6 +142,9 @@
                     {/if}
                     {#if sinLeer > 0}
                       <span class="{pildora} {tono.accion}"><MessageSquare size={14} aria-hidden="true" />{sinLeer} sin leer</span>
+                    {/if}
+                    {#if c.esta_cerrado}
+                      <span class="{pildora} {tono.neutro}"><Lock size={12} aria-hidden="true" />Solo lectura</span>
                     {/if}
                   </span>
                   <span class="mt-2 flex items-center justify-between gap-2 border-t border-dm-linea pt-3">

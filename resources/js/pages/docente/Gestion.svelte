@@ -13,7 +13,14 @@
   import { chip, cuerpo, tarjeta, titulo, tono, type Tono } from '@/lib/inst';
 
   interface Props {
-    curso: { id_curso: number; nombre: string; etiqueta?: string; es_titular_curso: boolean };
+    curso: {
+      id_curso: number;
+      nombre: string;
+      etiqueta?: string;
+      es_titular_curso: boolean;
+      esta_cerrado?: boolean;
+      fecha_cierre?: string | null;
+    };
     programa: { estado: string; razon_rechazo?: string | null } | null;
     acta?: { estado_acta: string; version_actual: number; esta_cerrado: boolean } | null;
   }
@@ -21,6 +28,7 @@
   let { curso, programa, acta = null }: Props = $props();
 
   const base = $derived(`/docente/cursos/${curso.id_curso}`);
+  const estaCerrado = $derived(Boolean(curso.esta_cerrado || acta?.esta_cerrado));
 
   /** Estado del syllabus en las palabras del visor, con su tono. */
   const estadoSyllabus = $derived.by((): { texto: string; tono: Tono } => {
@@ -71,11 +79,12 @@
       {
         icono: BookOpen,
         titulo: 'Syllabus',
-        texto: 'Redacta el programa, envíalo a revisión y revisa sus versiones.',
-        // Se redacta en el asistente; aprobado o en revisión sólo se lee, y sin
-        // syllabus el visor es donde se elige su tipo.
+        texto: estaCerrado
+          ? 'Consulta el programa del curso y su historial de versiones.'
+          : 'Redacta el programa, envíalo a revisión y revisa sus versiones.',
+        // Se redacta en el asistente; aprobado, en revisión o en curso cerrado sólo se lee.
         href:
-          programa && ['BORRADOR', 'BASICO_COMPLETO'].includes(programa.estado)
+          !estaCerrado && programa && ['BORRADOR', 'BASICO_COMPLETO'].includes(programa.estado)
             ? `${base}/programa/editar`
             : `${base}/programa`,
         estado: estadoSyllabus,
@@ -101,7 +110,13 @@
   <title>Gestión · {curso.etiqueta ?? curso.nombre} | UTAmed</title>
 </svelte:head>
 
-<CursoDocenteLayout idCurso={curso.id_curso} seccion="gestion" nombre={curso.etiqueta ?? curso.nombre}>
+<CursoDocenteLayout
+  idCurso={curso.id_curso}
+  seccion="gestion"
+  nombre={curso.etiqueta ?? curso.nombre}
+  estaCerrado={estaCerrado}
+  fechaCierre={curso.fecha_cierre ?? null}
+>
   <div class={cuerpo}>
     <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 lg:grid-cols-2">
       {#each accesos as a (a.titulo)}

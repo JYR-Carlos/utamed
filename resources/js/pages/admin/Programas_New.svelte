@@ -18,16 +18,34 @@
   interface Props {
     cursoId: number;
     cursoNombre: string;
+    estaCerrado?: boolean;
+    fechaCierre?: string | null;
     programas: Programa[];
     userRole: string;
     userId: number;
   }
 
-  let { cursoId, cursoNombre, programas, userRole, userId }: Props = $props();
+  let {
+    cursoId,
+    cursoNombre,
+    estaCerrado = false,
+    fechaCierre = null,
+    programas,
+    userRole,
+    userId,
+  }: Props = $props();
 </script>
 
 <div class="min-h-screen bg-gray-50 py-8">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <ProgramasListView {programas} {cursoId} {cursoNombre} {userRole} {userId} />
+    <ProgramasListView
+      {programas}
+      {cursoId}
+      {cursoNombre}
+      {estaCerrado}
+      {fechaCierre}
+      {userRole}
+      {userId}
+    />
   </div>
 </div>

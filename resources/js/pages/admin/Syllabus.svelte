@@ -30,6 +30,8 @@
     carrera: string;
     fecha_limite_entrega_basico: string | null;
     fecha_limite_entrega_syllabus: string | null;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     programa: {
       id_programa: number;
       estado: string;
@@ -328,7 +330,14 @@
       {#snippet cellSnippet({ item, column })}
         {#if column.key === 'nombre'}
           <div>
-            <p class="font-medium text-slate-900 leading-tight">{item.nombre}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="font-medium text-slate-900 leading-tight">{item.nombre}</p>
+              {#if item.esta_cerrado}
+                <span class="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-white">
+                  Cerrado
+                </span>
+              {/if}
+            </div>
             <p class="text-xs text-slate-500 mt-0.5">
               {[item.cod_asignatura, item.asignatura].filter(Boolean).join(' · ')}
             </p>
@@ -391,54 +400,56 @@
         {:else if column.key === 'acciones'}
           {@const accion = getAccion(item)}
           <div class="flex items-center justify-end gap-2 flex-wrap">
-            {#if accion.tipo === 'dias-basico'}
-              {@const d = accion.dias ?? 0}
-              <div
-                class="inline-flex flex-col items-center justify-center rounded-lg px-2.5 py-1 text-center leading-tight
-                  {d < 0
-                  ? 'bg-red-50 text-red-700 border border-red-200'
-                  : d <= 3
-                    ? 'bg-orange-50 text-orange-700 border border-orange-200'
-                    : 'bg-blue-50 text-blue-700 border border-blue-200'}"
-              >
-                <span class="text-base font-bold">{d < 0 ? 0 : d}</span>
-                <span class="text-[9px] font-medium">
-                  {d < 0
-                    ? 'Plazo vencido'
-                    : d === 1
-                      ? 'día básico'
-                      : 'días básico'}
-                </span>
-              </div>
-            {:else if accion.tipo === 'dias-completo'}
-              {@const d = accion.dias ?? 0}
-              <div
-                class="inline-flex flex-col items-center justify-center rounded-lg px-2.5 py-1 text-center leading-tight
-                  {d < 0
-                  ? 'bg-red-50 text-red-700 border border-red-200'
-                  : d <= 3
-                    ? 'bg-orange-50 text-orange-700 border border-orange-200'
-                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200'}"
-              >
-                <span class="text-base font-bold">{d < 0 ? 0 : d}</span>
-                <span class="text-[9px] font-medium">
-                  {d < 0
-                    ? 'Plazo vencido'
-                    : d === 1
-                      ? 'día completo'
-                      : 'días completo'}
-                </span>
-              </div>
-            {:else if accion.tipo === 'definir-completo'}
-              <button onclick={() => abrirDialogCompleto(item)} class="btn btn-neutral btn-sm">
-                <Calendar size={14} />
-                Definir fecha completo
-              </button>
-            {:else}
-              <button onclick={() => abrirDialogBasico(item)} class="btn btn-neutral btn-sm">
-                <Calendar size={14} />
-                Definir fecha
-              </button>
+            {#if !item.esta_cerrado}
+              {#if accion.tipo === 'dias-basico'}
+                {@const d = accion.dias ?? 0}
+                <div
+                  class="inline-flex flex-col items-center justify-center rounded-lg px-2.5 py-1 text-center leading-tight
+                    {d < 0
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : d <= 3
+                      ? 'bg-orange-50 text-orange-700 border border-orange-200'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'}"
+                >
+                  <span class="text-base font-bold">{d < 0 ? 0 : d}</span>
+                  <span class="text-[9px] font-medium">
+                    {d < 0
+                      ? 'Plazo vencido'
+                      : d === 1
+                        ? 'día básico'
+                        : 'días básico'}
+                  </span>
+                </div>
+              {:else if accion.tipo === 'dias-completo'}
+                {@const d = accion.dias ?? 0}
+                <div
+                  class="inline-flex flex-col items-center justify-center rounded-lg px-2.5 py-1 text-center leading-tight
+                    {d < 0
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : d <= 3
+                      ? 'bg-orange-50 text-orange-700 border border-orange-200'
+                      : 'bg-indigo-50 text-indigo-700 border border-indigo-200'}"
+                >
+                  <span class="text-base font-bold">{d < 0 ? 0 : d}</span>
+                  <span class="text-[9px] font-medium">
+                    {d < 0
+                      ? 'Plazo vencido'
+                      : d === 1
+                        ? 'día completo'
+                        : 'días completo'}
+                  </span>
+                </div>
+              {:else if accion.tipo === 'definir-completo'}
+                <button onclick={() => abrirDialogCompleto(item)} class="btn btn-neutral btn-sm">
+                  <Calendar size={14} />
+                  Definir fecha completo
+                </button>
+              {:else}
+                <button onclick={() => abrirDialogBasico(item)} class="btn btn-neutral btn-sm">
+                  <Calendar size={14} />
+                  Definir fecha
+                </button>
+              {/if}
             {/if}
 
             {#if item.programa}
@@ -458,11 +469,13 @@
                 <Edit size={14} />
                 Ver syllabus
               </a>
-            {:else}
+            {:else if !item.esta_cerrado}
               <button onclick={() => abrirCrearDialog(item)} class="btn btn-primary btn-sm">
                 <Plus size={14} />
                 Crear syllabus
               </button>
+            {:else}
+              <span class="text-xs text-slate-400">Solo lectura</span>
             {/if}
           </div>
         {/if}

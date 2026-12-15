@@ -40,6 +40,7 @@
     onToggleExpandido: () => void;
     getCelda: (idUsuario: number, slug: string) => CeldaInfo;
     getEstado: (idUsuario: number, slug: string) => EstadoTransitorio;
+    soloLectura?: boolean;
     onChange: (idUsuario: number, slug: string, next: ValorPermiso) => void;
     onBatch?: (idUsuario: number, slugs: string[], estado: ValorPermiso, nombreGrupo: string) => void;
   }
@@ -52,6 +53,7 @@
     onToggleExpandido,
     getCelda,
     getEstado,
+    soloLectura = false,
     onChange,
     onBatch,
   }: Props = $props();
@@ -227,6 +229,7 @@
                     bloqueo={celda.bloqueadoPor}
                     motivoBloqueo={celda.motivoBloqueo}
                     estado={getEstado(miembro.id_usuario, permiso.slug)}
+                    disabled={soloLectura}
                     onChange={(next) => onChange(miembro.id_usuario, permiso.slug, next)}
                     label={`${formatSlugAction(permiso.slug)} — ${miembro.nombre}`}
                   />
@@ -248,6 +251,7 @@
                         estado: getEstado(miembro.id_usuario, mod.slug),
                       };
                     })}
+                    disabled={soloLectura}
                     onChange={(slug, next) => onChange(miembro.id_usuario, slug, next)}
                   />
                 </td>

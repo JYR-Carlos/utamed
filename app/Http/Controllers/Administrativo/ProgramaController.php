@@ -68,7 +68,7 @@ class ProgramaController extends Controller
             ? Curso::where('id_curso', $curso->id_curso)->where('id_docente_titular', $user->docente->id_docente)->exists()
             : false;
 
-        $canEdit = $isAdmin || $isAssignedDocente;
+        $canEdit = !$curso->estaCerrado() && ($isAdmin || $isAssignedDocente);
 
         if ($programa) {
             /** @var \App\Models\Usuario\Usuario $user */
@@ -171,6 +171,11 @@ class ProgramaController extends Controller
     public function edit(Request $request, Curso $curso): Response|RedirectResponse
     {
         $this->authorize('viewPrograma', $curso);
+
+        if ($curso->estaCerrado()) {
+            return Redirect::route('docente.cursos.programa.show', $curso->id_curso)
+                ->with('error', 'Este curso está cerrado y su programa es de solo lectura.');
+        }
 
         /** @var \App\Models\Usuario\Usuario $user */
         $user = Auth::user();

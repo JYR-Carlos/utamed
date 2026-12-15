@@ -20,5 +20,7 @@ export interface CursoCentro<K extends ComponenteCentro = ComponenteCentro> {
     agno_real: number | null;
     semestre_real: number | null;
     es_titular_curso: boolean;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     componentes: K[];
 }

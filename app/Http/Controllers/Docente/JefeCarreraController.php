@@ -777,6 +777,8 @@ class JefeCarreraController extends Controller
             'fecha_actualizacion' => $programa ? ($ultimaAccion[$programa->id_programa] ?? null) : null,
             'completud' => $completud,
             'id_programa' => $programa?->id_programa,
+            'esta_cerrado' => $curso->estaCerrado(),
+            'fecha_cierre' => $curso->fecha_cierre?->toIso8601String(),
         ];
     }
 

@@ -77,6 +77,7 @@ class CursoResource extends JsonResource
             'estado_acta' => $acta?->estado_acta ?? $this->estado_acta,
             'acta_version_actual' => (int) ($acta?->version_actual ?? 0),
             'esta_cerrado' => $this->estaCerrado(),
+            'fecha_cierre' => $this->fecha_cierre?->toIso8601String(),
             
             // Fechas límite de entrega del programa y sincronización
             'fecha_limite_entrega_basico'   => $this->fecha_limite_entrega_basico?->toIso8601String(),

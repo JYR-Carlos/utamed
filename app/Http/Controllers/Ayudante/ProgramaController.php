@@ -81,6 +81,11 @@ class ProgramaController extends Controller
      */
     public function edit(Curso $curso): Response|RedirectResponse
     {
+        if ($curso->estaCerrado()) {
+            return redirect()->route('ayudante.cursos.programa.show', $curso->id_curso)
+                ->with('error', 'Este curso está cerrado y su programa es de solo lectura.');
+        }
+
         /** @var \App\Models\Usuario\Usuario $user */
         $user = Auth::user();
 
@@ -481,8 +486,10 @@ class ProgramaController extends Controller
                     'horas_catedra'      => $asignatura?->horas_catedra,
                     'horas_taller'       => $asignatura?->horas_taller,
                     'horas_laboratorio'  => $asignatura?->horas_laboratorio,
+                    'esta_cerrado'       => $curso->estaCerrado(),
+                    'fecha_cierre'       => $curso->fecha_cierre?->toIso8601String(),
                 ],
-                'mode'           => $mode,
+                'mode'           => $curso->estaCerrado() ? 'view' : $mode,
                 'userPermissions' => $userPermissions,
                 'layoutType'     => 'ayudante',
                 'backUrl'        => "/ayudante/cursos/{$curso->id_curso}",
@@ -540,8 +547,10 @@ class ProgramaController extends Controller
                 'horas_catedra'      => $asignatura?->horas_catedra,
                 'horas_taller'       => $asignatura?->horas_taller,
                 'horas_laboratorio'  => $asignatura?->horas_laboratorio,
+                'esta_cerrado'       => $curso->estaCerrado(),
+                'fecha_cierre'       => $curso->fecha_cierre?->toIso8601String(),
             ],
-            'mode'           => $mode,
+            'mode'           => $curso->estaCerrado() ? 'view' : $mode,
             'userPermissions' => $userPermissions,
             'layoutType'     => 'ayudante',
             'backUrl'        => "/ayudante/cursos/{$curso->id_curso}",

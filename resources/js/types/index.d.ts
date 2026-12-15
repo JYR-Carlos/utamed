@@ -33,6 +33,8 @@ export interface Curso {
     agno_real?: number;
     letra_grupo?: string;
     total_estudiantes?: number;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     asignatura?: Asignatura | null;
     carrera?: Carrera | null;
 }
@@ -50,6 +52,8 @@ export interface SidebarCourse {
     agno_real: number;
     semestre_real: number;
     tiene_programa?: boolean;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
     permisos: Permission[];
 }
 

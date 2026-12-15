@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Student;
 
+use App\Exceptions\CursoCerradoException;
 use App\Http\Controllers\Controller;
 use App\Models\Agenda\ActividadAsignadaGrupo;
 
@@ -122,9 +123,9 @@ class AgendaController extends Controller
         $holguraTotal = (int) ($actividad->nro_dias_adicionales_para_bloqueo ?? 0)
             + (int) ($actividadAsignadaGrupo->nro_dias_adicionales_para_bloqueo_personal ?? 0);
 
-        $limiteReal = $actividad->fecha_limite->copy()->endOfDay()->addDays($holguraTotal);
+        $limiteReal = $actividad->fecha_limite?->copy()->endOfDay()->addDays($holguraTotal);
 
-        if (now()->isAfter($limiteReal)) {
+        if ($limiteReal !== null && now()->isAfter($limiteReal)) {
             return back()->withErrors([
                 'error_general' => 'La fecha límite de entrega ha vencido. No se pueden subir nuevos archivos. Consulta con tu docente si deseas enviar un archivo de manera excepcional.',
             ]);
@@ -198,7 +199,7 @@ class AgendaController extends Controller
                 if ($grupo->yaFueEvaluado()) {
                     return 'La entrega ya ha sido evaluada por el docente. No es posible subir ni reemplazar archivos.';
                 }
-                if (now()->isAfter($limiteReal)) {
+                if ($limiteReal !== null && now()->isAfter($limiteReal)) {
                     return 'La fecha límite de entrega ha vencido. No se pueden subir nuevos archivos. Consulta con tu docente si deseas enviar un archivo de manera excepcional.';
                 }
 
@@ -221,6 +222,10 @@ class AgendaController extends Controller
 
                 return null;
             });
+        } catch (CursoCerradoException $e) {
+            $this->descartarArchivoSubido($storedFile);
+
+            throw $e;
         } catch (\Throwable $e) {
             $this->descartarArchivoSubido($storedFile);
             report($e);
@@ -402,9 +407,9 @@ class AgendaController extends Controller
         $holguraTotal = (int) ($actividad->nro_dias_adicionales_para_bloqueo ?? 0)
             + (int) ($actividadAsignadaGrupo->nro_dias_adicionales_para_bloqueo_personal ?? 0);
 
-        $limiteReal = $actividad->fecha_limite->copy()->endOfDay()->addDays($holguraTotal);
+        $limiteReal = $actividad->fecha_limite?->copy()->endOfDay()->addDays($holguraTotal);
 
-        if (now()->isAfter($limiteReal)) {
+        if ($limiteReal !== null && now()->isAfter($limiteReal)) {
             return back()->withErrors([
                 'error_general' => 'La fecha límite de entrega ha vencido. No se pueden eliminar entregas.',
             ]);

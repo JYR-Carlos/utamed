@@ -90,6 +90,13 @@
                 Grupo {item.letra_grupo}
               </span>
             {/if}
+            {#if item.esta_cerrado}
+              <span
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-white"
+              >
+                Cerrado
+              </span>
+            {/if}
           </div>
           <p class="text-xs text-gray-400 font-mono mt-0.5">{item.cod_curso}</p>
         </div>

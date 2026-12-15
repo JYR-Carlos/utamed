@@ -34,7 +34,7 @@
   let { idCurso, idActividad, idGrupo, nombre, pestana = 'escribir', pieCerrar, recargar = [], onCerrar }: Props = $props();
 
   type Datos = {
-    curso: { id_curso: number; nombre: string };
+    curso: { id_curso: number; nombre: string; esta_cerrado?: boolean; fecha_cierre?: string | null };
     actividad: ActividadAbierta;
     grupo: GrupoData;
     rubrica: Rubrica | null;
@@ -126,6 +126,7 @@
     pestanaInicial={pestana}
     {pieCerrar}
     {guardando}
+    soloLectura={Boolean(datos.curso?.esta_cerrado)}
     onEnviar={enviar}
     onRefrescar={refrescar}
     {onCerrar}

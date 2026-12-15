@@ -153,7 +153,7 @@
                   {#if conComponente && act.componente_tipo}
                     <span class="text-[13px] leading-[18px] text-dm-ink-3">{act.componente_tipo}</span>
                   {/if}
-                  <TipoActividad esSumativa={act.es_sumativa} esGrupal={act.es_grupal} />
+                  <TipoActividad esSumativa={act.es_sumativa} esExamen={act.es_examen} esGrupal={act.es_grupal} />
                 </span>
                 <span class="flex items-center gap-2">
                   <Link

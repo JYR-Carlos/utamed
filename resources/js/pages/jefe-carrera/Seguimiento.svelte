@@ -18,6 +18,7 @@
    * La vista no fabrica filas de ejemplo.
    */
   import AdminLayout from '@/layouts/AdminLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import type { BreadcrumbItem } from '@/types';
   import { router } from '@inertiajs/svelte';
   import {
@@ -60,6 +61,8 @@
     fecha_actualizacion: string | null;
     completud: number;
     id_programa: number | null;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
   }
 
   interface SyllabusData {
@@ -209,9 +212,9 @@
   const tieneDocumento = (c: CursoSeguimiento) =>
     c.estado_syllabus !== 'NO_INICIADO' && !!c.id_programa;
 
-  /** Aprobar y rechazar sólo existen mientras el syllabus está en revisión. */
+  /** Aprobar y rechazar sólo existen mientras el syllabus está en revisión y el curso abierto. */
   const admiteDecision = (c: CursoSeguimiento) =>
-    c.estado_syllabus === 'EN_REVISION' && !!c.id_programa;
+    !c.esta_cerrado && c.estado_syllabus === 'EN_REVISION' && !!c.id_programa;
 
   // ─── Slide-over de previsualización ──────────────────────────────────────
 
@@ -590,7 +593,16 @@
                 <td class="px-4 py-2.5 font-mono text-[13px] text-ink-2"
                   >{curso.cod_asignatura}</td
                 >
-                <td class="px-4 py-2.5 font-medium text-ink">{curso.nombre_asignatura}</td>
+                <td class="px-4 py-2.5 font-medium text-ink">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span>{curso.nombre_asignatura}</span>
+                    {#if curso.esta_cerrado}
+                      <span class="inline-flex items-center rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                        Cerrado
+                      </span>
+                    {/if}
+                  </div>
+                </td>
                 <td class="px-2 py-2.5">
                   {#if curso.letra_grupo}
                     <span
@@ -804,6 +816,12 @@
         <X class="h-4 w-4" />
       </button>
     </div>
+
+    {#if curso.esta_cerrado}
+      <div class="border-b border-gray-200 px-5 py-3">
+        <CursoCerradoBanner fechaCierre={curso.fecha_cierre} compacto />
+      </div>
+    {/if}
 
     <!-- ── Cuerpo: índice + documento ── -->
     <div class="flex min-h-0 flex-1">

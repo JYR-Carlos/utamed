@@ -46,6 +46,8 @@
     agno_real: number;
     semestre_real: number;
     letra_grupo: string | null;
+    esta_cerrado?: boolean;
+    fecha_cierre?: string | null;
   }
   interface ComponenteItem {
     id_componente: number;
@@ -116,6 +118,8 @@
   let cuerpoMensaje = $state('');
   let sending = $state(false);
   let sendError = $state<string | null>(null);
+
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const totalNoLeidos = $derived(componentes.reduce((acc, c) => acc + c.no_leidos, 0));
@@ -190,7 +194,7 @@
   }
 
   function enviarAviso() {
-    if (!componente_activo || !temaAviso.trim() || !cuerpoAviso.trim()) return;
+    if (estaCerrado || !componente_activo || !temaAviso.trim() || !cuerpoAviso.trim()) return;
     sending = true;
     sendError = null;
     router.post(
@@ -217,7 +221,7 @@
 
   function enviarMensaje() {
     const alumno = panel?.canal?.id_alumno;
-    if (!componente_activo || !alumno || !cuerpoMensaje.trim()) return;
+    if (estaCerrado || !componente_activo || !alumno || !cuerpoMensaje.trim()) return;
     sending = true;
     sendError = null;
     router.post(
@@ -424,37 +428,43 @@
           </div>
         </div>
 
-        <div class="bg-white border-t border-slate-200 p-3 shrink-0">
-          <div class="mx-auto w-full max-w-3xl space-y-2">
-            <input
-              bind:value={temaAviso}
-              type="text"
-              maxlength="150"
-              placeholder="Asunto del mensaje"
-              aria-label="Asunto del mensaje"
-              class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-brand"
-            />
-            <div class="flex gap-2">
-              <textarea
-                bind:value={cuerpoAviso}
-                rows="2"
-                maxlength="2000"
-                placeholder="Escribe el mensaje para todo el curso"
-                aria-label="Mensaje para todo el curso"
-                class="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-brand"
-              ></textarea>
-              <button
-                onclick={enviarAviso}
-                disabled={sending || !temaAviso.trim() || !cuerpoAviso.trim()}
-                aria-label="Enviar mensaje al curso"
-                class="px-3 sm:px-4 rounded-lg bg-brand text-white font-bold text-sm disabled:opacity-40 hover:bg-brand-hover transition-colors flex items-center gap-1.5 shrink-0"
-              >
-                {#if sending}<Loader2 size={15} class="animate-spin" />{:else}<Send size={15} />{/if}
-                <span class="hidden sm:inline">Enviar</span>
-              </button>
+        {#if estaCerrado}
+          <div class="bg-white border-t border-slate-200 px-4 py-3 text-xs text-slate-600 shrink-0 text-center">
+            Curso cerrado por firma oficial en Intranet (solo lectura). No se pueden enviar nuevos avisos.
+          </div>
+        {:else}
+          <div class="bg-white border-t border-slate-200 p-3 shrink-0">
+            <div class="mx-auto w-full max-w-3xl space-y-2">
+              <input
+                bind:value={temaAviso}
+                type="text"
+                maxlength="150"
+                placeholder="Asunto del mensaje"
+                aria-label="Asunto del mensaje"
+                class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-brand"
+              />
+              <div class="flex gap-2">
+                <textarea
+                  bind:value={cuerpoAviso}
+                  rows="2"
+                  maxlength="2000"
+                  placeholder="Escribe el mensaje para todo el curso"
+                  aria-label="Mensaje para todo el curso"
+                  class="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-brand"
+                ></textarea>
+                <button
+                  onclick={enviarAviso}
+                  disabled={sending || !temaAviso.trim() || !cuerpoAviso.trim()}
+                  aria-label="Enviar mensaje al curso"
+                  class="px-3 sm:px-4 rounded-lg bg-brand text-white font-bold text-sm disabled:opacity-40 hover:bg-brand-hover transition-colors flex items-center gap-1.5 shrink-0"
+                >
+                  {#if sending}<Loader2 size={15} class="animate-spin" />{:else}<Send size={15} />{/if}
+                  <span class="hidden sm:inline">Enviar</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        {/if}
       {:else}
         <!-- ── Alumnos y conversación ──────────────────────────────────── -->
         <!-- Desde `md` conviven los dos paneles: abrir un hilo no hace perder de
@@ -586,27 +596,33 @@
                 {/if}
               </div>
 
-              <div class="bg-white border-t border-slate-200 p-3 flex gap-2 shrink-0">
-                <textarea
-                  bind:value={cuerpoMensaje}
-                  rows="2"
-                  maxlength="2000"
-                  placeholder="Escribe tu mensaje."
-                  aria-label="Mensaje para {panel.canal.alumno}"
-                  class="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-brand"
-                ></textarea>
-                <button
-                  onclick={enviarMensaje}
-                  disabled={sending || !cuerpoMensaje.trim()}
-                  aria-label="Enviar mensaje"
-                  class="px-3 sm:px-4 rounded-lg bg-brand text-white font-bold text-sm disabled:opacity-40 hover:bg-brand-hover transition-colors flex items-center gap-1.5 shrink-0"
-                >
-                  {#if sending}<Loader2 size={15} class="animate-spin" />{:else}<Send
-                      size={15}
-                    />{/if}
-                  <span class="hidden sm:inline">Enviar</span>
-                </button>
-              </div>
+              {#if estaCerrado}
+                <div class="bg-white border-t border-slate-200 px-4 py-3 text-xs text-slate-600 shrink-0 text-center">
+                  Curso cerrado por firma oficial en Intranet (solo lectura). No se pueden enviar nuevos mensajes.
+                </div>
+              {:else}
+                <div class="bg-white border-t border-slate-200 p-3 flex gap-2 shrink-0">
+                  <textarea
+                    bind:value={cuerpoMensaje}
+                    rows="2"
+                    maxlength="2000"
+                    placeholder="Escribe tu mensaje."
+                    aria-label="Mensaje para {panel.canal.alumno}"
+                    class="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-brand"
+                  ></textarea>
+                  <button
+                    onclick={enviarMensaje}
+                    disabled={sending || !cuerpoMensaje.trim()}
+                    aria-label="Enviar mensaje"
+                    class="px-3 sm:px-4 rounded-lg bg-brand text-white font-bold text-sm disabled:opacity-40 hover:bg-brand-hover transition-colors flex items-center gap-1.5 shrink-0"
+                  >
+                    {#if sending}<Loader2 size={15} class="animate-spin" />{:else}<Send
+                        size={15}
+                      />{/if}
+                    <span class="hidden sm:inline">Enviar</span>
+                  </button>
+                </div>
+              {/if}
             {:else}
               <!-- Sólo se ve en escritorio: en móvil este panel está oculto
                    mientras no haya hilo abierto. -->

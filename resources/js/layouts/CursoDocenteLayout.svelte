@@ -10,6 +10,7 @@
      * curso y qué sección es.
      */
     import { Link, page } from '@inertiajs/svelte';
+    import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
     import DocenteLayout from '@/layouts/DocenteLayout.svelte';
     import { nombreSemestre, seccionesCurso, type SeccionCurso } from '@/lib/cursoDocente';
     import type { SidebarCourse } from '@/types';
@@ -22,15 +23,31 @@
         nombre?: string;
         /** Miga extra al final de la ruta (p. ej. «Delegación de permisos» dentro de Gestión). */
         subpagina?: string;
+        estaCerrado?: boolean;
+        fechaCierre?: string | null;
+        ocultarBannerCerrado?: boolean;
         acciones?: Snippet;
         children?: Snippet;
     }
 
-    let { idCurso, seccion, nombre, subpagina, acciones, children }: Props = $props();
+    let {
+        idCurso,
+        seccion,
+        nombre,
+        subpagina,
+        estaCerrado,
+        fechaCierre,
+        ocultarBannerCerrado = false,
+        acciones,
+        children,
+    }: Props = $props();
 
     const info = $derived(
         (($page.props.auth?.docente_courses as SidebarCourse[]) ?? []).find((c) => Number(c.id_curso) === Number(idCurso)),
     );
+
+    const cerrado = $derived(estaCerrado ?? Boolean(info?.esta_cerrado));
+    const cierreFecha = $derived(fechaCierre ?? info?.fecha_cierre ?? null);
 
     /** La etiqueta termina en «Grupo A»; el grupo va en la ceja. */
     const titulo = $derived.by(() => {
@@ -80,5 +97,10 @@
             {/each}
         </nav>
     {/snippet}
+    {#if cerrado && !ocultarBannerCerrado}
+        <div class="mx-auto w-full max-w-[1200px] px-4 pt-4 lg:px-10 lg:pt-6">
+            <CursoCerradoBanner fechaCierre={cierreFecha} />
+        </div>
+    {/if}
     {@render children?.()}
 </DocenteLayout>

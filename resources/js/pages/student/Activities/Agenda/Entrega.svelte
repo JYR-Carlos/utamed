@@ -7,7 +7,7 @@
    * holgura), no de un contador — y una entrega no se anula, sólo se
    * reemplaza mientras la actividad siga activa.
    */
-  import { router } from '@inertiajs/svelte';
+  import { page, router } from '@inertiajs/svelte';
   import { onDestroy } from 'svelte';
   import { Check, CircleAlert, CircleCheck, LoaderCircle, RotateCcw, Upload, UploadCloud, X } from 'lucide-svelte';
   import { formatBytes } from '@/utils/formatters';
@@ -137,6 +137,12 @@
           progreso = Math.round(event?.percentage ?? progreso);
         },
         onSuccess: () => {
+          const flashError = ($page.props.flash as { error?: string } | undefined)?.error;
+          if (flashError) {
+            mensajeError = flashError;
+            paso = 'error';
+            return;
+          }
           progreso = 100;
           paso = 'exito';
           // Se deja el tiempo de leer la hora sellada; «Listo» cierra al instante.

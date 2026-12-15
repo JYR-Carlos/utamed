@@ -3,6 +3,7 @@
    * Página para editar una inscripción de estudiante en un curso.
    */
   import AdminLayout from '@/layouts/AdminLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import InscripcionDeleteConfirm from '@/modules/resources/inscripcion/components/inscripcionDeleteConfirm.svelte';
   import {
     updateInscripcionForm,
@@ -26,6 +27,10 @@
     id_curso: number;
     cod_curso: string;
     nombre: string;
+    esta_cerrado?: boolean;
+    estado_interno?: string;
+    estado_acta?: string;
+    fecha_cierre?: string | null;
   }
 
   interface Inscripcion {
@@ -47,6 +52,10 @@
 
   let { inscripcion, curso }: Props = $props();
 
+  const estaCerrado = $derived(
+    Boolean(curso?.esta_cerrado || curso?.estado_interno === 'CERRADO' || curso?.estado_acta === 'FIRMADO_INTRANET'),
+  );
+
   const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inicio', href: '/dashboard' },
     { title: 'Inscripciones', href: '/admin/inscripciones_cursos' },
@@ -67,6 +76,7 @@
 
   function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
+    if (estaCerrado) return;
     isSubmitting = true;
     errorMessage = '';
     errors = {};
@@ -89,10 +99,12 @@
   let showDeleteConfirm = $state(false);
 
   function handleDelete() {
+    if (estaCerrado) return;
     showDeleteConfirm = true;
   }
 
   function confirmDelete() {
+    if (estaCerrado) return;
     destroyInscripcionForm(inscripcion.id_curso, inscripcion.id_estudiante);
   }
 
@@ -114,6 +126,12 @@
           {inscripcion.estudiante?.usuario?.apellido1}
         </p>
       </div>
+
+      {#if estaCerrado}
+        <div class="mb-6">
+          <CursoCerradoBanner fechaCierre={curso.fecha_cierre} />
+        </div>
+      {/if}
 
       <!-- Form -->
       <div class="bg-white shadow rounded-lg p-6">
@@ -161,8 +179,9 @@
               id="edit-cod_inscripcion_uta"
               type="text"
               bind:value={formData.cod_inscripcion_uta}
+              disabled={estaCerrado}
               placeholder="ej: INS-2024-001"
-              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100"
             />
             {#if errors.cod_inscripcion_uta}
               <p class="mt-2 text-sm text-red-600">{errors.cod_inscripcion_uta}</p>
@@ -178,7 +197,8 @@
               id="edit-fecha_inscripcion"
               type="date"
               bind:value={formData.fecha_inscripcion}
-              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+              disabled={estaCerrado}
+              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100"
             />
             {#if errors.fecha_inscripcion}
               <p class="mt-2 text-sm text-red-600">{errors.fecha_inscripcion}</p>
@@ -193,7 +213,8 @@
             <select
               id="edit-estado_inscripcion"
               bind:value={formData.estado_inscripcion}
-              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+              disabled={estaCerrado}
+              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100"
             >
               <option value="INSCRITO">Inscrito</option>
               <option value="RETIRADO">Retirado</option>
@@ -215,8 +236,9 @@
               id="edit-num_intento"
               type="number"
               bind:value={formData.num_intento}
+              disabled={estaCerrado}
               min="1"
-              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100"
             />
             {#if errors.num_intento}
               <p class="mt-2 text-sm text-red-600">{errors.num_intento}</p>
@@ -232,11 +254,12 @@
               id="edit-promedio_parcial"
               type="number"
               bind:value={formData.promedio_parcial}
+              disabled={estaCerrado}
               placeholder="0.0"
               min="0"
               max="7"
               step="0.1"
-              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100"
             />
             {#if errors.promedio_parcial}
               <p class="mt-2 text-sm text-red-600">{errors.promedio_parcial}</p>
@@ -245,13 +268,17 @@
 
           <!-- Form Actions -->
           <div class="flex justify-between items-center border-t pt-6">
-            <button
-              type="button"
-              onclick={handleDelete}
-              class="px-4 py-2 border border-red-300 rounded-md text-sm font-medium text-red-700 bg-white hover:bg-red-50"
-            >
-              Eliminar Inscripción
-            </button>
+            {#if !estaCerrado}
+              <button
+                type="button"
+                onclick={handleDelete}
+                class="px-4 py-2 border border-red-300 rounded-md text-sm font-medium text-red-700 bg-white hover:bg-red-50"
+              >
+                Eliminar Inscripción
+              </button>
+            {:else}
+              <span></span>
+            {/if}
 
             <div class="space-x-3">
               <button
@@ -259,15 +286,17 @@
                 onclick={handleCancel}
                 class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
               >
-                Cancelar
+                {estaCerrado ? 'Volver' : 'Cancelar'}
               </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                class="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400"
-              >
-                {isSubmitting ? 'Guardando...' : 'Guardar Cambios'}
-              </button>
+              {#if !estaCerrado}
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  class="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400"
+                >
+                  {isSubmitting ? 'Guardando...' : 'Guardar Cambios'}
+                </button>
+              {/if}
             </div>
           </div>
         </form>

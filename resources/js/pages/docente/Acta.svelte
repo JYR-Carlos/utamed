@@ -17,7 +17,15 @@
   <title>Pre-Acta y cierre · {nombreCurso} | UTAmed</title>
 </svelte:head>
 
-<CursoDocenteLayout {idCurso} seccion="gestion" subpagina="Pre-Acta y cierre" nombre={nombreCurso}>
+<CursoDocenteLayout
+  {idCurso}
+  seccion="gestion"
+  subpagina="Pre-Acta y cierre"
+  nombre={nombreCurso}
+  estaCerrado={props.curso.esta_cerrado}
+  fechaCierre={props.curso.fecha_cierre}
+  ocultarBannerCerrado={true}
+>
   <ActaPanel
     initialData={props}
     rutaBase={`/docente/cursos/${idCurso}/acta`}

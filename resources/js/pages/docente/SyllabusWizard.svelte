@@ -74,6 +74,8 @@
       horas_taller?: number | null;
       horas_laboratorio?: number | null;
       docente_titular?: string | null;
+      esta_cerrado?: boolean;
+      fecha_cierre?: string | null;
     };
     programa: {
       id_programa: number;
@@ -280,10 +282,11 @@
     pasoActual = primerPasoPendiente();
   });
 
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
   const indiceActual = $derived(pasos.findIndex((p) => p.id === pasoActual));
   const esUltimo = $derived(indiceActual === pasos.length - 1);
   const puedeEditarPaso = $derived(
-    pasoActual === 'RESUMEN' || seccionesEditables.includes(pasoActual),
+    !estaCerrado && (pasoActual === 'RESUMEN' || seccionesEditables.includes(pasoActual)),
   );
 
   function tieneContenido(numeral: string): boolean {
@@ -535,6 +538,7 @@
   let saliendo = $state(false);
 
   async function guardar(): Promise<boolean> {
+    if (estaCerrado) return false;
     guardando = true;
     errorGuardado = null;
     try {
@@ -719,7 +723,7 @@
             <button
               type="button"
               onclick={guardar}
-              disabled={guardando}
+              disabled={guardando || estaCerrado}
               class="ml-auto rounded-[7px] border border-amber-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-yellow-800 transition-colors hover:bg-amber-50 disabled:opacity-50"
             >
               Reintentar
@@ -797,12 +801,14 @@
           class="sticky bottom-0 z-10 flex flex-wrap items-center gap-4 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-7"
         >
           <button type="button" onclick={intentarSalir} disabled={guardando} class={BTN_GHOST}>
-            Cancelar
+            {estaCerrado ? 'Volver' : 'Cancelar'}
           </button>
-          <button type="button" onclick={guardar} disabled={guardando} class={BTN_OUTLINE}>
-            <Save size={15} class="text-ink-2" aria-hidden="true" />
-            {guardando ? 'Guardando…' : 'Guardar borrador'}
-          </button>
+          {#if !estaCerrado}
+            <button type="button" onclick={guardar} disabled={guardando} class={BTN_OUTLINE}>
+              <Save size={15} class="text-ink-2" aria-hidden="true" />
+              {guardando ? 'Guardando…' : 'Guardar borrador'}
+            </button>
+          {/if}
 
           <span class="mx-auto text-[11.5px] text-gray-400">
             {#if guardadoEn}
@@ -823,18 +829,20 @@
           </button>
 
           {#if esUltimo}
-            <button
-              type="button"
-              onclick={guardarYVolver}
-              disabled={guardando || totalErrores > 0}
-              class={totalErrores > 0 ? BTN_BLOQUEADO : BTN_PRIMARY}
-              title={totalErrores > 0
-                ? 'Quedan campos obligatorios sin completar en el documento'
-                : undefined}
-            >
-              <Check size={15} aria-hidden="true" />
-              {guardando ? 'Guardando…' : esBasico ? 'Guardar syllabus básico' : 'Guardar syllabus'}
-            </button>
+            {#if !estaCerrado}
+              <button
+                type="button"
+                onclick={guardarYVolver}
+                disabled={guardando || totalErrores > 0}
+                class={totalErrores > 0 ? BTN_BLOQUEADO : BTN_PRIMARY}
+                title={totalErrores > 0
+                  ? 'Quedan campos obligatorios sin completar en el documento'
+                  : undefined}
+              >
+                <Check size={15} aria-hidden="true" />
+                {guardando ? 'Guardando…' : esBasico ? 'Guardar syllabus básico' : 'Guardar syllabus'}
+              </button>
+            {/if}
           {:else if razonBloqueo}
             <span class="relative inline-flex flex-col items-end gap-2">
               <span
@@ -889,20 +897,22 @@
           </div>
         </div>
         <div class="flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={guardando}
-            onclick={async () => {
-              if (await guardar()) {
-                dialogoSalida = false;
-                volverAlVisor(salidaPendiente ?? undefined);
-              }
-            }}
-            class="flex items-center justify-center gap-2 rounded-lg border-none bg-navy px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-navy-2 disabled:opacity-60"
-          >
-            <Save size={15} aria-hidden="true" />
-            {guardando ? 'Guardando…' : 'Guardar y salir'}
-          </button>
+          {#if !estaCerrado}
+            <button
+              type="button"
+              disabled={guardando}
+              onclick={async () => {
+                if (await guardar()) {
+                  dialogoSalida = false;
+                  volverAlVisor(salidaPendiente ?? undefined);
+                }
+              }}
+              class="flex items-center justify-center gap-2 rounded-lg border-none bg-navy px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-navy-2 disabled:opacity-60"
+            >
+              <Save size={15} aria-hidden="true" />
+              {guardando ? 'Guardando…' : 'Guardar y salir'}
+            </button>
+          {/if}
           <button
             type="button"
             onclick={() => {
@@ -938,7 +948,14 @@
     {@render contenido()}
   </AyudanteLayout>
 {:else}
-  <CursoDocenteLayout idCurso={curso.id_curso} seccion="gestion" subpagina="Syllabus" nombre={curso.nombre ?? undefined}>
+  <CursoDocenteLayout
+    idCurso={curso.id_curso}
+    seccion="gestion"
+    subpagina="Syllabus"
+    nombre={curso.nombre ?? undefined}
+    estaCerrado={estaCerrado}
+    fechaCierre={curso.fecha_cierre ?? null}
+  >
     {@render contenido()}
   </CursoDocenteLayout>
 {/if}

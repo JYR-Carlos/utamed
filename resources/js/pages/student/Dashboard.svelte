@@ -37,6 +37,8 @@
       profesor: string;
       semestre_real: number;
       agno_real: number;
+      esta_cerrado?: boolean;
+      fecha_cierre?: string | null;
     }>;
     stats: {
       total_cursos: number;
@@ -267,6 +269,7 @@
                   proxima={proximaDe(curso.id_curso)}
                   vencidas={vencidasDelCurso(curso.id_curso)}
                   no_leidos={noLeidosPorCurso.get(curso.id_curso) ?? 0}
+                  esta_cerrado={Boolean(curso.esta_cerrado)}
                   estilo={colorDe(curso.id_curso)}
                 />
               {:else}

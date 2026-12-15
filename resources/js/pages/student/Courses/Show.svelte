@@ -17,6 +17,7 @@
    * abre Actividades, que es lo que el alumno viene a hacer.
    */
   import StudentLayout from '@/layouts/StudentLayout.svelte';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import type { BreadcrumbItem, Curso } from '@/types';
   import ActividadesView, { coincideConFiltro, filtroDeUrl, type FiltroActividad } from '../Activities/ActividadesView.svelte';
   import CursoEncabezado, { SECCIONES_CURSO, type SeccionCurso } from './components/CursoEncabezado.svelte';
@@ -77,6 +78,7 @@
   }: Props = $props();
 
   const id_curso = $derived(curso?.id_curso || 0);
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
 
   const nombreCurso = $derived(
     curso?.asignatura_nombre && curso.asignatura_nombre !== 'N/A' ? curso.asignatura_nombre : curso?.nombre || 'Curso',
@@ -219,6 +221,9 @@
     />
 
     <div class="flex flex-col gap-4 px-4 lg:px-0">
+      {#if estaCerrado}
+        <CursoCerradoBanner variante="dm" fechaCierre={curso?.fecha_cierre ?? null} />
+      {/if}
       {#if seccion === 'actividades'}
         <div class="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
           <section aria-labelledby="t-actividades" class="flex min-w-0 flex-col gap-4">
@@ -309,6 +314,7 @@
         <CursoMensajeria
           idCurso={id_curso}
           bandeja={mensajeria}
+          estaCerrado={estaCerrado}
           cargando={diferidaCargando}
           error={diferidaError}
           onReintentar={reintentar}

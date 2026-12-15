@@ -14,6 +14,7 @@
    */
   import { ordenarComponentesCTL } from '@/lib/componentes';
   import { etiquetaEstadoActa } from '@/lib/actaDocente';
+  import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import { chip, tono } from '@/lib/inst';
   import { X, Plus, Edit2, Trash2, Users, BookOpen, ChevronRight, Calendar, Copy, UserPlus, Search, Loader2, ArrowUpRight, FileCheck2 } from 'lucide-svelte';
   import { router } from '@inertiajs/svelte';
@@ -137,6 +138,7 @@
   );
 
   const programaEstado = $derived(curso?.programa_estado ?? null);
+  const estaCerrado = $derived(Boolean(curso?.esta_cerrado));
   const actaEstado = $derived(
     curso
       ? etiquetaEstadoActa(curso.estado_acta, curso.acta_version_actual ?? 0, Boolean(curso.esta_cerrado))
@@ -425,6 +427,11 @@
 
     <!-- ── Contenido (scrollable) ──────────────────────────────────────────── -->
     <div class="flex-1 overflow-y-auto" role="tabpanel">
+      {#if estaCerrado}
+        <div class="px-6 pt-4">
+          <CursoCerradoBanner fechaCierre={curso.fecha_cierre} compacto />
+        </div>
+      {/if}
       <!-- Tab 1: Componentes.
            Esta pestaña los llamaba «secciones» mientras el modal que abre se
            titula «Crear componente» y el asistente pregunta «¿qué componentes
@@ -443,10 +450,12 @@
                 </span>
               {/if}
             </h3>
-            <button onclick={() => onAddComponente(curso)} class="btn btn-primary btn-sm">
-              <Plus size={12} />
-              Añadir componente
-            </button>
+            {#if !estaCerrado}
+              <button onclick={() => onAddComponente(curso)} class="btn btn-primary btn-sm">
+                <Plus size={12} />
+                Añadir componente
+              </button>
+            {/if}
           </div>
 
           {#if !curso.componentes || curso.componentes.length === 0}
@@ -458,8 +467,9 @@
               </div>
               <p class="text-sm font-medium text-gray-600">Sin componentes</p>
               <p class="text-xs text-gray-400 mt-1">
-                Añade al menos un componente (cátedra, laboratorio o taller) para poder asignar
-                docentes y actividades.
+                {estaCerrado
+                  ? 'Este curso cerró sin componentes registrados.'
+                  : 'Añade al menos un componente (cátedra, laboratorio o taller) para poder asignar docentes y actividades.'}
               </p>
             </div>
           {:else}
@@ -483,10 +493,12 @@
                       class="px-4 py-2.5 text-center text-[11px] font-semibold text-gray-500 uppercase tracking-wider"
                       >Acta</th
                     >
-                    <th
-                      class="px-4 py-2.5 text-right text-[11px] font-semibold text-gray-500 uppercase tracking-wider"
-                      >Acciones</th
-                    >
+                    {#if !estaCerrado}
+                      <th
+                        class="px-4 py-2.5 text-right text-[11px] font-semibold text-gray-500 uppercase tracking-wider"
+                        >Acciones</th
+                      >
+                    {/if}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
@@ -520,29 +532,31 @@
                           <span class="text-gray-300 text-xs">—</span>
                         {/if}
                       </td>
-                      <td class="px-4 py-3 text-right">
-                        <!-- Iconos de 16 px en un objetivo de 36 px: los de
-                             13 px con relleno 1.5 daban un área de pulsación
-                             de unos 26 px, por debajo del mínimo. -->
-                        <div class="flex items-center justify-end gap-0.5">
-                          <button
-                            onclick={() => onEditComponente(curso, comp)}
-                            class="btn-icon"
-                            aria-label="Editar componente"
-                            title="Editar componente"
-                          >
-                            <Edit2 size={16} />
-                          </button>
-                          <button
-                            onclick={() => onDeleteComponente(curso, comp)}
-                            class="btn-icon btn-icon-danger"
-                            aria-label="Eliminar componente"
-                            title="Eliminar componente"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
+                      {#if !estaCerrado}
+                        <td class="px-4 py-3 text-right">
+                          <!-- Iconos de 16 px en un objetivo de 36 px: los de
+                               13 px con relleno 1.5 daban un área de pulsación
+                               de unos 26 px, por debajo del mínimo. -->
+                          <div class="flex items-center justify-end gap-0.5">
+                            <button
+                              onclick={() => onEditComponente(curso, comp)}
+                              class="btn-icon"
+                              aria-label="Editar componente"
+                              title="Editar componente"
+                            >
+                              <Edit2 size={16} />
+                            </button>
+                            <button
+                              onclick={() => onDeleteComponente(curso, comp)}
+                              class="btn-icon btn-icon-danger"
+                              aria-label="Eliminar componente"
+                              title="Eliminar componente"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      {/if}
                     </tr>
                   {/each}
                 </tbody>
@@ -604,7 +618,7 @@
               <Users size={28} class="text-gray-300 mb-2" />
               <p class="text-sm font-medium text-gray-600">Sin docente asignado</p>
               <p class="text-xs text-gray-400 mt-1">
-                Usa "Gestionar equipo" para asignar docentes.
+                {estaCerrado ? 'Este curso cerró sin docente asignado.' : 'Usa "Gestionar equipo" para asignar docentes.'}
               </p>
             </div>
           {/if}
@@ -720,13 +734,15 @@
                   {/if}
                 </p>
               </div>
-              <button
-                onclick={() => onSyllabus(curso)}
-                class="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg hover:bg-indigo-100 transition"
-              >
-                <BookOpen size={13} />
-                {hasPrograma ? 'Ver programa' : 'Crear programa'}
-              </button>
+              {#if hasPrograma || !estaCerrado}
+                <button
+                  onclick={() => onSyllabus(curso)}
+                  class="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg hover:bg-indigo-100 transition"
+                >
+                  <BookOpen size={13} />
+                  {hasPrograma ? 'Ver programa' : 'Crear programa'}
+                </button>
+              {/if}
             </div>
           </div>
 
@@ -780,14 +796,14 @@
                       <span class="text-xs font-medium text-gray-700"
                         >Básico (programa sin contenidos)</span
                       >
-                      {#if guardadaBasico && !editingFechaBasico}
+                      {#if !estaCerrado && guardadaBasico && !editingFechaBasico}
                         <button
                           onclick={() => (editingFechaBasico = true)}
                           class="text-xs text-blue-600 hover:underline">Cambiar</button
                         >
                       {/if}
                     </div>
-                    {#if guardadaBasico && !editingFechaBasico}
+                    {#if guardadaBasico && (!editingFechaBasico || estaCerrado)}
                       {@const dias = diasRestantes(guardadaBasico)}
                       <div
                         class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-50 border border-gray-200"
@@ -810,6 +826,8 @@
                               : `${dias} días`}
                         </span>
                       </div>
+                    {:else if estaCerrado}
+                      <p class="text-xs text-gray-500">Sin definir</p>
                     {:else}
                       <input
                         id="fecha-basico"
@@ -825,14 +843,14 @@
                 <div class="space-y-1.5">
                   <div class="flex items-center justify-between">
                     <span class="text-xs font-medium text-gray-700">Syllabus completo</span>
-                    {#if guardadaSyllabus && !editingFechaSyllabus}
+                    {#if !estaCerrado && guardadaSyllabus && !editingFechaSyllabus}
                       <button
                         onclick={() => (editingFechaSyllabus = true)}
                         class="text-xs text-blue-600 hover:underline">Cambiar</button
                       >
                     {/if}
                   </div>
-                  {#if guardadaSyllabus && !editingFechaSyllabus}
+                  {#if guardadaSyllabus && (!editingFechaSyllabus || estaCerrado)}
                     {@const dias = diasRestantes(guardadaSyllabus)}
                     <div
                       class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-50 border border-gray-200"
@@ -855,6 +873,8 @@
                             : `${dias} días`}
                       </span>
                     </div>
+                  {:else if estaCerrado}
+                    <p class="text-xs text-gray-500">Sin definir</p>
                   {:else}
                     <input
                       id="fecha-syllabus"
@@ -871,7 +891,7 @@
                 {#if fechasSuccess}
                   <p class="text-xs text-green-600">Fechas guardadas correctamente.</p>
                 {/if}
-                {#if (!basicoYaCreado && (!guardadaBasico || editingFechaBasico)) || !guardadaSyllabus || editingFechaSyllabus}
+                {#if !estaCerrado && ((!basicoYaCreado && (!guardadaBasico || editingFechaBasico)) || !guardadaSyllabus || editingFechaSyllabus)}
                   <button
                     onclick={guardarFechas}
                     disabled={savingFechas}
@@ -936,14 +956,16 @@
     >
       <button onclick={handleClose} class="btn btn-ghost order-2 sm:order-1 self-start sm:self-auto"> Cerrar </button>
       <div class="flex flex-wrap items-center gap-2 order-1 sm:order-2 justify-end">
-        <button
-          onclick={() => onSincronizarIntranet(curso!)}
-          class="btn btn-neutral"
-          title="Detecta componentes y alumnos en la Intranet, y deja revisar antes de confirmar"
-        >
-          <UserPlus size={14} />
-          Sincronizar con Intranet
-        </button>
+        {#if !estaCerrado}
+          <button
+            onclick={() => onSincronizarIntranet(curso!)}
+            class="btn btn-neutral"
+            title="Detecta componentes y alumnos en la Intranet, y deja revisar antes de confirmar"
+          >
+            <UserPlus size={14} />
+            Sincronizar con Intranet
+          </button>
+        {/if}
         <button
           onclick={() => onCopy(curso)}
           class="btn btn-neutral"
@@ -953,10 +975,12 @@
           Copiar
         </button>
 
-        <button onclick={() => onEdit(curso)} class="btn btn-primary">
-          <Edit2 size={14} />
-          Editar curso
-        </button>
+        {#if !estaCerrado}
+          <button onclick={() => onEdit(curso)} class="btn btn-primary">
+            <Edit2 size={14} />
+            Editar curso
+          </button>
+        {/if}
       </div>
     </div>
   </div>

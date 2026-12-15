@@ -140,6 +140,7 @@
       max_mb_imagen: number;
     };
     puedeEditar: boolean;
+    estaCerrado?: boolean;
     onEditar: () => void;
   }
 
@@ -155,6 +156,7 @@
     interaccionesGrupo = [],
     reglas_enunciado,
     puedeEditar,
+    estaCerrado = false,
     onEditar,
   }: Props = $props();
 
@@ -470,7 +472,13 @@
         g,
         actividad.es_grupal ? (g.integrantes[0]?.nombre_completo ?? g.etiqueta) : g.etiqueta,
       );
-    if (q.get('rubrica') === '1' && actividad.es_sumativa) editorRubrica = true;
+    if (q.get('rubrica') === '1' && actividad.es_sumativa) {
+      if (estaCerrado) {
+        if (rubrica) verRubrica = true;
+      } else {
+        editorRubrica = true;
+      }
+    }
   });
 
   const TH =
@@ -518,12 +526,12 @@
     >
   </span>
   <span class="ml-auto flex flex-wrap gap-2">
-    {#if puedeEditar}
+    {#if !estaCerrado && puedeEditar}
       <button type="button" class="{btnSecundario} {chico}" onclick={onEditar}
         ><Pencil size={16} aria-hidden="true" />Editar actividad</button
       >
     {/if}
-    {#if actividad.es_titular && actividad.fecha_limite}
+    {#if !estaCerrado && actividad.es_titular && actividad.fecha_limite}
       <button
         type="button"
         class="{btnSecundario} {chico}"
@@ -533,7 +541,7 @@
         <Clock size={16} aria-hidden="true" />Holgura a todo el curso
       </button>
     {/if}
-    {#if actividad.es_titular && grupos.length > 0}
+    {#if !estaCerrado && actividad.es_titular && grupos.length > 0}
       <button
         type="button"
         class="{btnSecundario} {chico}"
@@ -567,7 +575,7 @@
         rel="noopener noreferrer"
         class="{btnSecundario} {chico}">Ver enunciado</a
       >
-    {:else if actividad.es_titular}
+    {:else if !estaCerrado && actividad.es_titular}
       <button type="button" class="{btnSecundario} {chico}" onclick={() => (showEnunciado = true)}
         ><Upload size={16} aria-hidden="true" />Subir</button
       >
@@ -602,7 +610,7 @@
         >
           Ver rúbrica
         </button>
-      {:else if actividad.es_titular}
+      {:else if !estaCerrado && actividad.es_titular}
         <button type="button" class="{btnPrimario} {chico}" onclick={() => (editorRubrica = true)}
           >Crear rúbrica</button
         >
@@ -671,9 +679,11 @@
               >{actividad.es_sumativa ? 'Nota' : 'Calificación'}</th
             >
             <th scope="col" class={TH}>Agenda</th>
-            <th scope="col" class="{TH} text-right"
-              ><span class="sr-only">Acciones personales</span></th
-            >
+            {#if !estaCerrado}
+              <th scope="col" class="{TH} text-right"
+                ><span class="sr-only">Acciones personales</span></th
+              >
+            {/if}
           </tr>
         </thead>
         <tbody>
@@ -746,23 +756,25 @@
                     >{/if}
                 </button>
               </td>
-              <td class="px-4 py-2.5 text-right">
-                <span class="inline-flex" data-menu-personal>
-                  <button
-                    type="button"
-                    class="{btnSecundario} {chico} whitespace-nowrap"
-                    aria-haspopup="menu"
-                    aria-expanded={menuAbierto?.fila.clave === f.clave}
-                    onclick={(e) => toggleMenuPersonal(f, e)}
-                  >
-                    Acciones personales<ChevronDown size={16} aria-hidden="true" />
-                  </button>
-                </span>
-              </td>
+              {#if !estaCerrado}
+                <td class="px-4 py-2.5 text-right">
+                  <span class="inline-flex" data-menu-personal>
+                    <button
+                      type="button"
+                      class="{btnSecundario} {chico} whitespace-nowrap"
+                      aria-haspopup="menu"
+                      aria-expanded={menuAbierto?.fila.clave === f.clave}
+                      onclick={(e) => toggleMenuPersonal(f, e)}
+                    >
+                      Acciones personales<ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                  </span>
+                </td>
+              {/if}
             </tr>
           {:else}
             <tr
-              ><td colspan="7" class="px-4 py-6 text-center text-inst-ink-2"
+              ><td colspan={actividad.es_grupal ? (estaCerrado ? 6 : 7) : (estaCerrado ? 5 : 6)} class="px-4 py-6 text-center text-inst-ink-2"
                 >Nadie está en «{filtro !== 'todos' ? textos[filtro] : ''}».</td
               ></tr
             >
@@ -848,10 +860,11 @@
     pestanaInicial={agenda.pestana}
     pieCerrar=""
     {guardando}
+    soloLectura={estaCerrado}
     onEnviar={enviarDesdeAgenda}
     onRefrescar={refrescarHilo}
     onCerrar={cerrarAgenda}
-    onCrearRubrica={actividad.es_titular ? () => (editorRubrica = true) : undefined}
+    onCrearRubrica={!estaCerrado && actividad.es_titular ? () => (editorRubrica = true) : undefined}
   />
 {/if}
 
@@ -862,6 +875,7 @@
     nombreActividad={actividad.nombre}
     grupo={{ ...entregasDe.grupo, etiqueta: entregasDe.nombre }}
     esGrupal={actividad.es_grupal}
+    soloLectura={estaCerrado}
     onCerrar={() => (entregasDe = null)}
     onCalificar={() => {
       const d = entregasDe!;
@@ -981,7 +995,7 @@
       >
         <Printer size={16} aria-hidden="true" />Imprimir
       </button>
-      {#if actividad.es_titular}
+      {#if !estaCerrado && actividad.es_titular}
         <button
           type="button"
           class={btnSecundario}
@@ -1012,7 +1026,8 @@
 {#if editorRubrica}
   <RubricaEditor
     {rubrica}
-    bloqueada={!puede_editar_rubrica}
+    bloqueada={!puede_editar_rubrica || estaCerrado}
+    motivoBloqueo={estaCerrado ? 'Curso cerrado por firma oficial (solo lectura)' : undefined}
     idCurso={curso.id_curso}
     idActividad={actividad.id_actividad}
     nombreActividad={actividad.nombre}

@@ -84,6 +84,9 @@ class InscripcionCursoController extends Controller
                 'agno_real',
                 'semestre_real',
                 'id_asignacion_plan',
+                'estado_interno',
+                'estado_acta',
+                'fecha_cierre',
             ])
             ->with([
                 'asignacionPlan.asignatura:id_asignatura,nombre',
@@ -105,6 +108,8 @@ class InscripcionCursoController extends Controller
                 'agno_real' => $selected->agno_real,
                 'semestre_real' => $selected->semestre_real,
                 'inscritos_count' => $selected->inscritos_count,
+                'esta_cerrado' => $selected->estaCerrado(),
+                'fecha_cierre' => $selected->fecha_cierre?->toIso8601String(),
             ]] : [];
         } else {
             // Modo Selector: cursos paginados con búsqueda y filtro de carrera en BD
@@ -119,6 +124,9 @@ class InscripcionCursoController extends Controller
                 'semestre_real',
                 'fecha_inicio',
                 'id_asignacion_plan',
+                'estado_interno',
+                'estado_acta',
+                'fecha_cierre',
             ])
             ->with([
                 'asignacionPlan.asignatura:id_asignatura,nombre',
@@ -182,6 +190,8 @@ class InscripcionCursoController extends Controller
                 'agno_real' => $c->agno_real,
                 'semestre_real' => $c->semestre_real,
                 'inscritos_count' => $c->inscritos_count,
+                'esta_cerrado' => $c->estaCerrado(),
+                'fecha_cierre' => $c->fecha_cierre?->toIso8601String(),
             ]);
 
             $carreras = \App\Models\Administrativo\Carrera::orderBy('nombre')->pluck('nombre');
@@ -210,7 +220,7 @@ class InscripcionCursoController extends Controller
         }
 
         // Obtener cursos disponibles
-        $cursos = Curso::orderBy('cod_curso')->get();
+        $cursos = Curso::abiertos()->whereNull('fecha_eliminacion')->orderBy('cod_curso')->get();
 
         // Obtener estudiantes disponibles
         $estudiantes = Estudiante::with('usuario:id_usuario,nombre1,apellido1,username')

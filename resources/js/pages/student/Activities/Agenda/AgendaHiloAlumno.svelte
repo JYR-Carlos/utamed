@@ -18,13 +18,14 @@
   interface Props {
     listado_interacciones: InteraccionItem[];
     esGrupal: boolean;
+    soloLectura?: boolean;
     /** Abrir en este mensaje (id de la agenda), no en el último. */
     irAMensaje?: number | null;
     urlDescargaEntrega: (idInteraccion: number, ver?: boolean) => string;
     onVerRubrica?: (detalle: RubricaDetalleEvent) => void;
   }
 
-  let { listado_interacciones, esGrupal, irAMensaje = null, urlDescargaEntrega, onVerRubrica }: Props = $props();
+  let { listado_interacciones, esGrupal, soloLectura = false, irAMensaje = null, urlDescargaEntrega, onVerRubrica }: Props = $props();
 
   const items = $derived(procesarHilo(listado_interacciones));
   const grupos = $derived(agruparPorDia(items));
@@ -119,7 +120,9 @@
     <div class="flex h-full flex-col items-center justify-center gap-1 px-4 py-12 text-center">
       <span class="text-base font-semibold">Todavía no hay mensajes</span>
       <span class="max-w-90 text-sm leading-5 text-dm-ink-2">
-        Escribe abajo tu pregunta sobre la actividad. La ve tu equipo docente{esGrupal ? ' y todo tu grupo' : ''}.
+        {soloLectura
+          ? 'No hubo mensajes en esta actividad. El curso está cerrado (solo lectura).'
+          : `Escribe abajo tu pregunta sobre la actividad. La ve tu equipo docente${esGrupal ? ' y todo tu grupo' : ''}.`}
       </span>
     </div>
   {:else}

@@ -81,6 +81,8 @@
       etiqueta?: string;
       asignatura_nombre?: string | null;
       es_titular_curso?: boolean;
+      esta_cerrado?: boolean;
+      fecha_cierre?: string | null;
       mis_componentes_ids?: number[];
       userPermissions?: PermissionItem[];
       userPermissionsByComponent?: Record<number, string[]>;
@@ -124,6 +126,7 @@
   const base = $derived(`/docente/cursos/${curso.id_curso}/actividades`);
 
   // ── Rol y permisos ────────────────────────────────────────────────────────
+  const estaCerrado = $derived(Boolean(curso.esta_cerrado));
   const esTitular = $derived(curso.es_titular_curso ?? false);
   const misComponentesIds = $derived(curso.mis_componentes_ids ?? []);
 
@@ -138,9 +141,9 @@
     return Object.keys(byComp).some((compId) => hasPermissionInContext(byComp, compId, slug));
   };
 
-  const canCreate = $derived(esTitular || hasPermInCourseOrComponent('actividades:crear'));
-  const canEdit = $derived(esTitular || hasPermInCourseOrComponent('actividades:editar'));
-  const canDelete = $derived(esTitular || hasPermInCourseOrComponent('actividades:eliminar'));
+  const canCreate = $derived(!estaCerrado && (esTitular || hasPermInCourseOrComponent('actividades:crear')));
+  const canEdit = $derived(!estaCerrado && (esTitular || hasPermInCourseOrComponent('actividades:editar')));
+  const canDelete = $derived(!estaCerrado && (esTitular || hasPermInCourseOrComponent('actividades:eliminar')));
   const actividadesDelRol = $derived(
     esTitular ? actividades : actividades.filter((a) => misComponentesIds.includes(a.id_componente ?? -1)),
   );
@@ -370,42 +373,47 @@
 {#snippet menu(a: Actividad)}
   {@const esExamen = a.tipo_actividad === 'EXAMEN'}
   {@const sumativa = a.tipo_actividad === 'SUMATIVA' || esExamen}
-  <span class="relative inline-flex" data-menu-actividad>
-    <button
-      type="button"
-      class="{btnSecundario} {chico} px-0! size-11 lg:size-9"
-      aria-haspopup="menu"
-      aria-expanded={menuAbierto === a.id_actividad}
-      aria-label="Más opciones de {a.nombre}"
-      onclick={() => (menuAbierto = menuAbierto === a.id_actividad ? null : a.id_actividad)}
-    >
-      <MoreHorizontal size={18} aria-hidden="true" />
-    </button>
-    {#if menuAbierto === a.id_actividad}
-      <div role="menu" aria-label="Opciones de {a.nombre}" class="absolute top-full right-0 z-30 mt-1 flex min-w-[230px] flex-col rounded-md border border-inst-linea bg-inst-tarjeta py-1 shadow-lg">
-        {#if canEdit}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirEditar(a)}><Pencil size={16} aria-hidden="true" />Editar actividad</button>
-        {/if}
-        {#if sumativa}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => rubricaDe(a)}>
-            <ListChecks size={16} aria-hidden="true" />{a.tiene_rubrica ? 'Editar rúbrica' : 'Crear rúbrica'}
-          </button>
-        {/if}
-        {#if esTitular && !esExamen}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirCopiar(a)}><Copy size={16} aria-hidden="true" />Copiar a otro curso</button>
-        {/if}
-        {#if canEdit}
-          <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => alternarVisibilidad(a)}>
-            {#if a.visible}<EyeOff size={16} aria-hidden="true" />Ocultar al estudiante{:else}<Eye size={16} aria-hidden="true" />Publicar al estudiante{/if}
-          </button>
-        {/if}
-        {#if canDelete && !esExamen}
-          <div class="my-1 border-t border-inst-linea" role="separator"></div>
-          <button type="button" role="menuitem" class="{ITEM_MENU} text-inst-error" onclick={() => abrirEliminar(a)}><Trash2 size={16} aria-hidden="true" />Eliminar</button>
-        {/if}
-      </div>
-    {/if}
-  </span>
+  {@const puedeVerORubrica = sumativa && (!estaCerrado || a.tiene_rubrica)}
+  {@const puedeCopiarFila = esTitular && !esExamen}
+  {@const hayOpcionesMenu = canEdit || puedeVerORubrica || puedeCopiarFila || (canDelete && !esExamen)}
+  {#if hayOpcionesMenu}
+    <span class="relative inline-flex" data-menu-actividad>
+      <button
+        type="button"
+        class="{btnSecundario} {chico} px-0! size-11 lg:size-9"
+        aria-haspopup="menu"
+        aria-expanded={menuAbierto === a.id_actividad}
+        aria-label="Más opciones de {a.nombre}"
+        onclick={() => (menuAbierto = menuAbierto === a.id_actividad ? null : a.id_actividad)}
+      >
+        <MoreHorizontal size={18} aria-hidden="true" />
+      </button>
+      {#if menuAbierto === a.id_actividad}
+        <div role="menu" aria-label="Opciones de {a.nombre}" class="absolute top-full right-0 z-30 mt-1 flex min-w-[230px] flex-col rounded-md border border-inst-linea bg-inst-tarjeta py-1 shadow-lg">
+          {#if canEdit}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirEditar(a)}><Pencil size={16} aria-hidden="true" />Editar actividad</button>
+          {/if}
+          {#if puedeVerORubrica}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => rubricaDe(a)}>
+              <ListChecks size={16} aria-hidden="true" />{estaCerrado ? 'Ver rúbrica' : a.tiene_rubrica ? 'Editar rúbrica' : 'Crear rúbrica'}
+            </button>
+          {/if}
+          {#if puedeCopiarFila}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => abrirCopiar(a)}><Copy size={16} aria-hidden="true" />Copiar a otro curso</button>
+          {/if}
+          {#if canEdit}
+            <button type="button" role="menuitem" class={ITEM_MENU} onclick={() => alternarVisibilidad(a)}>
+              {#if a.visible}<EyeOff size={16} aria-hidden="true" />Ocultar al estudiante{:else}<Eye size={16} aria-hidden="true" />Publicar al estudiante{/if}
+            </button>
+          {/if}
+          {#if canDelete && !esExamen}
+            <div class="my-1 border-t border-inst-linea" role="separator"></div>
+            <button type="button" role="menuitem" class="{ITEM_MENU} text-inst-error" onclick={() => abrirEliminar(a)}><Trash2 size={16} aria-hidden="true" />Eliminar</button>
+          {/if}
+        </div>
+      {/if}
+    </span>
+  {/if}
 {/snippet}
 
 {#snippet tipoChip(a: Actividad)}
@@ -416,7 +424,13 @@
   {/if}
 {/snippet}
 
-<CursoDocenteLayout idCurso={curso.id_curso} seccion="actividades" nombre={curso.etiqueta ?? curso.nombre}>
+<CursoDocenteLayout
+  idCurso={curso.id_curso}
+  seccion="actividades"
+  nombre={curso.etiqueta ?? curso.nombre}
+  estaCerrado={estaCerrado}
+  fechaCierre={curso.fecha_cierre ?? null}
+>
   <div class={cuerpo}>
     <div class="flex flex-wrap items-center gap-3">
       <h2 class="{titulo} m-0 mr-auto text-2xl leading-[30px]">Actividades</h2>
@@ -572,6 +586,7 @@
                       {interaccionesGrupo}
                       reglas_enunciado={reglas}
                       puedeEditar={canEdit}
+                      estaCerrado={estaCerrado}
                       onEditar={() => abrirEditar(a)}
                     />
                   {/key}

@@ -96,6 +96,8 @@ class AsistenciaController extends Controller
                 'agno_real'        => $curso->agno_real,
                 'semestre_real'    => $curso->semestre_real,
                 'es_titular_curso' => $esTitularCurso,
+                'esta_cerrado'     => $curso->estaCerrado(),
+                'fecha_cierre'     => $curso->fecha_cierre?->toIso8601String(),
                 'componentes'      => $componentes,
             ];
         })
@@ -159,6 +161,8 @@ class AsistenciaController extends Controller
             'estudiantes'                        => $estudiantes,
             'sesiones'                           => $sesiones,
             'porcentaje_asistencia_obligatoria'  => $componente->porcentaje_asistencia_obligatoria,
+            'curso_esta_cerrado'                 => $curso->estaCerrado(),
+            'fecha_cierre'                       => $curso->fecha_cierre?->toIso8601String(),
         ]);
     }
 

@@ -238,6 +238,7 @@ export interface Curso {
   estado_acta?: string | null;
   acta_version_actual?: number;
   esta_cerrado?: boolean;
+  fecha_cierre?: string | null;
   // Fechas límite de entrega
   fecha_limite_entrega_basico?: string | null;
   fecha_limite_entrega_syllabus?: string | null;

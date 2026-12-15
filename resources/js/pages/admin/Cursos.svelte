@@ -281,6 +281,7 @@
   }
 
   function openComponenteModal(curso: Curso) {
+    if (curso.esta_cerrado) return;
     editingCurso = curso;
     editingComponente = null;
     loadDocentes(curso.id_carrera);
@@ -288,6 +289,7 @@
   }
 
   function openEditComponenteModal(curso: Curso, componente: Componente) {
+    if (curso.esta_cerrado) return;
     editingCurso = curso;
     editingComponente = componente;
     loadDocentes(curso.id_carrera);
@@ -295,6 +297,7 @@
   }
 
   function handleDeleteComponente(curso: Curso, componente: Componente) {
+    if (curso.esta_cerrado) return;
     if (
       !confirm(
         `¿Eliminar el componente "${componente.tipo_componente?.tipo ?? 'este'}" del curso ${curso.cod_curso}?`,
@@ -316,6 +319,7 @@
   }
 
   function openEditModal(curso: Curso) {
+    if (curso.esta_cerrado) return;
     editingCurso = curso;
     const id_plan = curso.asignacionPlan?.id_plan || 0;
 
@@ -368,6 +372,7 @@
   }
 
   function openDeleteDialog(curso: Curso) {
+    if (curso.esta_cerrado) return;
     deletingCurso = curso;
     showDeleteDialog = true;
   }
@@ -429,6 +434,7 @@
   }
 
   function openSyncModal(curso: Curso) {
+    if (curso.esta_cerrado) return;
     syncingCurso = curso;
     showSyncModal = true;
     closeSlideOver();
@@ -438,7 +444,7 @@
   function openSyllabusModal(curso: Curso) {
     if (curso.has_programa || curso.id_programa || curso.programa_estado) {
       router.visit(`/admin/cursos/${curso.id_curso}/programa/revisar`, { method: 'get' });
-    } else {
+    } else if (!curso.esta_cerrado) {
       syllabusTargetCurso = curso;
       showSyllabusTypeSelector = true;
     }

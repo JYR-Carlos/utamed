@@ -8,20 +8,27 @@
 
   interface Props {
     esSumativa: boolean;
+    esExamen?: boolean;
     esGrupal: boolean;
     class?: string;
   }
 
-  let { esSumativa, esGrupal, class: clase = '' }: Props = $props();
+  let { esSumativa, esExamen = false, esGrupal, class: clase = '' }: Props = $props();
 
-  const Tipo = $derived(esSumativa ? Award : Sprout);
+  const Tipo = $derived(esSumativa || esExamen ? Award : Sprout);
   const Modalidad = $derived(esGrupal ? Users : User);
 </script>
 
 <span class="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] leading-[18px] text-dm-ink-2 {clase}">
-  <span class="inline-flex items-center gap-1 {esSumativa ? 'font-semibold text-dm-accion-texto' : ''}">
-    <Tipo size={14} aria-hidden="true" class="shrink-0" />{esSumativa ? 'Sumativa' : 'Formativa'}
-  </span>
+  {#if esExamen}
+    <span class="inline-flex items-center gap-1 rounded bg-dm-activo-suave px-1.5 py-0.5 font-semibold text-dm-activo-texto">
+      <Tipo size={14} aria-hidden="true" class="shrink-0" />Examen
+    </span>
+  {:else}
+    <span class="inline-flex items-center gap-1 {esSumativa ? 'font-semibold text-dm-accion-texto' : ''}">
+      <Tipo size={14} aria-hidden="true" class="shrink-0" />{esSumativa ? 'Sumativa' : 'Formativa'}
+    </span>
+  {/if}
   <span class="inline-flex items-center gap-1">
     <Modalidad size={14} aria-hidden="true" class="shrink-0" />{esGrupal ? 'Grupal' : 'Individual'}
   </span>

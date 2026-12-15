@@ -14,6 +14,7 @@
   interface Props {
     programa: Programa;
     cursoId: number;
+    estaCerrado?: boolean;
     userRole: string;
     userId: number;
     onApprove: (id: number) => void;
@@ -21,7 +22,16 @@
     onEdit: (id: number) => void;
   }
 
-  let { programa, cursoId, userRole, userId, onApprove, onReject, onEdit }: Props = $props();
+  let {
+    programa,
+    cursoId,
+    estaCerrado = false,
+    userRole,
+    userId,
+    onApprove,
+    onReject,
+    onEdit,
+  }: Props = $props();
 
   let showApproveDialog = $state(false);
   let showRejectDialog = $state(false);
@@ -31,9 +41,9 @@
   const isAdmin = $derived(
     userRole === 'admin' || userRole === 'administrator' || userRole === 'Admin',
   );
-  const canApprove = $derived(isAdmin && programa.estado === 'COMPLETO');
-  const canReject = $derived(isAdmin && programa.estado === 'APROBADO');
-  const canEdit = $derived(userId === programa.creado_por || isAdmin);
+  const canApprove = $derived(!estaCerrado && isAdmin && programa.estado === 'COMPLETO');
+  const canReject = $derived(!estaCerrado && isAdmin && programa.estado === 'APROBADO');
+  const canEdit = $derived(!estaCerrado && (userId === programa.creado_por || isAdmin));
 
   function handleApprove() {
     isSubmitting = true;

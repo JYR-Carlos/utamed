@@ -254,6 +254,8 @@ class ActivityController extends Controller
             'cod_curso'             => $curso->cod_curso,
             'cod_asignatura'        => $curso->asignacionPlan?->asignatura?->cod_asignatura,
             'nombre_curso'          => $curso->etiqueta(),
+            'esta_cerrado'          => $curso->estaCerrado(),
+            'fecha_cierre'          => $curso->fecha_cierre?->toIso8601String(),
             'componente_tipo'       => $actividad->componente?->tipoComponente?->tipo,
             // «Lo que sigue en el curso»: la vista elige la próxima por entregar.
             'actividades_curso'     => fn () => app(ResumenActividadesEstudiante::class)->delCurso($estudiante, $curso),
@@ -301,8 +303,8 @@ class ActivityController extends Controller
             abort(403, 'Esta actividad no está disponible.');
         }
 
-        // La rúbrica es cosa de las sumativas.
-        if ($actividad->tipo_actividad !== TipoActividad::SUMATIVA) {
+        // La rúbrica es cosa de las evaluaciones numéricas (sumativas y examen).
+        if (!$actividad->esEvaluacionNumerica()) {
             abort(404, 'Esta actividad no tiene rúbrica.');
         }
 
