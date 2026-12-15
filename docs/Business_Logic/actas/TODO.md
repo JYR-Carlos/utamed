@@ -16,7 +16,7 @@
 
 ## 2. Integración Externa (Oracle / Intranet)
 
-- [ ] **Adaptador físico `ActaExternaWriter`:** implementar la escritura real en las 5 tablas Oracle (`FEAT-05` Sub-bloques 2–4) y reemplazar el binding `UnconfiguredActaExternaWriter` en `AppServiceProvider`.
+- [x] **Adaptador físico `ActaExternaWriter`:** implementado `OracleActaExternaWriter` con modelos Eloquent externos para las 5 tablas Oracle (`DocPeriodo`, `RegFolioDcto` / `F_OBTENERFOLIODOCTO`, `RegCabActa`, `RegDetActa`, `RegHistoriaDenota`), binding dinámico en `AppServiceProvider` (`ORACLE_ACTAS_WRITER_DRIVER=oracle`, default seguro `unconfigured`), variables en `config/services.php`/`.env.example` y pruebas en `OracleActaExternaWriterTest` / `OracleActaDesaIntegrationTest`. *(Pendiente activar `ORACLE_ACTAS_WRITER_DRIVER=oracle` en `.env` de producción/staging y validar con `ORACLE_DESA_TEST=true`.)*
 - [ ] **Hook "Enviada a Registraduría":** confirmar con TI columna/tabla en Oracle y habilitar `ORACLE_ACTAS_REGISTRADURIA_ENABLED=true` con su estrategia (`column` o `table`).
 
 ---
@@ -33,8 +33,8 @@
 ## 4. Autorización, Policies y Ciclo de Vida de Permisos
 
 - [x] **Alineación `ActaPolicy` con regla de examen (sólo docente / Admin en representación):** `ActaPolicy::puedeFirmarOAlterarActa()` exige `titularesFirmantesIds()` o `esAdministradorGlobal()` para `rellenarMinimas` y `enviar` (bloqueando con `403` a ayudantes aunque tengan `cursos:editar` delegado, y ocultando botones en UI vía `permisos`). Al integrar con `feat/permisos-fase-2-sin-ficha-docente`, conservar junto a `AutorizaSobreActividad::puedeCalificarExamen()` y cubrir con test combinado.
-- [ ] **Ciclo de vida de UPE/URA al cerrar curso:** al cerrar un curso (`CERRADO` / `FIRMADO_INTRANET`), cancelar/revocar la vigencia de permisos operativos (`UsuarioPermisoEspecial` y `UsuarioRolAsignacion`) en el contexto del curso y sus descendientes, asegurando que la lectura histórica quede resuelta explícitamente en las Policies (`inscripcion_curso`, `docente_componente`, `id_docente_titular`).
-- [ ] **Blindaje de persistencia UPE/URA en cursos cerrados (alcance mayor):** evaluar bloqueo de nuevas mutaciones sobre UPE/URA en contextos de curso cerrado cubriendo tanto eventos Eloquent como `where()->update()` masivos (`Admin\UsuarioController::syncPermissions`, `CourseTeamController`, `AssignmentWizardController`).
+- [ ] **Ciclo de vida de permisos especiales y asignaciones de rol al cerrar curso:** al cerrar un curso (`CERRADO` / `FIRMADO_INTRANET`), cancelar/revocar la vigencia de permisos operativos (`UsuarioPermisoEspecial` y `UsuarioRolAsignacion`) en el contexto del curso y sus descendientes, asegurando que la lectura histórica quede resuelta explícitamente en las Policies (`inscripcion_curso`, `docente_componente`, `id_docente_titular`).
+- [ ] **Blindaje de persistencia de permisos y roles en cursos cerrados (alcance mayor):** evaluar bloqueo de nuevas mutaciones sobre `UsuarioPermisoEspecial` y `UsuarioRolAsignacion` en contextos de curso cerrado cubriendo tanto eventos Eloquent como `where()->update()` masivos (`Admin\UsuarioController::syncPermissions`, `CourseTeamController`, `AssignmentWizardController`).
 - [ ] **Migración de chequeos directos a `PermissionValidator`:** llevar progresivamente los chequeos de escritura/UI que hoy llaman `$user->can(Permissions::...)` directo (`DocenteActivityController`, `DocenteCursoController::show`) a verbos de Policy.
 - [ ] **Idempotencia en tests restantes:** migrar los tests de `tests/Feature/Curso/` que aún usan `Rol::firstOrCreate(['nombre' => 'SuperAdmin'])` a fixtures basados en `Permissions::GLOBAL_WILDCARD` (`'*'`).
 
