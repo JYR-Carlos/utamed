@@ -220,7 +220,7 @@
         <div class="min-w-0 flex-1">
           <h2 class="{titulo} m-0 text-base text-inst-ink">Trabajos en cola (pendientes y en proceso)</h2>
           <p class="mt-0.5 mb-0 text-xs text-inst-ink-2">
-            Mostrando {datos.pendientes.length} trabajo(s) en tabla <code>jobs</code>.
+            Mostrando {datos.pendientes.length} trabajo(s) en desarrollo.
           </p>
         </div>
       </div>
@@ -296,7 +296,7 @@
     <section class={tarjeta}>
       <div class={tarjetaCabecera}>
         <div class="min-w-0 flex-1">
-          <h2 class="{titulo} m-0 text-base text-inst-ink">Trabajos fallidos (<code>failed_jobs</code>)</h2>
+          <h2 class="{titulo} m-0 text-base text-inst-ink">Trabajos fallidos</h2>
           <p class="mt-0.5 mb-0 text-xs text-inst-ink-2">
             Mostrando {datos.fallidos.length} trabajo(s) con error.
           </p>
@@ -394,7 +394,7 @@
           {#if accionPendiente?.tipo === 'reintentar'}
             El trabajo volverá a encolarse para su ejecución en segundo plano.
           {:else}
-            Esta acción elimina permanentemente el registro de <code>failed_jobs</code> y no se puede deshacer.
+            Esta acción elimina permanentemente el registro de trabajos fallidos y no se puede deshacer.
           {/if}
         </Dialog.Description>
       </Dialog.Header>
@@ -403,7 +403,7 @@
         <div class="space-y-2 py-1 text-xs">
           <div class="rounded-md border border-inst-linea bg-inst-sutil p-3 space-y-1">
             <div><strong>Trabajo:</strong> {accionPendiente.item.job}</div>
-            <div><strong>UUID:</strong> <code>{accionPendiente.item.uuid}</code></div>
+            <div><strong>UUID:</strong> {accionPendiente.item.uuid}</div>
             {#if accionPendiente.item.curso}
               <div><strong>Curso:</strong> {accionPendiente.item.curso.etiqueta}</div>
             {/if}
