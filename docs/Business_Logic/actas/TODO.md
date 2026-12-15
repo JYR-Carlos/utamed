@@ -32,6 +32,7 @@
 
 ## 4. Autorización, Policies y Ciclo de Vida de Permisos
 
+- [x] **Alineación `ActaPolicy` con regla de examen (sólo docente / Admin en representación):** `ActaPolicy::puedeFirmarOAlterarActa()` exige `titularesFirmantesIds()` o `esAdministradorGlobal()` para `rellenarMinimas` y `enviar` (bloqueando con `403` a ayudantes aunque tengan `cursos:editar` delegado, y ocultando botones en UI vía `permisos`). Al integrar con `feat/permisos-fase-2-sin-ficha-docente`, conservar junto a `AutorizaSobreActividad::puedeCalificarExamen()` y cubrir con test combinado.
 - [ ] **Ciclo de vida de UPE/URA al cerrar curso:** al cerrar un curso (`CERRADO` / `FIRMADO_INTRANET`), cancelar/revocar la vigencia de permisos operativos (`UsuarioPermisoEspecial` y `UsuarioRolAsignacion`) en el contexto del curso y sus descendientes, asegurando que la lectura histórica quede resuelta explícitamente en las Policies (`inscripcion_curso`, `docente_componente`, `id_docente_titular`).
 - [ ] **Blindaje de persistencia UPE/URA en cursos cerrados (alcance mayor):** evaluar bloqueo de nuevas mutaciones sobre UPE/URA en contextos de curso cerrado cubriendo tanto eventos Eloquent como `where()->update()` masivos (`Admin\UsuarioController::syncPermissions`, `CourseTeamController`, `AssignmentWizardController`).
 - [ ] **Migración de chequeos directos a `PermissionValidator`:** llevar progresivamente los chequeos de escritura/UI que hoy llaman `$user->can(Permissions::...)` directo (`DocenteActivityController`, `DocenteCursoController::show`) a verbos de Policy.
