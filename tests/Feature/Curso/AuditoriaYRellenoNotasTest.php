@@ -24,12 +24,15 @@ use App\Models\Curso\TipoComponente;
 use App\Models\Curso\Unidad;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Estudiante;
-use App\Models\Usuario\Rol;
+use App\Models\Usuario\Permiso;
 use App\Models\Usuario\Usuario;
-use App\Models\Usuario\UsuarioRolAsignacion;
+use App\Models\Usuario\UsuarioPermisoEspecial;
+use App\Services\Authorization\GlobalContextService;
+use App\Services\Authorization\PermissionCache;
 use App\Services\Curso\ExamenActividadService;
 use App\Services\CursoService;
 use App\Services\IntranetService;
+use App\Support\Permissions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\DB;
@@ -105,20 +108,30 @@ beforeEach(function () {
     $this->tipoCatedra = TipoComponente::firstOrCreate(['tipo' => 'Cátedra']);
     $this->tipoTaller = TipoComponente::firstOrCreate(['tipo' => 'Taller']);
 
-    // SuperAdmin (actúa en representación del titular)
+    // SuperAdmin (actúa en representación del titular, vía wildcard '*')
     $this->adminUser = audUsuario('19111001-1', 'aud_superadmin');
-    $rolSuperAdmin = Rol::firstOrCreate(['nombre' => 'SuperAdmin'], ['creado_por' => $this->adminUser->id_usuario]);
-    UsuarioRolAsignacion::firstOrCreate(
-        ['id_usuario' => $this->adminUser->id_usuario, 'id_rol' => $rolSuperAdmin->id_rol, 'id_contexto' => 1],
+    $permisoWildcard = Permiso::firstOrCreate(
+        ['slug' => Permissions::GLOBAL_WILDCARD->value],
+        ['nombre' => 'SuperAdmin Wildcard', 'descripcion' => 'Acceso total del sistema']
+    );
+    UsuarioPermisoEspecial::updateOrCreate(
         [
-            'asignado_por'             => $this->adminUser->id_usuario,
+            'id_usuario'  => $this->adminUser->id_usuario,
+            'id_permiso'  => $permisoWildcard->id_permiso,
+            'id_contexto' => app(GlobalContextService::class)->getContextId(),
+        ],
+        [
+            'esta_permitido'           => true,
+            'puede_delegar'            => true,
+            'esta_activo'              => true,
+            'fue_borrado'              => false,
             'fecha_inicio_planificada' => now()->subMinute(),
             'fecha_fin_planificada'    => now()->addYears(100),
-            'esta_activo'              => true,
-            'fue_eliminado'            => false,
+            'fecha_fin_real'           => null,
             'creado_por'               => $this->adminUser->id_usuario,
         ]
     );
+    app(PermissionCache::class)->olvidarUsuario((int) $this->adminUser->id_usuario);
     Docente::firstOrCreate(
         ['id_usuario' => $this->adminUser->id_usuario],
         ['grado' => 'Doctor', 'titulo' => 'Admin', 'cargo' => 'Admin']
@@ -365,7 +378,7 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         ]);
     }
 
-    // A) Sumativa visible individual: est1 ya tiene 5.8; est2, est3, est4 sin nota
+    // A) Sumativa visible individual: est1 tiene 5.8, est2 y est3 tienen 5.5, est4 sin nota
     $sumVisible = Actividad::create([
         'nombre'        => 'Prueba 1',
         'visible'       => true,
@@ -379,11 +392,16 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
     ]);
     app(\App\Services\Agenda\GrupoIndividualService::class)->asegurarGruposDelCurso($curso, $sumVisible);
 
+    foreach ([[$est1, 5.8], [$est2, 5.5], [$est3, 5.5]] as [$estNota, $valorNota]) {
+        $intSum = IntegranteGrupo::where('id_estudiante', $estNota->id_estudiante)
+            ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $sumVisible->id_actividad))
+            ->firstOrFail();
+        $intSum->update(['nota_individual' => $valorNota]);
+        $intSum->actividadAsignadaGrupo->update(['nota' => $valorNota]);
+    }
     $intEst1Sum = IntegranteGrupo::where('id_estudiante', $est1->id_estudiante)
         ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $sumVisible->id_actividad))
         ->firstOrFail();
-    $intEst1Sum->update(['nota_individual' => 5.8]);
-    $intEst1Sum->actividadAsignadaGrupo->update(['nota' => 5.8]);
 
     // B) Sumativa oculta (NO debe rellenarse)
     $sumOculta = Actividad::create([
@@ -412,7 +430,7 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
     ]);
     app(\App\Services\Agenda\GrupoIndividualService::class)->asegurarGruposDelCurso($curso, $formativa);
 
-    // D) Sumativa grupal visible con 1 grupo de 2 integrantes sin nota (est1 y est2)
+    // D) Sumativa grupal visible: est1 ya tiene 5.8 (EXIMIDO), est2 y est3 en grupoD sin nota (pasan a A_EXAMEN), est4 sin grupo (Opción A -> REPROBADO_NOTA)
     $sumGrupal = Actividad::create([
         'nombre'        => 'Proyecto Grupal',
         'visible'       => true,
@@ -425,12 +443,22 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         'id_componente' => $compPrincipal->id_componente,
         'id_unidad'     => $unidad->id_unidad,
     ]);
+    $grupoEst1 = ActividadAsignadaGrupo::create([
+        'id_actividad'              => $sumGrupal->id_actividad,
+        'estado_actividad_asignada' => 'PLANIFICADA',
+        'nota'                      => 5.8,
+    ]);
+    IntegranteGrupo::create([
+        'id_actividad_asignada_grupo' => $grupoEst1->id_actividad_asignada_grupo,
+        'id_estudiante'               => $est1->id_estudiante,
+        'nota_individual'             => 5.8,
+    ]);
     $grupoD = ActividadAsignadaGrupo::create([
         'id_actividad'              => $sumGrupal->id_actividad,
         'estado_actividad_asignada' => 'PLANIFICADA',
     ]);
-    IntegranteGrupo::create(['id_actividad_asignada_grupo' => $grupoD->id_actividad_asignada_grupo, 'id_estudiante' => $est1->id_estudiante]);
     IntegranteGrupo::create(['id_actividad_asignada_grupo' => $grupoD->id_actividad_asignada_grupo, 'id_estudiante' => $est2->id_estudiante]);
+    IntegranteGrupo::create(['id_actividad_asignada_grupo' => $grupoD->id_actividad_asignada_grupo, 'id_estudiante' => $est3->id_estudiante]);
 
     // E) EXAMEN del curso: est3 (A_EXAMEN) ya tiene nota 4.7; est2 (A_EXAMEN) sin nota
     $examen = app(ExamenActividadService::class)->obtenerExamenDeCurso($curso);
@@ -444,14 +472,14 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
     // Ejecutar acción explícita de relleno con 1.0 como SuperAdmin
     $res = $curso->rellenarNotasFaltantesConMinima($this->adminUser, 'Relleno previo a cierre');
 
-    // Esperado (con Opción A para sumativas grupales sin grupo asignado):
-    // - sumVisible: est2, est3, est4 = 3
-    // - sumGrupal: est1, est2 (en grupoD) + est3, est4 (grupos individuales de respaldo) = 4
-    // => sumativas_rellenadas = 7
+    // Esperado (con recálculo intermedio + Opción A para sumativas grupales sin grupo asignado):
+    // - sumVisible: est4 = 1
+    // - sumGrupal: est2, est3 (en grupoD) + est4 (grupo individual de respaldo) = 3
+    // => sumativas_rellenadas = 4
     // - EXAMEN: solo est2 (A_EXAMEN sin nota) = 1 (est1 EXIMIDO, est3 ya 4.7, est4 REPROBADO_NOTA)
-    expect($res['sumativas_rellenadas'])->toBe(7)
+    expect($res['sumativas_rellenadas'])->toBe(4)
         ->and($res['examenes_rellenados'])->toBe(1)
-        ->and($res['total_rellenadas'])->toBe(8)
+        ->and($res['total_rellenadas'])->toBe(5)
         ->and($res['ejecutado_por_admin'])->toBeTrue()
         ->and($res['titulares_firmantes_ids'])->toBe([(int) $this->docenteUser1->id_usuario]);
 
@@ -472,8 +500,8 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
             ->and($ig->nota_cierre_automatica)->toBeTrue();
     }
 
-    // Opción A: est3 y est4 recibieron grupos individuales de respaldo en sumGrupal con 1.0 y traza
-    foreach ([$est3, $est4] as $estSinGrupo) {
+    // Opción A: est4 recibió grupo individual de respaldo en sumGrupal con 1.0 y traza
+    foreach ([$est4] as $estSinGrupo) {
         $intRespaldo = IntegranteGrupo::where('id_estudiante', $estSinGrupo->id_estudiante)
             ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $sumGrupal->id_actividad))
             ->with('actividadAsignadaGrupo')
@@ -508,11 +536,11 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         ->and($intExEst1)->toBeNull()
         ->and($intExEst4)->toBeNull();
 
-    // Auditoría: 8 filas en historial_nota (origen RELLENO_MINIMA) + 1 evento hito en acta_evento_log
+    // Auditoría: 5 filas en historial_nota (origen RELLENO_MINIMA) + 1 evento hito en acta_evento_log
     $historial = HistorialNota::where('id_curso', $curso->id_curso)
         ->where('origen', OrigenHistorialNota::RELLENO_MINIMA->value)
         ->get();
-    expect($historial)->toHaveCount(8);
+    expect($historial)->toHaveCount(5);
     expect($historial->every(fn ($h) => $h->nota_anterior === null && $h->nota_nueva === 1.0 && $h->ejecutado_por_admin === true))->toBeTrue();
 
     $eventos = ActaEventoLog::where('id_curso', $curso->id_curso)
@@ -520,13 +548,13 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         ->get();
     expect($eventos)->toHaveCount(1)
         ->and($eventos[0]->ejecutado_por_admin)->toBeTrue()
-        ->and($eventos[0]->payload['sumativas_rellenadas'])->toBe(7)
+        ->and($eventos[0]->payload['sumativas_rellenadas'])->toBe(4)
         ->and($eventos[0]->payload['examenes_rellenados'])->toBe(1);
 
     // Idempotencia: segunda ejecución no agrega nada ni duplica eventos
     $res2 = $curso->rellenarNotasFaltantesConMinima($this->adminUser);
     expect($res2['total_rellenadas'])->toBe(0)
-        ->and(HistorialNota::where('id_curso', $curso->id_curso)->count())->toBe(8)
+        ->and(HistorialNota::where('id_curso', $curso->id_curso)->count())->toBe(5)
         ->and(ActaEventoLog::where('id_curso', $curso->id_curso)->count())->toBe(1);
 
     // Reemplazo posterior del 1.0 automático en EXAMEN con nota real (5.2) vía storeEvaluacion
@@ -557,4 +585,77 @@ it('rellena notas faltantes con 1.0 en sumativas visibles y examen de A_EXAMEN d
         ->and($historialEst2Examen[1]->origen)->toBe(OrigenHistorialNota::EVALUACION_DOCENTE->value)
         ->and($historialEst2Examen[1]->nota_anterior)->toBe(1.0)
         ->and($historialEst2Examen[1]->nota_nueva)->toBe(5.2);
+});
+
+it('recalcula entre sumativas y EXAMEN para rellenar en una sola pasada a alumnos INCOMPLETO que pasan a A_EXAMEN', function () {
+    Queue::fake();
+
+    $curso = audCrearCurso($this);
+    $compPrincipal = $curso->componentes()->where('genera_acta', true)->firstOrFail();
+    $unidad = Unidad::create([
+        'id_curso'   => $curso->id_curso,
+        'num_unidad' => 1,
+        'nombre'     => 'Unidad Recalculo',
+    ]);
+
+    $est = $this->estudiantes[0];
+    $inscripcion = InscripcionCurso::create([
+        'id_curso'            => $curso->id_curso,
+        'id_estudiante'       => $est->id_estudiante,
+        'cod_inscripcion_uta' => 'AUD-INTERMEDIO-1',
+        'num_intento'         => 1,
+        'fecha_inscripcion'   => now()->toDateString(),
+        'estado_inscripcion'  => 'INSCRITO',
+        'situacion_acta'      => SituacionActa::INCOMPLETO->value,
+    ]);
+
+    $s1 = Actividad::create([
+        'nombre'         => 'Sumativa 1',
+        'visible'        => true,
+        'ponderacion'    => 70,
+        'exigencia'      => 60,
+        'tipo_actividad' => TipoActividad::SUMATIVA->value,
+        'tipo_entrega'   => 'presencial',
+        'es_grupal'      => false,
+        'id_componente'  => $compPrincipal->id_componente,
+        'id_unidad'      => $unidad->id_unidad,
+    ]);
+    $s2 = Actividad::create([
+        'nombre'         => 'Sumativa 2',
+        'visible'        => true,
+        'ponderacion'    => 30,
+        'exigencia'      => 60,
+        'tipo_actividad' => TipoActividad::SUMATIVA->value,
+        'tipo_entrega'   => 'presencial',
+        'es_grupal'      => false,
+        'id_componente'  => $compPrincipal->id_componente,
+        'id_unidad'      => $unidad->id_unidad,
+    ]);
+
+    app(\App\Services\Agenda\GrupoIndividualService::class)->asegurarGruposDelCurso($curso, $s1);
+    app(\App\Services\Agenda\GrupoIndividualService::class)->asegurarGruposDelCurso($curso, $s2);
+
+    $intS1 = IntegranteGrupo::where('id_estudiante', $est->id_estudiante)
+        ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $s1->id_actividad))
+        ->firstOrFail();
+    $intS1->update(['nota_individual' => 5.5]);
+    $intS1->actividadAsignadaGrupo->update(['nota' => 5.5]);
+
+    $examen = app(ExamenActividadService::class)->obtenerExamenDeCurso($curso);
+    expect($examen)->not->toBeNull();
+
+    // Sin recalcular manualmente antes: está INCOMPLETO; al rellenar s2 (1.0), PP = 5.5*0.7 + 1.0*0.3 = 4.2 -> NP = 3.9 (rojo) -> A_EXAMEN -> rellena EXAMEN con 1.0 en la misma corrida
+    $res = $curso->rellenarNotasFaltantesConMinima($this->docenteUser1, 'Cierre directo sin recálculo previo');
+
+    $inscripcion->refresh();
+    $intEx = IntegranteGrupo::where('id_estudiante', $est->id_estudiante)
+        ->whereHas('actividadAsignadaGrupo', fn ($q) => $q->where('id_actividad', $examen->id_actividad))
+        ->first();
+
+    expect($res['sumativas_rellenadas'])->toBe(1)
+        ->and($res['examenes_rellenados'])->toBe(1)
+        ->and($res['total_rellenadas'])->toBe(2)
+        ->and($inscripcion->situacion_acta)->toBe(SituacionActa::A_EXAMEN->value)
+        ->and($intEx)->not->toBeNull()
+        ->and((float) $intEx->nota_individual)->toBe(1.0);
 });

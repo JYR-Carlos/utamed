@@ -24,14 +24,17 @@ use App\Models\Curso\TipoComponente;
 use App\Models\Curso\Unidad;
 use App\Models\Usuario\Docente;
 use App\Models\Usuario\Estudiante;
-use App\Models\Usuario\Rol;
+use App\Models\Usuario\Permiso;
 use App\Models\Usuario\Usuario;
-use App\Models\Usuario\UsuarioRolAsignacion;
+use App\Models\Usuario\UsuarioPermisoEspecial;
 use App\Services\Agenda\GrupoIndividualService;
+use App\Services\Authorization\GlobalContextService;
+use App\Services\Authorization\PermissionCache;
 use App\Services\CursoService;
 use App\Services\Intranet\OracleActaExternaChecker;
 use App\Services\Intranet\OracleActaStatusService;
 use App\Services\IntranetService;
+use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -113,18 +116,28 @@ beforeEach(function () {
     $this->tipoCatedra = TipoComponente::firstOrCreate(['tipo' => 'Cátedra']);
 
     $this->adminUser = verifUsuario('19333001-1', 'verif_admin');
-    $rolSuperAdmin = Rol::firstOrCreate(['nombre' => 'SuperAdmin'], ['creado_por' => $this->adminUser->id_usuario]);
-    UsuarioRolAsignacion::firstOrCreate(
-        ['id_usuario' => $this->adminUser->id_usuario, 'id_rol' => $rolSuperAdmin->id_rol, 'id_contexto' => 1],
+    $permisoWildcard = Permiso::firstOrCreate(
+        ['slug' => Permissions::GLOBAL_WILDCARD->value],
+        ['nombre' => 'SuperAdmin Wildcard', 'descripcion' => 'Acceso total del sistema']
+    );
+    UsuarioPermisoEspecial::updateOrCreate(
         [
-            'asignado_por'             => $this->adminUser->id_usuario,
+            'id_usuario'  => $this->adminUser->id_usuario,
+            'id_permiso'  => $permisoWildcard->id_permiso,
+            'id_contexto' => app(GlobalContextService::class)->getContextId(),
+        ],
+        [
+            'esta_permitido'           => true,
+            'puede_delegar'            => true,
+            'esta_activo'              => true,
+            'fue_borrado'              => false,
             'fecha_inicio_planificada' => now()->subMinute(),
             'fecha_fin_planificada'    => now()->addYears(100),
-            'esta_activo'              => true,
-            'fue_eliminado'            => false,
+            'fecha_fin_real'           => null,
             'creado_por'               => $this->adminUser->id_usuario,
         ]
     );
+    app(PermissionCache::class)->olvidarUsuario((int) $this->adminUser->id_usuario);
     Docente::firstOrCreate(
         ['id_usuario' => $this->adminUser->id_usuario],
         ['id_contexto' => 1, 'grado' => 'Dr.', 'titulo' => 'Ingeniero', 'cargo' => 'Profesor']

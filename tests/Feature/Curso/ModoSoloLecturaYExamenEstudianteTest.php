@@ -141,7 +141,6 @@ beforeEach(function () {
 
     $this->adminUser = slCrearUsuario('19050600-1', 'sl_admin_docente');
     slDarPermiso($this->adminUser, Permissions::GLOBAL_WILDCARD, $this->globalCtx);
-    slAsignarRol($this->adminUser, 'SuperAdmin', $this->adminUser, $this->globalCtx);
     slAsignarRol($this->adminUser, 'Docente', $this->adminUser, $this->globalCtx);
 
     $this->docente = Docente::firstOrCreate(
