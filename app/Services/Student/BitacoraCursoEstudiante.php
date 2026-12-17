@@ -51,7 +51,7 @@ class BitacoraCursoEstudiante
         $agendas = $grupos->isEmpty()
             ? collect()
             : Agenda::whereIn('id_actividad_asignada_grupo', $grupos->keys())
-                ->with(['usuario.docente', 'evaluacion', 'archivo'])
+                ->with(['usuario', 'evaluacion', 'archivo'])
                 ->orderByDesc('fecha_envio')
                 ->orderByDesc('id_agenda')
                 ->get();
@@ -72,7 +72,7 @@ class BitacoraCursoEstudiante
                     ? trim("{$usuario->nombre1} {$usuario->apellido1}")
                     : 'Sistema',
                 'es_propio' => $usuario !== null && $usuario->id_usuario === $estudiante->id_usuario,
-                'es_de_docente' => $usuario?->docente !== null,
+                'es_de_docente' => Agenda::esTipoDeDocente($agenda->tipo_mensaje),
                 'archivo' => $esEntrega && $agenda->archivo
                     ? $agenda->archivo->nombre_original
                     : null,

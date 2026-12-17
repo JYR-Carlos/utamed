@@ -18,6 +18,14 @@ export interface InteraccionDecorada extends InteraccionItem {
 export const ENTREGA = 'Entrega de archivo';
 export const CANCELACION = 'Cancelación de entrega';
 
+/** Tipos de interacción emitidos por el equipo docente (bando docente en la agenda). */
+export const TIPOS_DE_DOCENTE = ['Feedback', 'Evaluación', 'Resolución de apelación'] as const;
+
+/** Indica si la interacción pertenece al bando del equipo docente. */
+export function esBandoDocente(item: Pick<InteraccionItem, 'es_de_docente' | 'tipo_interaccion'>): boolean {
+    return Boolean(item.es_de_docente || (TIPOS_DE_DOCENTE as readonly string[]).includes(item.tipo_interaccion));
+}
+
 /** «14:30 hrs». */
 export function formatHora(val: string | null | undefined): string {
     if (!val) return '';

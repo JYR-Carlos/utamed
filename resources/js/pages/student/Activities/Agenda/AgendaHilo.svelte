@@ -8,7 +8,7 @@
   import { tick } from 'svelte';
   import type { Rubrica } from '@/types/rubrica';
   import type { InteraccionItem, RubricaDetalleEvent } from '@/types/agenda';
-  import { agruparPorDia, ENTREGA, formatHora, procesarHilo, type InteraccionDecorada } from '@/lib/agendaHilo';
+  import { agruparPorDia, ENTREGA, esBandoDocente, formatHora, procesarHilo, type InteraccionDecorada } from '@/lib/agendaHilo';
   import VistoPor from '@/components/mensajeria/VistoPor.svelte';
   import { formatBytes, formatFechaTextoLargo } from '@/utils/formatters';
   import {
@@ -52,14 +52,10 @@
   }
 
   function esLadoDerecho(item: InteraccionDecorada): boolean {
-    if (esDocente) {
-      // Para el docente: a la derecha van sus mensajes emitidos (Feedback / Docente) y Evaluaciones.
-      // A la izquierda van las entregas y mensajes de los estudiantes.
-      return Boolean(item.es_de_docente || item.tipo_interaccion === 'Feedback' || item.tipo_interaccion === 'Evaluación' || item.es_propio);
-    }
-    // Para el estudiante: a la derecha van sus entregas y mensajes de alumnos (propios o compañeros).
-    // A la izquierda van los mensajes del docente y evaluaciones.
-    return !item.es_de_docente && item.tipo_interaccion !== 'Evaluación';
+    // Agrupación estrictamente simétrica y opuesta por bandos:
+    // - Vista docente: bando docente a la derecha, bando estudiante a la izquierda.
+    // - Vista estudiante: bando estudiante a la derecha, bando docente a la izquierda.
+    return esDocente ? esBandoDocente(item) : !esBandoDocente(item);
   }
 
   // Cancelaciones, reemplazos, reevaluaciones y agrupación: lib/agendaHilo.
@@ -452,7 +448,7 @@
           </div>
 
         <!-- CASO E: Docente / Feedback (Blanco con acento azul, sin icono, corta header al ser consecutivo) -->
-        {:else if item.tipo_interaccion === 'Feedback' || item.es_de_docente}
+        {:else if esBandoDocente(item)}
           <div class="flex {esLadoDerecho(item) ? 'justify-end' : 'justify-start'}">
             <div class="w-fit max-w-[66.6%] rounded-2xl border border-slate-300 border-l-4 border-l-navy bg-white shadow-xs overflow-hidden">
               {#if !item.esConsecutivo}
@@ -500,7 +496,7 @@
           </div>
 
         <!-- CASO F: Mensaje Propio Estudiante (LAVANDA - SIN ÍCONO) -->
-        {:else if item.es_propio}
+        {:else if item.es_propio && !esDocente}
           <div class="flex {esLadoDerecho(item) ? 'justify-end' : 'justify-start'}">
             <div class="w-fit max-w-[66.6%] rounded-2xl border border-violet-200 bg-violet-50 shadow-xs overflow-hidden">
               {#if !item.esConsecutivo}

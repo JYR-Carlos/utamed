@@ -8,7 +8,7 @@
   import { Award, ChevronRight, FileCheck, PenLine } from 'lucide-svelte';
   import type { InteraccionItem, RubricaDetalleEvent } from '@/types/agenda';
   import { btnSecundario, btnSuave, pildora, tono } from '@/lib/dm';
-  import { ENTREGA } from '@/lib/agendaHilo';
+  import { ENTREGA, esBandoDocente } from '@/lib/agendaHilo';
   import { puntajeTotal } from '@/lib/rubricaMatriz';
   import { formatDiaCorto, initials } from '@/utils/formatters';
   import { titleCase } from '@/lib/utils';
@@ -44,10 +44,8 @@
   const nuevos = $derived(vista ? 0 : interacciones.filter((i) => i.nuevo).length);
 
   function rol(i: InteraccionItem): string {
-    if (i.tipo_interaccion === 'Evaluación') return 'Docente';
-    // Antes que «Docente»: quien estudia también puede tener perfil docente.
+    if (esBandoDocente(i)) return 'Docente';
     if (i.es_propio) return 'Tú';
-    if (i.es_de_docente) return 'Docente';
     return 'Tu grupo';
   }
 

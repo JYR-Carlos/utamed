@@ -126,7 +126,7 @@ class ActivityController extends Controller
 
         if ($grupo) {
             $agendas = Agenda::where('id_actividad_asignada_grupo', $grupo->id_actividad_asignada_grupo)
-                ->with(['usuario.docente', 'evaluacion.rubrica', 'archivo'])
+                ->with(['usuario', 'evaluacion.rubrica', 'archivo'])
                 ->orderBy('fecha_envio', 'asc')
                 ->get();
 
@@ -156,7 +156,7 @@ class ActivityController extends Controller
                     'tipo_interaccion'   => $agenda->tipo_mensaje->value,
                     'emisor'             => $nombreEmisor,
                     'mensaje'            => $agenda->mensaje ?? '',
-                    'es_de_docente'      => $agenda->usuario?->docente !== null,
+                    'es_de_docente'      => Agenda::esTipoDeDocente($agenda->tipo_mensaje),
                     'es_propio'          => (int) $agenda->id_usuario_emisor === (int) $user->id_usuario,
                     'uuid_archivo'       => $agenda->uuid_archivo_subido,
                     'es_retroalimentacion' => $agenda->tipo_mensaje === TipoMensaje::FEEDBACK,

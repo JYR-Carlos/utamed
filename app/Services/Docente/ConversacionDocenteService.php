@@ -4,6 +4,7 @@ namespace App\Services\Docente;
 
 use App\Enums\DB\TipoMensaje;
 use App\Models\Agenda\ActividadAsignadaGrupo;
+use App\Models\Agenda\Agenda;
 use App\Models\Operaciones\Archivo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -198,8 +199,8 @@ class ConversacionDocenteService
             'fecha_emision'        => $m->fecha_envio,
             'tipo_interaccion'     => $m->tipo_registro,
             'emisor'               => $m->emisor_nombre,
-            'es_de_docente'        => in_array($m->tipo_registro, ['Feedback', 'Evaluación']),
-            'es_propio'            => $userId ? ((int) $m->emisor_id_usuario === (int) $userId) : false,
+            'es_de_docente'        => Agenda::esTipoDeDocente($m->tipo_registro),
+            'es_propio'            => $userId ? ((int) ($m->emisor_id_usuario ?? 0) === (int) $userId) : false,
             'uuid_archivo'         => $m->uuid_archivo_subido ?? null,
             'es_retroalimentacion' => $m->tipo_registro === 'Feedback',
             'es_entrega'           => $m->tipo_registro === 'Entrega de archivo',

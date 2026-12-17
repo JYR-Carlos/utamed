@@ -10,7 +10,7 @@
   import { Award, ChevronRight, CircleAlert, CircleCheck, Download, Eye, FileCheck, FileX2, Lock, RotateCcw } from 'lucide-svelte';
   import VistoPor from '@/components/mensajeria/VistoPor.svelte';
   import type { InteraccionItem, RubricaDetalleEvent } from '@/types/agenda';
-  import { agruparPorDia, ENTREGA, procesarHilo, type InteraccionDecorada } from '@/lib/agendaHilo';
+  import { agruparPorDia, ENTREGA, esBandoDocente, procesarHilo, type InteraccionDecorada } from '@/lib/agendaHilo';
   import { puntajeTotal } from '@/lib/rubricaMatriz';
   import { titleCase } from '@/lib/utils';
   import { formatBytes, formatDiaLargo } from '@/utils/formatters';
@@ -43,8 +43,8 @@
 
   const extension = (nombre?: string | null) => (nombre?.split('.').pop() ?? 'ARC').slice(0, 4).toUpperCase();
 
-  // Lado del alumno: lo suyo (aunque la persona también sea docente) y lo de su grupo. Lo del docente, enfrente.
-  const deMiLado = (i: InteraccionDecorada) => i.tipo_interaccion !== 'Evaluación' && (Boolean(i.es_propio) || !i.es_de_docente);
+  // Lado del alumno: todo el bando estudiante/grupo va a la derecha; el bando docente, a la izquierda.
+  const deMiLado = (i: InteraccionDecorada) => !esBandoDocente(i);
 
   function verRubrica(i: InteraccionDecorada) {
     onVerRubrica?.({
@@ -289,17 +289,18 @@
               </article>
             </div>
           {:else}
-            {@const docente = item.tipo_interaccion === 'Feedback' || item.es_de_docente}
+            {@const docente = esBandoDocente(item)}
+            {@const propioEstudiante = !docente && Boolean(item.es_propio)}
             <div data-mensaje={item.id_interaccion} class="flex flex-col gap-1 {derecha ? 'items-end' : 'items-start'}">
               <div
-                class="{marca(item)} max-w-[min(560px,88%)] px-3.5 lg:max-w-[min(720px,80%)] py-2.5 {item.es_propio
+                class="{marca(item)} max-w-[min(560px,88%)] px-3.5 lg:max-w-[min(720px,80%)] py-2.5 {propioEstudiante
                   ? 'rounded-[14px_14px_4px_14px] bg-dm-accion-suave'
                   : docente
                     ? 'rounded-[14px_14px_14px_4px] border border-dm-linea bg-dm-tarjeta'
                     : 'rounded-[14px_14px_4px_14px] border border-dm-linea bg-dm-tarjeta'}"
               >
                 {#if !item.esConsecutivo}
-                  {#if item.es_propio}
+                  {#if propioEstudiante}
                     <span class="block text-right text-[13px] leading-[18px] font-bold text-dm-accion-texto">Tú</span>
                   {:else}
                     <span class="flex flex-wrap items-center gap-2">

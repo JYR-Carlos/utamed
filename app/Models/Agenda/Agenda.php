@@ -16,6 +16,31 @@ class Agenda extends BaseAgenda
 {
     use BloqueablePorCursoCerrado;
 
+    /** Tipos de interacción emitidos por el equipo docente (bando docente en la agenda). */
+    public const TIPOS_DE_DOCENTE = [
+        TipoMensaje::FEEDBACK,
+        TipoMensaje::EVALUACIÓN,
+        TipoMensaje::RESOLUCIÓN_DE_APELACIÓN,
+    ];
+
+    /**
+     * Indica si un tipo de interacción pertenece al bando del equipo docente.
+     */
+    public static function esTipoDeDocente(TipoMensaje|string|null $tipo): bool
+    {
+        if ($tipo === null) {
+            return false;
+        }
+
+        $valor = $tipo instanceof TipoMensaje ? $tipo->value : $tipo;
+
+        return in_array(
+            $valor,
+            array_map(static fn (TipoMensaje $t) => $t->value, self::TIPOS_DE_DOCENTE),
+            true
+        );
+    }
+
     protected function resolverIdCursoParaBloqueo(bool $usarOriginal = false): ?int
     {
         return $this->resolverIdCursoDesdeGrupo(
