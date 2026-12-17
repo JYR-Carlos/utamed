@@ -6,11 +6,11 @@
 
 ## 1. Backend / Lógica de Actas
 
-- [ ] **`Curso::rellenarNotasFaltantesConMinima()` — Recálculo intermedio antes de `EXAMEN`:** ejecutar `CalculoActaCursoService::recalcularParaCurso($this, $actor)` entre la pasada de sumativas y la pasada de `EXAMEN` para que alumnos `INCOMPLETO` que pasen a `A_EXAMEN` (o con `RecalcularPreActaCursoJob` aún en cola) se rellenen en una sola ejecución, con su test.
+- [x] **`Curso::rellenarNotasFaltantesConMinima()` — Recálculo intermedio antes de `EXAMEN`:** ejecutado `CalculoActaCursoService::recalcularParaCurso($this, $actor)` entre la pasada de sumativas y la pasada de `EXAMEN` para que alumnos `INCOMPLETO` que pasen a `A_EXAMEN` (o con `RecalcularPreActaCursoJob` aún en cola) se rellenen en una sola ejecución, con su test en `AuditoriaYRellenoNotasTest`.
 - [x] **`Curso::rellenarNotasFaltantesConMinima()` — Sumativas grupales sin grupo asignado (Opción A):** crea grupo individual de respaldo con `1.0` (`nota_cierre_automatica = true`) y traza en `agenda.historial_nota` para alumnos `INSCRITO` sin fila en `integrante_grupo` dentro de actividades `es_grupal = true`, sin alterar grupos ya existentes.
 - [ ] **Lock PG durante I/O Oracle en `ActaEnvioService::enviar()`:** evaluar si se mantiene `lockForUpdate()` durante la llamada a `ActaExternaWriter::enviar()` (hasta `ORACLE_DB_TIMEOUT = 10s`) o se migra a `Cache::lock(...)` + transacción PostgreSQL corta.
 - [ ] **Regresión global:** ejecutar `php artisan test` completo fuera de `tests/Feature/Curso/` (donde ya pasan 70 tests / 681 assertions) para descartar regresiones en otros módulos.
-- [ ] **Cron semanal (postergado):** implementar comando `actas:verificar-estado-externo` para sincronización masiva periódica contra Oracle.
+- [ ] **Cron semanal (postergado — movido a `FEAT-17`):** implementar comando `actas:verificar-estado-externo` para sincronización masiva periódica contra Oracle.
 
 ---
 
@@ -23,8 +23,8 @@
 
 ## 3. Infraestructura, Producción y Workers
 
-- [ ] **Precondiciones del servidor (`146.83.111.155`):** verificar `systemd`/`supervisor`, PHP CLI y extensiones (`pdo_pgsql`, `pgsql`, `oci8`, `mbstring`), permisos `www-data`, `.env` (`QUEUE_CONNECTION=database`, `CACHE_STORE=database`, `DB_QUEUE_RETRY_AFTER=90`), tablas `jobs`/`failed_jobs` y capacidad CPU/RAM/PostgreSQL.
-- [ ] **Worker persistente y deploy:** configurar daemon `queue:work` en producción y agregar `php artisan queue:restart` en `produccion/despliegue.sh` (paso `[9/9]`).
+- [ ] **Precondiciones del servidor (`146.83.111.155` — movido a `FEAT-17`):** verificar `systemd`/`supervisor`, PHP CLI y extensiones (`pdo_pgsql`, `pgsql`, `oci8`, `mbstring`), permisos `www-data`, `.env` (`QUEUE_CONNECTION=database`, `CACHE_STORE=database`, `DB_QUEUE_RETRY_AFTER=90`), tablas `jobs`/`failed_jobs` y capacidad CPU/RAM/PostgreSQL.
+- [ ] **Worker persistente en servidor (movido a `FEAT-17`):** configurar daemon `queue:work` en producción *(ya agregado `php artisan queue:restart` en `produccion/despliegue.sh`, paso `[9/9]`)*.
 - [ ] **Nivel 1 (cola `low`):** decidir si se envía `RecalcularPreActaCursoJob` a `onQueue('low')` con worker dedicado (`nice -n 15 ionice -c 3`).
 - [ ] **Nivel 2 (backpressure, solo si producción lo requiere):** agregar `release()` por carga + `retryUntil()` (reemplazando `$tries = 3`) + techo anti-starving + test Pest.
 
@@ -33,10 +33,10 @@
 ## 4. Autorización, Policies y Ciclo de Vida de Permisos
 
 - [x] **Alineación `ActaPolicy` con regla de examen (sólo docente / Admin en representación):** `ActaPolicy::puedeFirmarOAlterarActa()` exige `titularesFirmantesIds()` o `esAdministradorGlobal()` para `rellenarMinimas` y `enviar` (bloqueando con `403` a ayudantes aunque tengan `cursos:editar` delegado, y ocultando botones en UI vía `permisos`). Al integrar con `feat/permisos-fase-2-sin-ficha-docente`, conservar junto a `AutorizaSobreActividad::puedeCalificarExamen()` y cubrir con test combinado.
-- [ ] **Ciclo de vida de permisos especiales y asignaciones de rol al cerrar curso:** al cerrar un curso (`CERRADO` / `FIRMADO_INTRANET`), cancelar/revocar la vigencia de permisos operativos (`UsuarioPermisoEspecial` y `UsuarioRolAsignacion`) en el contexto del curso y sus descendientes, asegurando que la lectura histórica quede resuelta explícitamente en las Policies (`inscripcion_curso`, `docente_componente`, `id_docente_titular`).
+- [x] **Ciclo de vida de permisos especiales y asignaciones de rol al cerrar curso:** al cerrar un curso (`CERRADO` / `FIRMADO_INTRANET`) vía `Curso::cerrarPorFirmaExterna()`, se revoca la vigencia operativa de `UsuarioPermisoEspecial` y `UsuarioRolAsignacion` (`esta_activo = false`, `fecha_fin_real = now()`, preservando `fue_eliminado`/`fue_borrado = false`) en el curso y contextos descendientes con invalidación de `PermissionCache`, conservando lectura histórica en Policies (`inscripcion_curso`, `docente_componente`, `id_docente_titular` y `Ayudante` en solo lectura) y middlewares de portal.
 - [ ] **Blindaje de persistencia de permisos y roles en cursos cerrados (alcance mayor):** evaluar bloqueo de nuevas mutaciones sobre `UsuarioPermisoEspecial` y `UsuarioRolAsignacion` en contextos de curso cerrado cubriendo tanto eventos Eloquent como `where()->update()` masivos (`Admin\UsuarioController::syncPermissions`, `CourseTeamController`, `AssignmentWizardController`).
-- [ ] **Migración de chequeos directos a `PermissionValidator`:** llevar progresivamente los chequeos de escritura/UI que hoy llaman `$user->can(Permissions::...)` directo (`DocenteActivityController`, `DocenteCursoController::show`) a verbos de Policy.
-- [ ] **Idempotencia en tests restantes:** migrar los tests de `tests/Feature/Curso/` que aún usan `Rol::firstOrCreate(['nombre' => 'SuperAdmin'])` a fixtures basados en `Permissions::GLOBAL_WILDCARD` (`'*'`).
+- [x] **Migración de chequeos directos a `PermissionValidator`:** migrados a verbos de Policy (`ActividadPolicy`, `CursoPolicy::delegarPermisos`, `ComponentePolicy::*Asistencia`) los chequeos directos en `DocenteActivityController`, `DocenteCursoController::show` y `AsistenciaController`.
+- [x] **Idempotencia en tests restantes:** migrados los fixtures de `SuperAdmin` en `tests/Feature/Curso/` a `Permissions::GLOBAL_WILDCARD` (`'*'`).
 
 ---
 

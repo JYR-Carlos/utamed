@@ -168,6 +168,7 @@ ls -tp /home/utamed/backups/*.dump 2>/dev/null | grep -v '/\$' | tail -n +11 | x
 
 sudo_cmd -u "\$WEB_USER" php artisan migrate --force
 sudo_cmd -u "\$WEB_USER" php artisan optimize
+sudo_cmd -u "\$WEB_USER" php artisan queue:restart
 
 echo "Verificando estado final:"
 php artisan about
