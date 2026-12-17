@@ -1,6 +1,7 @@
 # TODO — Actas y Pre-Actas (`FEAT-05`)
 
 > Referencia de detalle técnico: `docs/Business_Logic/actas/REVISION_COLA_PRIORIDAD_Y_BACKPRESSURE.md`
+> Plan de integración `main` ↔ `permisos-fase-2` (`JYR-Carlos` / `CHOP4NCHO` / `dyri0n`): [`docs/PLAN_INTEGRACION_MAIN_PERMISOS.md`](../../PLAN_INTEGRACION_MAIN_PERMISOS.md)
 
 ---
 
@@ -50,3 +51,20 @@
 - [x] **UI Admin de Actas y Monitor de Cola (`FEAT-05.5`):** acceso desde `/admin/cursos` (badge en `cursoListAdmin.svelte` + enlace en `cursoSlideOver.svelte`) hacia `/admin/cursos/{curso}/acta` (`admin/Acta.svelte` + `ActaPanel.svelte` con aviso explícito de representación legal y datos completos de firmantes), negociación Inertia/JSON en `ActaCursoController::show()` y `ActaColaController::index()`, vista `/admin/actas/cola` (`admin/ActaCola.svelte` con filtro `solo_actas`, listado `jobs`/`failed_jobs` y acciones reintentar/descartar sin `confirm()`/`alert()`), `ActaPolicy` alineado a `esAdministradorGlobal()` y motivo de `examen_anulado` visible solo en móviles (`md:hidden`).
 - [x] **Modo solo lectura en UI cuando el curso está `CERRADO` (`FEAT-05.6`):** banner informativo y deshabilitación/ocultamiento de acciones de escritura en las demás vistas del curso (Actividades, Evaluación, Rúbrica, Asistencia, Mensajería, Gestión, Admin); diferido desde `FEAT-05.5` (actualmente las mutaciones responden HTTP `423`).
 - [x] **Consistencia visual de `EXAMEN` en Estudiante (`FEAT-05.6`):** verificar y adaptar vistas de Estudiante (`student/Courses/`) para mostrar la actividad `EXAMEN` (cuando sea visible) con su etiqueta y calificación correctas; diferido desde `FEAT-05.5`.
+
+---
+
+## 6. Integración pendiente: `origin/feat/permisos-fase-2-sin-ficha-docente` (`JYR-Carlos`) ↔ `main`
+
+> Ver análisis completo, archivos en colisión y secuencia recomendada en [`docs/PLAN_INTEGRACION_MAIN_PERMISOS.md`](../../PLAN_INTEGRACION_MAIN_PERMISOS.md).
+
+- [ ] **Evitar trabajo duplicado antes de integrar:** los ítems de URA/UPE al cierre, `ActividadPolicy`, lectura histórica, Opción A grupal, recálculo intermedio, modo solo lectura global, `EXAMEN` estudiante y `OracleActaExternaWriter`/`Checker` 0-drift **ya están en `main` (`58990ff0`)**.
+- [ ] **Saneamiento previo en `permisos-fase-2` (`JYR-Carlos`):**
+  - Corregir `ProgramaPolicy::puedeResolverPrograma()` (`app/Policies/ProgramaPolicy.php:180`: pasar `$curso` al validador y revisar regla de auto-aprobación).
+  - Revisar `AyudantesCursoController` / `SeccionesCurso::gestion()['ayudantes']` en cursos cerrados y eventos Eloquent / rol literal en `AyudantesCurso::quitar()`.
+- [ ] **Resolver colisiones clave al fusionar con `main`:**
+  - Fusionar `AutorizaSobreActividad` dentro de `ActividadPolicy` (evaluar ambos contextos `actividad + componente`).
+  - Adaptar `IsDocente` para lectura histórica sin exigir `$user->docente` en colaboradores sin ficha.
+  - Unificar `solo_lectura` (`InscripcionCurso::estaActiva()`) y `esta_cerrado` (`Curso::estaCerrado()`) en portales de Estudiante.
+  - Conservar eliminadas `UnidadPolicy`, `DocenteUnidadController` y `EquipoDocenteSlideOver.svelte` (cuidando `ConfirmDialog` de `dc801c27`).
+- [ ] **Validación técnica conjunta post-merge:** `composer install` (`barryvdh/laravel-dompdf` para `ProgramaPdfTest`), resolver colisión de helper `gruposDe()` en `tests/Feature/Docente/`, y correr suites combinadas + `ORACLE_DESA_TEST=true` + `npm run build`.
