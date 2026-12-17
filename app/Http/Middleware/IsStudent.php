@@ -31,7 +31,10 @@ class IsStudent
             return redirect('/login');
         }
 
-        $isStudent = $user->hasRole('Estudiante');
+        $isStudent = $user->hasRole('Estudiante')
+            || ($user->estudiante !== null && $user->estudiante->inscripcionCursos()
+                ->whereIn('estado_inscripcion', ['INSCRITO', 'APROBADO', 'REPROBADO'])
+                ->exists());
 
         if (!$isStudent) {
             return redirect('/dashboard')->with('error', 'No tienes permisos para acceder a esta sección');

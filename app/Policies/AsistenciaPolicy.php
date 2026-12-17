@@ -21,6 +21,22 @@ class AsistenciaPolicy extends BaseAsistenciaPolicy
 {
     use BloqueaSiCursoCerrado;
 
+    protected function customView(Usuario $user, $model): bool
+    {
+        if (!$model instanceof Asistencia) {
+            return false;
+        }
+
+        if ($user->estudiante && $model->inscripcionComponente?->id_estudiante === $user->estudiante->id_estudiante) {
+            return true;
+        }
+
+        $componente = $model->clase?->componente;
+        $curso = $componente?->curso;
+
+        return $curso !== null && $curso->permiteLecturaHistorica($user, $componente, incluirEstudiantesYAyudantes: false);
+    }
+
     /**
      * Patrón 3: Usa el verbo de dominio ':registrar' (en lugar de ':crear').
      */

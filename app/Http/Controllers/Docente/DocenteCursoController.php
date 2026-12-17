@@ -317,23 +317,7 @@ class DocenteCursoController extends Controller
             $misComponentes->keyBy('id_componente')
         );
 
-        $delegableCheckContextos = array_values(array_filter(array_merge(
-            [$curso->id_contexto],
-            $misComponentes->pluck('id_contexto')->all()
-        )));
-        $puedeDelegarPermisos = !$curso->estaCerrado() && (
-            $user->can('manageTeam', $curso)
-            || !empty(array_filter(app(PermissionValidator::class)->resolveDelegableSlugsByContexts(
-                $user,
-                $delegableCheckContextos,
-                [
-                    Permissions::ACTIVIDADES_VER,
-                    Permissions::ACTIVIDADES_EVALUAR,
-                    Permissions::COMPONENTES_EDITAR,
-                    Permissions::COMPONENTES_ASISTENCIA_VER,
-                ]
-            )))
-        );
+        $puedeDelegarPermisos = Gate::forUser($user)->allows('delegarPermisos', [$curso, $misComponentes]);
         return Inertia::render('docente/CursoDetalle', [
             'curso' => [
                 'id_curso' => $curso->id_curso,

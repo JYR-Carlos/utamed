@@ -21,6 +21,18 @@ class ClasePolicy extends BaseClasePolicy
 {
     use BloqueaSiCursoCerrado;
 
+    protected function customView(Usuario $user, $model): bool
+    {
+        if (!$model instanceof Clase) {
+            return false;
+        }
+
+        $componente = $model->componente;
+        $curso = $componente?->curso;
+
+        return $curso !== null && $curso->permiteLecturaHistorica($user, $componente, incluirEstudiantesYAyudantes: false);
+    }
+
     /**
      * Patrón 3: Usa el verbo de dominio ':registrar' (en lugar de ':crear').
      */

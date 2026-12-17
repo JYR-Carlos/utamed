@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Curso\Curso;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,7 +33,8 @@ class IsAyudante
             return redirect('/login');
         }
 
-        $isAyudante = $user->hasRole('Ayudante');
+        $isAyudante = $user->hasRole('Ayudante')
+            || Curso::contextoIdsAyudanteVisibles((int) $user->id_usuario)->isNotEmpty();
 
         if (!$isAyudante) {
             return redirect('/dashboard')->with('error', 'No tienes permisos de Ayudante.');

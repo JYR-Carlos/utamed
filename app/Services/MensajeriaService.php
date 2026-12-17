@@ -80,9 +80,13 @@ class MensajeriaService
                 'JOIN usuario.usuario_rol_asignacion ura ON ura.id_contexto = cur.id_contexto
                  JOIN usuario.rol r ON r.id_rol = ura.id_rol',
                 "ura.id_usuario = :id_usuario
-                 AND ura.esta_activo = TRUE
                  AND ura.fue_eliminado = FALSE
-                 AND LOWER(r.nombre) = 'ayudante'"
+                 AND LOWER(r.nombre) = 'ayudante'
+                 AND (
+                     (ura.esta_activo = TRUE AND ura.fecha_fin_real IS NULL)
+                     OR UPPER(TRIM(COALESCE(cur.estado_interno::text, ''))) = 'CERRADO'
+                     OR UPPER(TRIM(COALESCE(cur.estado_acta::text, ''))) = 'FIRMADO_INTRANET'
+                 )"
             ),
             ['id_usuario' => $idUsuario]
         ));

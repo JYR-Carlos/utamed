@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Curso\Curso;
 use App\Services\FotoIntranetService;
 use App\Services\UserCoursesService;
 use Closure;
@@ -266,7 +267,10 @@ class HandleInertiaRequests extends Middleware
                     ? fn() => app(\App\Services\Docente\BuzonDocente::class)->noLeidos((int) $user->id_usuario, (int) $docente->id_docente)
                     : 0,
 
-                'ayudante_courses'   => $isNavigationRequest && in_array('ayudante', array_map('strtolower', $roles))
+                'ayudante_courses'   => $isNavigationRequest && (
+                    in_array('ayudante', array_map('strtolower', $roles))
+                    || ($user && Curso::contextoIdsAyudanteVisibles((int) $user->id_usuario)->isNotEmpty())
+                )
                     ? fn() => $this->userCourses->getAyudanteCourses($user)  // Cursos donde asiste
                     : [],
             ],

@@ -15,8 +15,13 @@ use App\Models\Agenda\HistorialNota;
 use App\Models\Agenda\IntegranteGrupo;
 use App\Models\Base\Curso\BaseCurso;
 use App\Models\Usuario\Usuario;
+use App\Models\Usuario\UsuarioPermisoEspecial;
+use App\Models\Usuario\UsuarioRolAsignacion;
 use App\Services\Agenda\GrupoIndividualService;
+use App\Services\Authorization\PermissionCache;
+use App\Services\Curso\CalculoActaCursoService;
 use App\Services\Curso\ExamenActividadService;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -201,6 +206,8 @@ class Curso extends BaseCurso
             ]);
             $this->forceFill($datosCierre)->syncOriginalAttributes(array_keys($datosCierre));
 
+            $this->revocarPermisosOperativosAlCerrar($actor, $ahora);
+
             $this->registrarEventoActa(
                 tipoEvento: 'ACTA_FIRMADA_INTRANET',
                 actor: $actor,
@@ -213,6 +220,202 @@ class Curso extends BaseCurso
 
             return true;
         });
+    }
+
+    /**
+     * Revoca la vigencia operativa de URA y UPE sobre el contexto del curso y
+     * todos sus descendientes (componentes, actividades) al cerrarse el curso,
+     * preservando `fue_eliminado` / `fue_borrado` para distinguir cierre de
+     * borrado manual y permitiendo lectura histórica en Policies.
+     */
+    private function revocarPermisosOperativosAlCerrar(?Usuario $actor, CarbonInterface $ahora): void
+    {
+        if (!$this->id_contexto) {
+            return;
+        }
+
+        $contextoIds = collect(DB::select(
+            'WITH RECURSIVE ctx_tree AS (
+                SELECT id_contexto FROM usuario.contexto WHERE id_contexto = ?
+                UNION ALL
+                SELECT c.id_contexto
+                FROM usuario.contexto c
+                INNER JOIN ctx_tree t ON c.id_contexto_padre = t.id_contexto
+            )
+            SELECT id_contexto FROM ctx_tree',
+            [(int) $this->id_contexto]
+        ))->pluck('id_contexto')->map(fn ($id) => (int) $id)->all();
+
+        if ($contextoIds === []) {
+            return;
+        }
+
+        $filtroVigentes = function ($q): void {
+            $q->where('esta_activo', true)->orWhereNull('fecha_fin_real');
+        };
+
+        $uraUsuarios = UsuarioRolAsignacion::whereIn('id_contexto', $contextoIds)
+            ->where($filtroVigentes)
+            ->pluck('id_usuario');
+        $upeUsuarios = UsuarioPermisoEspecial::whereIn('id_contexto', $contextoIds)
+            ->where($filtroVigentes)
+            ->pluck('id_usuario');
+
+        $usuariosAfectados = $uraUsuarios
+            ->merge($upeUsuarios)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $payloadRevocacion = [
+            'esta_activo'    => false,
+            'fecha_fin_real' => $ahora,
+            'eliminado_por'  => $actor?->id_usuario,
+        ];
+
+        UsuarioRolAsignacion::whereIn('id_contexto', $contextoIds)
+            ->where($filtroVigentes)
+            ->update($payloadRevocacion);
+
+        UsuarioPermisoEspecial::whereIn('id_contexto', $contextoIds)
+            ->where($filtroVigentes)
+            ->update($payloadRevocacion);
+
+        if ($usuariosAfectados !== []) {
+            $cache = app(PermissionCache::class);
+            foreach ($usuariosAfectados as $idUsuario) {
+                $cache->olvidarUsuario($idUsuario);
+            }
+        }
+    }
+
+    /**
+     * Indica si el usuario es el docente titular principal del curso.
+     */
+    public function esTitularDeCurso(Usuario $user): bool
+    {
+        return $user->docente !== null
+            && (int) $this->id_docente_titular === (int) $user->docente->id_docente;
+    }
+
+    /**
+     * Indica si el usuario dicta al menos un componente del curso (o el
+     * componente específico indicado) mediante `curso.docente_componente`.
+     */
+    public function dictaComponenteEnCurso(Usuario $user, ?Componente $componente = null): bool
+    {
+        if ($user->docente === null) {
+            return false;
+        }
+
+        $idDocente = (int) $user->docente->id_docente;
+
+        if ($componente !== null) {
+            if ((int) $componente->id_curso !== (int) $this->id_curso) {
+                return false;
+            }
+
+            return $componente->docenteComponentes()
+                ->where('id_docente', $idDocente)
+                ->exists();
+        }
+
+        return DocenteComponente::where('id_docente', $idDocente)
+            ->whereHas('componente', fn ($q) => $q->where('id_curso', $this->id_curso))
+            ->exists();
+    }
+
+    /**
+     * Indica si el usuario tiene inscripción histórica o vigente en el curso.
+     */
+    public function tieneInscripcionHistorica(Usuario $user): bool
+    {
+        if ($user->estudiante === null) {
+            return false;
+        }
+
+        return $user->estudiante->inscripcionCursos()
+            ->where('id_curso', $this->id_curso)
+            ->whereIn('estado_inscripcion', ['INSCRITO', 'APROBADO', 'REPROBADO'])
+            ->exists();
+    }
+
+    /**
+     * Indica si el usuario posee rol Ayudante sobre el contexto del curso.
+     * En cursos cerrados (`$soloActivos = false`) admite asignaciones cuya
+     * vigencia finalizó por cierre sin haber sido eliminadas manualmente.
+     */
+    public function esAyudanteEnCurso(Usuario $user, bool $soloActivos = true): bool
+    {
+        if (!$this->id_contexto) {
+            return false;
+        }
+
+        $query = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
+            ->where('id_contexto', $this->id_contexto)
+            ->where('fue_eliminado', false)
+            ->whereHas('rol', fn ($q) => $q->whereRaw('LOWER(nombre) = ?', ['ayudante']));
+
+        if ($soloActivos) {
+            $query->where('esta_activo', true)->whereNull('fecha_fin_real');
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * Lectura histórica cuando el curso está cerrado (tras revocarse URA/UPE):
+     * titular, docente de componente (acotado a `$componente` si se indica),
+     * y opcionalmente estudiante con inscripción histórica o ayudante no
+     * eliminado manualmente.
+     */
+    public function permiteLecturaHistorica(
+        Usuario $user,
+        ?Componente $componente = null,
+        bool $incluirEstudiantesYAyudantes = true,
+    ): bool {
+        if (!$this->estaCerrado()) {
+            return false;
+        }
+
+        if ($this->esTitularDeCurso($user) || $this->dictaComponenteEnCurso($user, $componente)) {
+            return true;
+        }
+
+        if (!$incluirEstudiantesYAyudantes) {
+            return false;
+        }
+
+        return $this->tieneInscripcionHistorica($user)
+            || $this->esAyudanteEnCurso($user, soloActivos: false);
+    }
+
+    /**
+     * IDs de contexto de cursos donde el usuario es Ayudante vigente o
+     * histórico (no eliminado manualmente) en un curso cerrado.
+     *
+     * @return \Illuminate\Support\Collection<int, int>
+     */
+    public static function contextoIdsAyudanteVisibles(int $idUsuario): \Illuminate\Support\Collection
+    {
+        return UsuarioRolAsignacion::where('id_usuario', $idUsuario)
+            ->where('fue_eliminado', false)
+            ->whereHas('rol', fn ($q) => $q->whereRaw('LOWER(nombre) = ?', ['ayudante']))
+            ->where(function ($q): void {
+                $q->where(function ($aq): void {
+                    $aq->where('esta_activo', true)->whereNull('fecha_fin_real');
+                })->orWhereIn('id_contexto', function ($sub): void {
+                    $sub->select('id_contexto')
+                        ->from('curso.curso')
+                        ->whereNotNull('id_contexto')
+                        ->where(function ($cq): void {
+                            $cq->where('estado_interno', EstadoCurso::CERRADO->value)
+                                ->orWhere('estado_acta', EstadoActa::FIRMADO_INTRANET->value);
+                        });
+                });
+            })
+            ->pluck('id_contexto');
     }
 
     /**
@@ -452,6 +655,12 @@ class Curso extends BaseCurso
                         }
                     }
                 }
+
+                // Recálculo intermedio: alumnos que estaban INCOMPLETO por sumativas
+                // faltantes (o con RecalcularPreActaCursoJob pendiente en cola)
+                // pasan aquí a su situación real (ej. A_EXAMEN) para que el
+                // relleno de EXAMEN se ejecute en esta misma pasada.
+                app(CalculoActaCursoService::class)->recalcularParaCurso($this, $actor);
 
                 // 2. Actividad EXAMEN (solo para alumnos INSCRITO en situación A_EXAMEN sin nota)
                 $aExamenIds = InscripcionCurso::where('id_curso', $this->id_curso)

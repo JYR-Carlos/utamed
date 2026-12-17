@@ -34,17 +34,9 @@ class DashboardController extends Controller
         /** @var Usuario $user */
         $user = Auth::user();
 
-        // Consulta directa a UsuarioRolAsignacion porque rolesAsignados() no
-        // expone id_contexto en el pivot (mismo criterio que CourseController).
         $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
 
-        $contextosAsignados = $rolAyudante
-            ? UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-                ->where('id_rol', $rolAyudante->id_rol)
-                ->where('esta_activo', true)
-                ->where('fue_eliminado', false)
-                ->pluck('id_contexto')
-            : collect();
+        $contextosAsignados = Curso::contextoIdsAyudanteVisibles((int) $user->id_usuario);
 
         // Período vigente = par (agno_real, semestre_real) más reciente con
         // cursos en todo el sistema (mismo criterio que Docente\DashboardController).

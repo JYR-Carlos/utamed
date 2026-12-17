@@ -33,6 +33,10 @@ class InscripcionCursoPolicy extends BaseInscripcionCursoPolicy
             return true;
         }
 
+        if ($curso && $curso->permiteLecturaHistorica($user, incluirEstudiantesYAyudantes: false)) {
+            return true;
+        }
+
         return (bool) ($user->estudiante && $inscripcion->id_estudiante === $user->estudiante->id_estudiante);
     }
 

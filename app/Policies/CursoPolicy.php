@@ -22,6 +22,11 @@ class CursoPolicy extends BaseCursoPolicy
 {
     use BloqueaSiCursoCerrado;
 
+    protected function customView(Usuario $user, $model): bool
+    {
+        return $model instanceof Curso && $model->permiteLecturaHistorica($user);
+    }
+
     /**
      * Determina si el usuario puede consultar el equipo, permisos o usar el curso
      * como origen de copia (permitido incluso cuando el curso está cerrado).
@@ -35,6 +40,10 @@ class CursoPolicy extends BaseCursoPolicy
         $validator = $this->validator();
 
         if ($validator->isSuperAdmin($user)) {
+            return true;
+        }
+
+        if ($curso->estaCerrado() && $curso->esTitularDeCurso($user)) {
             return true;
         }
 
@@ -69,6 +78,43 @@ class CursoPolicy extends BaseCursoPolicy
     public function manageTeam(Usuario $user, Curso $curso): bool
     {
         return $this->viewTeam($user, $curso);
+    }
+
+    /**
+     * Determina si el usuario puede delegar permisos en el curso o en alguno de
+     * sus componentes. Bloqueado en cursos cerrados vía {@see BloqueaSiCursoCerrado}.
+     *
+     * @param iterable<int, \App\Models\Curso\Componente>|null $componentes
+     */
+    public function delegarPermisos(Usuario $user, Curso $curso, ?iterable $componentes = null): bool
+    {
+        if ($this->manageTeam($user, $curso)) {
+            return true;
+        }
+
+        $componentesCollection = $componentes !== null
+            ? collect($componentes)
+            : $curso->componentes()->get();
+
+        $contextos = array_values(array_filter(array_merge(
+            [$curso->id_contexto],
+            $componentesCollection->pluck('id_contexto')->all()
+        )));
+
+        if ($contextos === []) {
+            return false;
+        }
+
+        return !empty(array_filter($this->validator()->resolveDelegableSlugsByContexts(
+            $user,
+            $contextos,
+            [
+                Permissions::ACTIVIDADES_VER,
+                Permissions::ACTIVIDADES_EVALUAR,
+                Permissions::COMPONENTES_EDITAR,
+                Permissions::COMPONENTES_ASISTENCIA_VER,
+            ]
+        )));
     }
 
     /**
@@ -110,16 +156,11 @@ class CursoPolicy extends BaseCursoPolicy
      */
     public function verArchivosBiblioteca(Usuario $user, Curso $curso): bool
     {
-        $inscrito = (bool) $user->estudiante?->inscripcionCursos()
-            ->where('id_curso', $curso->id_curso)
-            ->where('estado_inscripcion', 'INSCRITO')
-            ->exists();
-
-        if ($inscrito) {
+        if ($curso->tieneInscripcionHistorica($user)) {
             return true;
         }
 
-        if ($user->estudiante !== null && $user->docente === null) {
+        if ($user->estudiante !== null && $user->docente === null && !$curso->esAyudanteEnCurso($user, soloActivos: !$curso->estaCerrado())) {
             return false;
         }
 
@@ -131,13 +172,22 @@ class CursoPolicy extends BaseCursoPolicy
      *
      * Valida permisos efectivos sobre el curso (`CURSOS_VER`, `CURSOS_PROGRAMAS_VER_TODOS`,
      * `CURSOS_PROGRAMAS_VER_ULTIMO`, `ACTIVIDADES_VER`) o sobre al menos un componente
-     * del curso (`COMPONENTES_VER`, `ACTIVIDADES_VER`).
+     * del curso (`COMPONENTES_VER`, `ACTIVIDADES_VER`), y preserva lectura histórica
+     * en cursos cerrados tras la revocación de UPE/URA.
      */
     public function viewPrograma(Usuario $user, Curso $curso): bool
     {
         $validator = $this->validator();
 
         if ($validator->isSuperAdmin($user)) {
+            return true;
+        }
+
+        if ($curso->estaCerrado() && (
+            $curso->esTitularDeCurso($user)
+            || $curso->dictaComponenteEnCurso($user)
+            || $curso->esAyudanteEnCurso($user, soloActivos: false)
+        )) {
             return true;
         }
 

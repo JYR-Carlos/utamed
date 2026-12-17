@@ -394,28 +394,14 @@ class ProgramaController extends Controller
                 ->with('error', 'El curso no tiene contexto configurado');
         }
 
-        // Buscar en UsuarioRolAsignacion: este usuario con rol "ayudante" en este contexto
-        $rolAyudante = Rol::whereRaw('LOWER(nombre) = ?', ['ayudante'])->first();
-        
-        if (!$rolAyudante) {
-            return redirect()->route('ayudante.cursos.index')
-                ->with('error', 'Rol de ayudante no configurado en el sistema');
-        }
-
-        $asignacion = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('id_contexto', $curso->id_contexto)
-            ->where('id_rol', $rolAyudante->id_rol)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->first();
-
-        if (!$asignacion) {
+        if (!$curso->esAyudanteEnCurso($user, soloActivos: !$curso->estaCerrado())) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No estás asignado a este curso como ayudante');
         }
 
-        // Verificar permiso: curso/programa
-        if (!$user->hasPermission(Permissions::CURSOS_PROGRAMAS_VER_TODOS, $curso->id_contexto)) {
+        // En cursos abiertos exige permiso vigente; en cursos cerrados conserva
+        // lectura histórica del programa (mode = 'view') tras la revocación de UPE/URA.
+        if (!$curso->estaCerrado() && !$user->hasPermission(Permissions::CURSOS_PROGRAMAS_VER_TODOS, $curso->id_contexto)) {
             return redirect()->route('ayudante.cursos.index')
                 ->with('error', 'No tienes permiso para acceder al programa de este curso');
         }

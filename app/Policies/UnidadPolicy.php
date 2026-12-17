@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Curso\Unidad;
 use App\Models\Usuario\Usuario;
 use App\Policies\Base\BaseUnidadPolicy;
 use App\Policies\Traits\BloqueaSiCursoCerrado;
@@ -17,7 +18,12 @@ class UnidadPolicy extends BaseUnidadPolicy
 
     protected function customView(Usuario $user, $model): bool
     {
-        return false;
+        if (!$model instanceof Unidad) {
+            return false;
+        }
+
+        $curso = $model->curso;
+        return $curso !== null && $curso->permiteLecturaHistorica($user);
     }
 
     protected function customCreate(Usuario $user, $parent = null): bool

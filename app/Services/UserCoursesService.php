@@ -172,11 +172,7 @@ class UserCoursesService
      */
     public function getAyudanteCourses(Usuario $user, ?Collection $allPermsGrouped = null): array
     {
-        $contextoIds = UsuarioRolAsignacion::where('id_usuario', $user->id_usuario)
-            ->where('esta_activo', true)
-            ->where('fue_eliminado', false)
-            ->whereHas('rol', fn($q) => $q->whereRaw('LOWER(nombre) = ?', ['ayudante']))
-            ->pluck('id_contexto');
+        $contextoIds = Curso::contextoIdsAyudanteVisibles((int) $user->id_usuario);
 
         $cursos = Curso::whereIn('id_contexto', $contextoIds)
             ->where('es_plantilla', false)

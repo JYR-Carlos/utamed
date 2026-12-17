@@ -40,6 +40,10 @@ class ActaPolicy
             return true;
         }
 
+        if ($curso->permiteLecturaHistorica($user, incluirEstudiantesYAyudantes: false)) {
+            return true;
+        }
+
         $validator = $this->validator();
 
         return $validator->validate($user, Permissions::CURSOS_EDITAR, $curso)
@@ -83,7 +87,16 @@ class ActaPolicy
      */
     public function verificarEstadoExterno(Usuario $user, Acta|Curso $target): bool
     {
-        return $this->puedeGestionarActa($user, $target);
+        $curso = $this->resolverCurso($target);
+        if (!$curso) {
+            return false;
+        }
+
+        if ($curso->estaCerrado() && $curso->esTitularDeCurso($user)) {
+            return true;
+        }
+
+        return $this->puedeGestionarActa($user, $curso);
     }
 
     private function puedeFirmarOAlterarActa(Usuario $user, Acta|Curso $target): bool
@@ -94,6 +107,10 @@ class ActaPolicy
         }
 
         if ($user->esAdministradorGlobal()) {
+            return true;
+        }
+
+        if ($curso->permiteLecturaHistorica($user, incluirEstudiantesYAyudantes: false)) {
             return true;
         }
 
@@ -112,6 +129,10 @@ class ActaPolicy
         }
 
         if ($user->esAdministradorGlobal()) {
+            return true;
+        }
+
+        if ($curso->permiteLecturaHistorica($user, incluirEstudiantesYAyudantes: false)) {
             return true;
         }
 

@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Agenda\Actividad;
+use App\Policies\ActividadPolicy;
 use Illuminate\Foundation\Console\ServeCommand;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +57,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::policy(Actividad::class, ActividadPolicy::class);
+
         // Descargas por X-Sendfile (config/files.php → x_sendfile): Symfony sólo
         // delega el envío al servidor web si se confía en la cabecera
         // X-Sendfile-Type, que en producción fija Apache.

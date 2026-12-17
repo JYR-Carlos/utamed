@@ -13,7 +13,26 @@ trait BloqueaSiCursoCerrado
 {
     public function before(Usuario $user, string $ability, mixed ...$arguments): ?bool
     {
-        if (in_array($ability, ['create', 'update', 'delete', 'approve', 'reject', 'editarBibliografia', 'createForCurso', 'manageTeam', 'recalcular', 'rellenarMinimas', 'enviar'], true)) {
+        if (in_array($ability, [
+            'create',
+            'update',
+            'delete',
+            'approve',
+            'reject',
+            'editarBibliografia',
+            'createForCurso',
+            'manageTeam',
+            'delegarPermisos',
+            'recalcular',
+            'rellenarMinimas',
+            'enviar',
+            'evaluar',
+            'gestionarGrupos',
+            'darFeedback',
+            'registrarAsistencia',
+            'editarAsistencia',
+            'eliminarAsistencia',
+        ], true)) {
             foreach ($arguments as $arg) {
                 if ($arg instanceof Curso) {
                     if ($arg->estaCerrado()) {

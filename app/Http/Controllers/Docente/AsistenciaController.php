@@ -9,7 +9,6 @@ use App\Models\Curso\Componente;
 use App\Models\Curso\Curso;
 use App\Models\Curso\InscripcionComponente;
 use App\Services\FotoIntranetService;
-use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +69,7 @@ class AsistenciaController extends Controller
             $esTitularCurso = $idDocente !== null && $curso->id_docente_titular === $idDocente;
 
             $componentes = $curso->componentes
-                ->filter(fn ($c) => $user->can(Permissions::COMPONENTES_ASISTENCIA_VER, $c))
+                ->filter(fn ($c) => $user->can('verAsistencia', $c))
                 ->map(function ($c) {
                     $imparte = $c->docenteComponentes->isNotEmpty();
                     return [
@@ -116,7 +115,7 @@ class AsistenciaController extends Controller
      */
     public function index(Curso $curso, Componente $componente)
     {
-        $this->autorizarComponente($curso, $componente, Permissions::COMPONENTES_ASISTENCIA_VER);
+        $this->autorizarComponente($curso, $componente, 'verAsistencia');
 
         $estudiantes = $this->estudiantesDelComponente($componente);
         $inscripcionIds = array_column($estudiantes, 'id_inscripcion_componente');
@@ -173,7 +172,7 @@ class AsistenciaController extends Controller
      */
     public function store(Request $request, Curso $curso, Componente $componente)
     {
-        $this->autorizarComponente($curso, $componente, Permissions::COMPONENTES_ASISTENCIA_REGISTRAR);
+        $this->autorizarComponente($curso, $componente, 'registrarAsistencia');
 
         $datos = $this->validarSesion($request);
         $inscripcionesValidas = $this->idsInscripcionValidos($componente);
@@ -220,7 +219,7 @@ class AsistenciaController extends Controller
      */
     public function update(Request $request, Curso $curso, Componente $componente, ?Clase $clase = null)
     {
-        $this->autorizarComponente($curso, $componente, Permissions::COMPONENTES_ASISTENCIA_EDITAR);
+        $this->autorizarComponente($curso, $componente, 'editarAsistencia');
 
         $clase = $this->resolverClase($request, $componente, $clase);
         $this->assertClaseDeComponente($componente, $clase);
@@ -293,7 +292,7 @@ class AsistenciaController extends Controller
      */
     public function destroy(Request $request, Curso $curso, Componente $componente, ?Clase $clase = null)
     {
-        $this->autorizarComponente($curso, $componente, Permissions::COMPONENTES_ASISTENCIA_ELIMINAR);
+        $this->autorizarComponente($curso, $componente, 'eliminarAsistencia');
 
         $clase = $this->resolverClase($request, $componente, $clase);
         $this->assertClaseDeComponente($componente, $clase);
@@ -366,7 +365,7 @@ class AsistenciaController extends Controller
     private function autorizarComponente(
         Curso $curso,
         Componente $componente,
-        Permissions $permisoRequerido = Permissions::COMPONENTES_ASISTENCIA_VER
+        string $ability = 'verAsistencia'
     ): void {
         /** @var \App\Models\Usuario\Usuario $user */
         $user = Auth::user();
@@ -378,9 +377,7 @@ class AsistenciaController extends Controller
             abort(404, 'El componente no pertenece a este curso.');
         }
 
-        if (!$user->can($permisoRequerido, $componente)) {
-            abort(403, 'No tienes acceso a la asistencia de este componente.');
-        }
+        $this->authorize($ability, $componente);
     }
 
     /** Estudiantes inscritos en el componente (para la grilla de asistencia). */
