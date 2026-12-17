@@ -474,7 +474,7 @@
     <PageHeader title="Cursos ofertados" subtitle="Gestión de cursos del sistema completo">
       {#snippet secondaryActions()}
         <Link href="/admin/actas/cola" class="btn btn-neutral">
-          Cola de actas
+          Ver envíos de Actas
         </Link>
         <button onclick={() => (showSyncMasivoModal = true)} class="btn btn-neutral">
           Sincronizar con Intranet

@@ -78,7 +78,6 @@
     { href: '/admin/asignaturas', icon: BookOpen, label: 'Asignaturas' },
     { href: '/admin/planes', icon: ClipboardList, label: 'Planes de Estudio' },
     { href: '/admin/cursos', icon: CalendarRange, label: 'Cursos Ofertados' },
-    { href: '/admin/actas/cola', icon: Activity, label: 'Cola de Actas' },
     { href: '/admin/inscripciones_cursos', icon: UserCheck, label: 'Inscripciones' },
     { href: '/admin/syllabus', icon: ScrollText, label: 'Syllabus' },
     { href: '/admin/reportes', icon: MessageCircleWarning, label: 'Sugerencias' },

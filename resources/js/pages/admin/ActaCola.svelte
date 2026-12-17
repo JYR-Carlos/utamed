@@ -66,7 +66,7 @@
   const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inicio', href: '/admin/dashboard' },
     { title: 'Cursos Ofertados', href: '/admin/cursos' },
-    { title: 'Cola de Actas', href: '/admin/actas/cola' },
+    { title: 'Ver Envíos de Actas', href: '/admin/actas/cola' },
   ];
 
   async function cargarCola(filtroSoloActas = soloActas) {
