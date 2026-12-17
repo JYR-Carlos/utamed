@@ -26,6 +26,7 @@
   import { roleLabel, roleDescription } from '@/utils/rol.utils';
   import { csrfFetch, csrfHeaders } from '@/lib/csrf';
   import { SvelteSet } from 'svelte/reactivity';
+  import ConfirmDialog from '@/components/custom/common/ConfirmDialog.svelte';
 
   // ─── Types ────────────────────────────────────────────────────────────
   interface Props {
@@ -620,52 +621,47 @@
     }
   }
 
-  let isRevoking = $state(false);
+  type PendingRevoke =
+    | { kind: 'role'; asignacion: UserRoleAssignment; title: string; body: string }
+    | { kind: 'permission'; perm: UserSpecialPermissionAssignment; title: string; body: string };
 
-  async function revokeRole(asignacion: UserRoleAssignment) {
+  let isRevoking = $state(false);
+  let pendingRevoke = $state<PendingRevoke | null>(null);
+
+  function revokeRole(asignacion: UserRoleAssignment) {
     if (isRevoking) return;
-    if (
-      !confirm(
-        `¿Revocar el rol "${roleLabel(asignacion.nombre)}"${asignacion.contexto_display ? ` en ${asignacion.contexto_display}` : ''}?`,
-      )
-    )
-      return;
-    isRevoking = true;
-    errorMsg = '';
-    try {
-      const res = await csrfFetch(`/admin/usuarios/${usuario.id_usuario}/roles/${asignacion.id_ura}`, {
-        method: 'DELETE',
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-      userCurrentRoleAssignments = userCurrentRoleAssignments.filter(
-        (r) => r.id_ura !== asignacion.id_ura,
-      );
-      successMsg = data.message || 'Rol revocado.';
-      // Recargar después de revocar
-      await loadInitialData();
-    } catch (e) {
-      errorMsg = e instanceof Error ? e.message : String(e);
-    } finally {
-      isRevoking = false;
-    }
+    pendingRevoke = {
+      kind: 'role',
+      asignacion,
+      title: 'Revocar rol',
+      body: `¿Revocar el rol "${roleLabel(asignacion.nombre)}"${asignacion.contexto_display ? ` en ${asignacion.contexto_display}` : ''}?`,
+    };
   }
 
-  async function revokePermission(perm: UserSpecialPermissionAssignment) {
+  function revokePermission(perm: UserSpecialPermissionAssignment) {
     if (!perm.id_upe || isRevoking) return;
-    if (
-      !confirm(
-        `¿Revocar el permiso "${perm.nombre ?? perm.slug}"${perm.contexto_display ? ` en ${perm.contexto_display}` : ''}?`,
-      )
-    )
-      return;
+    pendingRevoke = {
+      kind: 'permission',
+      perm,
+      title: 'Revocar permiso',
+      body: `¿Revocar el permiso "${perm.nombre ?? perm.slug}"${perm.contexto_display ? ` en ${perm.contexto_display}` : ''}?`,
+    };
+  }
+
+  async function executeRevoke() {
+    if (!pendingRevoke || isRevoking) return;
+    const target = pendingRevoke;
+    pendingRevoke = null;
     isRevoking = true;
     errorMsg = '';
+
+    const endpoint =
+      target.kind === 'role'
+        ? `/admin/usuarios/${usuario.id_usuario}/roles/${target.asignacion.id_ura}`
+        : `/admin/usuarios/${usuario.id_usuario}/permissions/${target.perm.id_upe}`;
+
     try {
-      const res = await csrfFetch(`/admin/usuarios/${usuario.id_usuario}/permissions/${perm.id_upe}`, {
+      const res = await csrfFetch(endpoint, {
         method: 'DELETE',
         headers: {
           Accept: 'application/json',
@@ -673,11 +669,19 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-      userCurrentSpecialPermissions = userCurrentSpecialPermissions.filter(
-        (p) => p.id_upe !== perm.id_upe,
-      );
-      successMsg = data.message || 'Permiso revocado.';
-      // Recargar después de revocar
+
+      if (target.kind === 'role') {
+        userCurrentRoleAssignments = userCurrentRoleAssignments.filter(
+          (r) => r.id_ura !== target.asignacion.id_ura,
+        );
+        successMsg = data.message || 'Rol revocado.';
+      } else {
+        userCurrentSpecialPermissions = userCurrentSpecialPermissions.filter(
+          (p) => p.id_upe !== target.perm.id_upe,
+        );
+        successMsg = data.message || 'Permiso revocado.';
+      }
+
       await loadInitialData();
     } catch (e) {
       errorMsg = e instanceof Error ? e.message : String(e);
@@ -2065,4 +2069,17 @@
       </p>
     </div>
   {/if}
+
+  <div class="relative z-[60]">
+    <ConfirmDialog
+      open={pendingRevoke !== null}
+      title={pendingRevoke?.title ?? ''}
+      body={pendingRevoke?.body ?? ''}
+      confirmLabel="Revocar"
+      cancelLabel="Cancelar"
+      variant="danger"
+      onConfirm={executeRevoke}
+      onCancel={() => (pendingRevoke = null)}
+    />
+  </div>
 {/if}

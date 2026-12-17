@@ -28,6 +28,9 @@
     WizardActividad,
     WizardComponente,
   } from '@/modules/resources/programa/types/programa.types';
+  import ConfirmDialog from '@/components/custom/common/ConfirmDialog.svelte';
+
+  let pendingRemoveUnidad = $state<{ index: number; numero: number } | null>(null);
   import type { IdPaso, TipoSyllabus } from '../utils/syllabusPasos';
   import BibliografiaModal from './BibliografiaModal.svelte';
   import { formatDomainUrl, nombreUnidad } from '@/utils/formatters';
@@ -634,13 +637,10 @@
             class={BORRAR}
             aria-label="Eliminar unidad {unidad.numero}"
             onclick={() => {
-              if (
-                !tieneContenidoUnidad(unidad) ||
-                confirm(
-                  `¿Eliminar la unidad ${unidad.numero}? Tiene contenido escrito y no se puede deshacer.`,
-                )
-              ) {
+              if (!tieneContenidoUnidad(unidad)) {
                 quitarUnidad(i);
+              } else {
+                pendingRemoveUnidad = { index: i, numero: unidad.numero };
               }
             }}
           >
@@ -1196,3 +1196,23 @@
     </div>
   </div>
 {/if}
+
+<div class="relative z-[60]">
+  <ConfirmDialog
+    open={pendingRemoveUnidad !== null}
+    title="Eliminar unidad"
+    body={pendingRemoveUnidad
+      ? `¿Eliminar la unidad ${pendingRemoveUnidad.numero}? Tiene contenido escrito y no se puede deshacer.`
+      : ''}
+    confirmLabel="Eliminar"
+    cancelLabel="Cancelar"
+    variant="danger"
+    onConfirm={() => {
+      if (pendingRemoveUnidad !== null) {
+        quitarUnidad(pendingRemoveUnidad.index);
+        pendingRemoveUnidad = null;
+      }
+    }}
+    onCancel={() => (pendingRemoveUnidad = null)}
+  />
+</div>

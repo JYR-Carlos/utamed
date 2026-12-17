@@ -29,6 +29,7 @@
   import CursoListAdmin from '@/modules/resources/curso/components/cursoListAdmin.svelte';
   import CursoSlideOver from '@/modules/resources/curso/components/cursoSlideOver.svelte';
   import ComponenteForm from '@/modules/resources/curso/components/componenteForm.svelte';
+  import ConfirmDialog from '@/components/custom/common/ConfirmDialog.svelte';
   import {
     createCurso,
     updateCurso,
@@ -296,14 +297,17 @@
     showComponenteModal = true;
   }
 
+  let pendingDeleteComponente = $state<{ curso: Curso; componente: Componente } | null>(null);
+
   function handleDeleteComponente(curso: Curso, componente: Componente) {
     if (curso.esta_cerrado) return;
-    if (
-      !confirm(
-        `¿Eliminar el componente "${componente.tipo_componente?.tipo ?? 'este'}" del curso ${curso.cod_curso}?`,
-      )
-    )
-      return;
+    pendingDeleteComponente = { curso, componente };
+  }
+
+  function confirmDeleteComponente() {
+    if (!pendingDeleteComponente) return;
+    const { curso, componente } = pendingDeleteComponente;
+    pendingDeleteComponente = null;
     isLoading = true;
     deleteComponente(curso.id_curso, componente.id_componente, {
       // El resultado (eliminado o el motivo por el que no se puede) llega como
@@ -337,7 +341,7 @@
 
   function handleSubmit(data: CursoFormData) {
     if (data.id_asignatura === 0 || data.id_plan === 0 || !data.cod_curso) {
-      alert('Por favor complete los campos obligatorios (*)');
+      showToast('Por favor complete los campos obligatorios (*)', 'error');
       return;
     }
 
@@ -788,6 +792,20 @@
     onConfirm={handleDelete}
     onCancel={closeDeleteDialog}
     {isLoading}
+  />
+
+  <!-- Confirmación de eliminación de componente -->
+  <ConfirmDialog
+    open={pendingDeleteComponente !== null}
+    title="Eliminar componente"
+    body={pendingDeleteComponente
+      ? `¿Eliminar el componente "${pendingDeleteComponente.componente.tipo_componente?.tipo ?? 'este'}" del curso ${pendingDeleteComponente.curso.cod_curso}?`
+      : ''}
+    confirmLabel="Eliminar"
+    cancelLabel="Cancelar"
+    variant="danger"
+    onConfirm={confirmDeleteComponente}
+    onCancel={() => (pendingDeleteComponente = null)}
   />
 
   <!-- Modal de pre-visualización y confirmación de copia de curso -->

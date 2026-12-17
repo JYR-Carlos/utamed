@@ -27,6 +27,7 @@
     type PermisoSlug,
   } from '../services/permisosApi';
   import { initials } from '@/utils/formatters';
+  import ConfirmDialog from '@/components/custom/common/ConfirmDialog.svelte';
 
   interface Props {
     isOpen: boolean;
@@ -181,8 +182,16 @@
   }
 
   // ─── Remover miembro ─────────────────────────────────────────────────────
+  let pendingRemove = $state<DocenteConPermisos | null>(null);
+
   function removeMember(doc: DocenteConPermisos) {
-    if (!confirm(`¿Quitar a ${doc.nombre} del equipo del curso?`)) return;
+    pendingRemove = doc;
+  }
+
+  function confirmRemoveMember() {
+    if (!pendingRemove) return;
+    const doc = pendingRemove;
+    pendingRemove = null;
     removingId = doc.id_usuario;
     router.delete(`${basePath}/cursos/${cursoId}/team/${doc.id_usuario}`, {
       preserveScroll: true,
@@ -576,6 +585,19 @@
     </div>
   </div>
 {/if}
+
+<div class="relative z-[60]">
+  <ConfirmDialog
+    open={pendingRemove !== null}
+    title="Remover del equipo"
+    body={pendingRemove ? `¿Quitar a ${pendingRemove.nombre} del equipo del curso?` : ''}
+    confirmLabel="Remover"
+    cancelLabel="Cancelar"
+    variant="danger"
+    onConfirm={confirmRemoveMember}
+    onCancel={() => (pendingRemove = null)}
+  />
+</div>
 
 <style>
   .slide-over {

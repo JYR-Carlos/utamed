@@ -36,6 +36,7 @@
   let showApproveDialog = $state(false);
   let showRejectDialog = $state(false);
   let rejectReason = $state('');
+  let rejectError = $state<string | null>(null);
   let isSubmitting = $state(false);
 
   const isAdmin = $derived(
@@ -62,9 +63,10 @@
 
   function handleReject() {
     if (!rejectReason.trim()) {
-      alert('Debe proporcionar una razón para rechazar');
+      rejectError = 'Debe proporcionar una razón para rechazar.';
       return;
     }
+    rejectError = null;
     isSubmitting = true;
     router.put(
       `/admin/cursos/${cursoId}/programa/rechazar`,
@@ -74,6 +76,7 @@
           onReject(programa.id_programa, rejectReason);
           showRejectDialog = false;
           rejectReason = '';
+          rejectError = null;
         },
         onFinish: () => (isSubmitting = false),
       },
@@ -186,10 +189,18 @@
         <textarea
           id="reject-reason"
           bind:value={rejectReason}
+          oninput={() => {
+            if (rejectError && rejectReason.trim()) rejectError = null;
+          }}
           placeholder="Describe por qué se rechaza el programa..."
           rows={4}
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+          class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent {rejectError
+            ? 'border-red-500 bg-red-50/40'
+            : 'border-gray-300'}"
         ></textarea>
+        {#if rejectError}
+          <p class="mt-1.5 text-sm text-red-600">{rejectError}</p>
+        {/if}
 
         <div
           class="mt-4 bg-yellow-50 p-3 rounded-lg text-sm text-yellow-800 border border-yellow-200"
@@ -203,8 +214,13 @@
       </div>
 
       <div class="bg-gray-50 px-6 py-4 border-t flex justify-end gap-3">
-        <Button variant="outline" onclick={() => (showRejectDialog = false)} disabled={isSubmitting}
-          >Cancelar</Button
+        <Button
+          variant="outline"
+          onclick={() => {
+            showRejectDialog = false;
+            rejectError = null;
+          }}
+          disabled={isSubmitting}>Cancelar</Button
         >
         <Button variant="destructive" onclick={handleReject} disabled={isSubmitting}>
           {isSubmitting ? '⏳ Rechazando...' : 'Sí, Rechazar'}

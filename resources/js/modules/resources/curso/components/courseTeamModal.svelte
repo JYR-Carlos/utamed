@@ -10,6 +10,7 @@
   import CursoCerradoBanner from '@/components/curso/CursoCerradoBanner.svelte';
   import type { Curso } from '@/types/admin.types';
   import PermissionsModal from '@/components/custom/admin/permissions-modal/PermissionsModal.svelte';
+  import ConfirmDialog from '@/components/custom/common/ConfirmDialog.svelte';
 
   interface Props {
     isOpen: boolean;
@@ -121,11 +122,18 @@
     }
   }
 
+  let pendingRemoveMember = $state<any | null>(null);
+  let actionError = $state<string | null>(null);
+
   function removeMember(member: any) {
     if (estaCerrado) return;
-    const displayName = member.nombre ?? member.nombre_completo ?? 'este miembro';
-    const rolLabel = member.role_name ? ` (${member.role_name})` : '';
-    if (!confirm(`¿Quitar a ${displayName}${rolLabel} del equipo?`)) return;
+    pendingRemoveMember = member;
+  }
+
+  function confirmRemoveMember() {
+    if (!pendingRemoveMember || estaCerrado) return;
+    const member = pendingRemoveMember;
+    pendingRemoveMember = null;
 
     isLoading = true;
     router.delete(`/${urlPrefix}/cursos/${curso.id_curso}/team/${member.id_usuario}`, {
@@ -143,9 +151,10 @@
   function openPermissions(member: any) {
     if (!member.id_usuario) {
       console.error('❌ Member missing id_usuario:', member);
-      alert('Error: El miembro no tiene ID de usuario');
+      actionError = 'Error: El miembro no tiene ID de usuario.';
       return;
     }
+    actionError = null;
     selectedUserForPermissions = member;
     showPermissionsModal = true;
   }
@@ -167,6 +176,11 @@
       </div>
 
       <div class="modal-body">
+        {#if actionError}
+          <div class="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {actionError}
+          </div>
+        {/if}
         {#if estaCerrado}
           <div class="mb-4">
             <CursoCerradoBanner fechaCierre={curso.fecha_cierre} compacto />
@@ -287,6 +301,21 @@
     hideRoles={urlPrefix === 'docente'}
   />
 {/if}
+
+<div class="relative z-[60]">
+  <ConfirmDialog
+    open={pendingRemoveMember !== null}
+    title="Quitar del equipo"
+    body={pendingRemoveMember
+      ? `¿Quitar a ${pendingRemoveMember.nombre ?? pendingRemoveMember.nombre_completo ?? 'este miembro'}${pendingRemoveMember.role_name ? ` (${pendingRemoveMember.role_name})` : ''} del equipo?`
+      : ''}
+    confirmLabel="Quitar"
+    cancelLabel="Cancelar"
+    variant="danger"
+    onConfirm={confirmRemoveMember}
+    onCancel={() => (pendingRemoveMember = null)}
+  />
+</div>
 
 <style>
   .modal-backdrop {
