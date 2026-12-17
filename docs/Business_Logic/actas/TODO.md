@@ -68,3 +68,12 @@
   - Unificar `solo_lectura` (`InscripcionCurso::estaActiva()`) y `esta_cerrado` (`Curso::estaCerrado()`) en portales de Estudiante.
   - Conservar eliminadas `UnidadPolicy`, `DocenteUnidadController` y `EquipoDocenteSlideOver.svelte` (cuidando `ConfirmDialog` de `dc801c27`).
 - [ ] **Validación técnica conjunta post-merge:** `composer install` (`barryvdh/laravel-dompdf` para `ProgramaPdfTest`), resolver colisión de helper `gruposDe()` en `tests/Feature/Docente/`, y correr suites combinadas + `ORACLE_DESA_TEST=true` + `npm run build`.
+- [ ] **Ajuste prioritario post-merge en portal estudiante (`Student\AgendaController`):** validar `estado_inscripcion = 'INSCRITO'` y `!$curso->estaCerrado()` en `store()`, `storeEntrega()` y `destroyEntrega()` (hoy ni `main` ni `permisos-fase-2` lo restringen).
+
+---
+
+## 7. Backlog futuro (no prioritario): Ciclo de vida del rol `Estudiante` (Fase 3)
+
+> Especificación de negocio: [ciclo_vida_curso_y_permisos.md](../permisos/ciclo_vida_curso_y_permisos.md) · Plan técnico: [plan-fase-3-ciclo-vida-y-permisos-estudiante.md](../../investigacion/permisos/plan-fase-3-ciclo-vida-y-permisos-estudiante.md).
+
+- [ ] **Unificar rol único `Estudiante` que vence al finalizar/cerrar y enrutar mutaciones por RelBAC (Fase 3):** consolidar permisos de interacción estudiantil en `Estudiante`, eliminar `'Estudiante Participa en Actividad'`, limpiar asignaciones en `GLOBAL`, sincronizar `usuario_rol_asignacion` en `InscripcionCursoService::update()` / `Admin\InscripcionCursoController` / `IntranetService`, mantener lectura histórica perpetua vía `inscripcion_curso` (incluso si el usuario pasa luego a ser docente) y definir lectura para `RETIRADO` / `SUSPENDIDO` / `ANULADO`.
